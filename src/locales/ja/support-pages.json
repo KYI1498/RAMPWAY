@@ -1,0 +1,26 @@
+{
+  "supportPages": {
+    "openKakaoMap": "Kakaoマップで見る",
+    "faqIntro": "よくある質問の回答を確認できます。",
+    "demoFaq": "開発用FAQデータ",
+    "questions": "すべての質問",
+    "TITLE_CONTENT": "質問と回答",
+    "TITLE": "質問",
+    "CONTENT": "回答",
+    "loading": "読み込み中です。",
+    "error": "内容を読み込めませんでした。",
+    "empty": "該当する質問はありません。",
+    "inquiries": "個別のお問い合わせ",
+    "inquiryIntro": "お問い合わせを送信し、受付履歴を確認できます。",
+    "loginRequired": "お問い合わせにはログインが必要です。",
+    "write": "お問い合わせを書く",
+    "inquiryPending": "お問い合わせ機能を準備中です。",
+    "demoInquiry": "開発用デモです。テスト内容のみ入力してください。",
+    "submit": "送信",
+    "history": "お問い合わせ履歴",
+    "noInquiries": "お問い合わせはありません。",
+    "received": "受付済み",
+    "required": "件名と本文を入力してください。",
+    "demoReceived": "デモのお問い合わせを受け付けました。"
+  }
+}

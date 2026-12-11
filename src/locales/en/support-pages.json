@@ -1,0 +1,26 @@
+{
+  "supportPages": {
+    "openKakaoMap": "Open in Kakao Map",
+    "faqIntro": "Find quick answers to common questions.",
+    "demoFaq": "Demo FAQ data",
+    "questions": "All questions",
+    "TITLE_CONTENT": "Question and answer",
+    "TITLE": "Question",
+    "CONTENT": "Answer",
+    "loading": "Loading…",
+    "error": "Unable to load the content.",
+    "empty": "No matching questions.",
+    "inquiries": "Contact support",
+    "inquiryIntro": "Send an inquiry and check your submissions.",
+    "loginRequired": "Sign in to contact support.",
+    "write": "Write an inquiry",
+    "inquiryPending": "Support inquiries are coming soon.",
+    "demoInquiry": "Development demo. Enter test content only.",
+    "submit": "Submit inquiry",
+    "history": "My inquiries",
+    "noInquiries": "You have no inquiries.",
+    "received": "Received",
+    "required": "Enter a title and message.",
+    "demoReceived": "Demo inquiry submitted."
+  }
+}

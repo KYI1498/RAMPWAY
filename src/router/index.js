@@ -1,0 +1,128 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import HomeView from '../views/public/HomeView.vue'
+import { DESTINATIONS } from '../constants/destinations'
+import { useAuthStore } from '../stores/auth'
+
+export default createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: [
+    {
+      path: '/',
+      name: 'home',
+      component: HomeView,
+      beforeEnter(to) {
+        if (!useAuthStore().loginId) return true
+
+        return { name: 'member-home', hash: to.hash, query: to.query }
+      },
+    },
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/auth/LoginView.vue'),
+      beforeEnter: () => useAuthStore().loginId ? { name: 'member-home' } : true,
+    },
+    {
+      path: '/login/find-id',
+      name: 'find-id',
+      props: { kind: 'id' },
+      component: () => import('../views/auth/AccountRecoveryView.vue'),
+    },
+    {
+      path: '/login/find-password',
+      name: 'find-password',
+      props: { kind: 'password' },
+      component: () => import('../views/auth/AccountRecoveryView.vue'),
+    },
+    {
+      path: '/signup',
+      name: 'signup',
+      component: () => import('../views/auth/SignupView.vue'),
+    },
+    {
+      path: '/member',
+      name: 'member-home',
+      component: HomeView,
+      beforeEnter: () => useAuthStore().loginId ? true : { name: 'login' },
+    },
+    {
+      path: '/mypage',
+      name: 'my-page',
+      component: () => import('../views/member/MyPageView.vue'),
+      beforeEnter: () => useAuthStore().loginId ? true : { name: 'login' },
+    },
+    {
+      path: '/islands/:destination',
+      name: 'island-details',
+      component: () => import('../views/public/IslandDetailsView.vue'),
+      beforeEnter(to) {
+        return DESTINATIONS.some(({ key }) => key === to.params.destination)
+          ? true
+          : { name: 'home', hash: '#islands' }
+      },
+    },
+    {
+      path: '/booking/lookup',
+      name: 'booking-lookup',
+      component: () => import('../views/public/BookingLookupView.vue'),
+    },
+    {
+      path: '/booking',
+      name: 'booking',
+      component: () => import('../views/public/BookingView.vue'),
+    },
+    {
+      path: '/faq',
+      name: 'faq',
+      component: () => import('../views/public/FaqView.vue'),
+    },
+    {
+      path: '/inquiries',
+      name: 'inquiries',
+      component: () => import('../views/public/InquiriesView.vue'),
+    },
+    {
+      path: '/resources',
+      name: 'resources',
+      component: () => import('../views/public/ResourcesView.vue'),
+    },
+    {
+      path: '/resources/:id(\\d+)',
+      name: 'resource-details',
+      component: () => import('../views/public/ResourcesView.vue'),
+    },
+    {
+      path: '/notices',
+      name: 'notices',
+      component: () => import('../views/public/NoticesView.vue'),
+    },
+    {
+      path: '/notices/:id(\\d+)',
+      name: 'notice-details',
+      component: () => import('../views/public/NoticesView.vue'),
+    },
+    {
+      path: '/voyages/status',
+      name: 'voyage-status',
+      component: () => import('../views/public/VoyageStatusView.vue'),
+    },
+    {
+      path: '/voyages/timetable',
+      name: 'voyage-timetable',
+      component: () => import('../views/public/VoyageTimetableView.vue'),
+    },
+    {
+      path: '/voyages/fares',
+      name: 'voyage-fares',
+      component: () => import('../views/public/VoyageFaresView.vue'),
+    },
+    {
+      path: '/voyages/details',
+      name: 'voyage-details',
+      component: () => import('../views/public/VoyageDetailsView.vue'),
+    },
+  ],
+  scrollBehavior(to) {
+    return to.hash ? { el: to.hash, top: 88 } : { top: 0 }
+  },
+})

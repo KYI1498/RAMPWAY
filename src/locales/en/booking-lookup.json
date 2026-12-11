@@ -1,0 +1,25 @@
+{
+  "bookingLookup": {
+    "title": "Find or cancel a booking",
+    "demo": "Development demo for lookup and cancellation",
+    "member": "Member bookings",
+    "guest": "Guest bookings",
+    "memberLogin": "Sign in to see your bookings.",
+    "guestLookup": "Find a guest booking",
+    "testGuest": "Test booking RW-GUEST-001 · guest@example.test",
+    "bookingEmail": "Booking email",
+    "sendCode": "Get verification code",
+    "code": "Email verification code",
+    "details": "View details",
+    "lookupAgain": "Find another booking",
+    "cancel": "Cancel booking",
+    "close": "Close",
+    "request": "Request cancellation",
+    "invalidGuest": "Check your booking number and email.",
+    "codeSent": "The demo code is 123456. No email is sent.",
+    "invalidCode": "Check the booking and code or request a new code.",
+    "error": "The request could not be completed.",
+    "cancelled": "Demo cancellation and refund requested.",
+    "expired": "Verification expired. Verify again."
+  }
+}

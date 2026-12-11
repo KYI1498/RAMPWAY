@@ -1,0 +1,18 @@
+{
+  "resources": {
+    "category": "분류",
+    "intro": "승선에 필요한 안내문과 서식을 확인하세요.",
+    "demo": "개발용 예시 자료와 다운로드 테스트 파일입니다.",
+    "GUIDE": "안내문",
+    "FORM": "신청 서식",
+    "OTHER": "기타",
+    "number": "번호",
+    "attachments": "첨부파일",
+    "downloadCount": "다운로드 수",
+    "download": "다운로드",
+    "downloadError": "파일을 내려받지 못했어요.",
+    "empty": "해당하는 자료가 없어요.",
+    "missing": "자료를 찾을 수 없어요.",
+    "back": "목록으로"
+  }
+}

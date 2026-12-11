@@ -1,0 +1,10 @@
+{
+  "timetable": {
+    "description": "仁川与小伊作岛之间的航班时刻。所有时间均为韩国标准时间。",
+    "trip": "班次",
+    "tripNumber": "第 {number} 班",
+    "departure": "{port} 出发",
+    "stop": "{port} 到达 / 出发",
+    "arrival": "{port} 到达"
+  }
+}

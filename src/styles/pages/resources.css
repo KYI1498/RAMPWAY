@@ -1,0 +1,31 @@
+.resources-page .ui-table {
+  min-width: 720px;
+}
+
+.resources-attachments {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.resources-attachments li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-background));
+  overflow-wrap: anywhere;
+}
+
+.resources-attachments li + li {
+  margin-top: 8px;
+}
+
+@media (max-width: 480px) {
+  .resources-attachments li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}

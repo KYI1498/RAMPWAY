@@ -1,0 +1,14 @@
+@import './base/index.css';
+@import './components/index.css';
+@import './layouts/index.css';
+@import './pages/home.css';
+@import './pages/voyage-details.css';
+@import './pages/voyage-fares.css';
+@import './pages/island-details.css';
+@import './pages/auth.css';
+@import './pages/mypage.css';
+@import './pages/notices.css';
+@import './pages/support.css';
+@import './pages/booking.css';
+@import './pages/voyage-status.css';
+@import './pages/resources.css';
