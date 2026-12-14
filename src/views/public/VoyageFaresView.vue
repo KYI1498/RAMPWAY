@@ -1,225 +1,153 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import UiTable from '../../components/ui/UiTable.vue'
-import UiDropdown from '../../components/ui/UiDropdown.vue'
 import {
-  ISLAND_FARE_TIERS,
-  PASSENGER_FARES,
-  VEHICLE_CLASSES,
-  VEHICLE_FARES,
-} from '../../constants/fares'
+  daebuAdditionalVehicleFares,
+  daebuPassengerFares,
+  daebuVehicleFares,
+} from '../../constants/daebu-fares'
 
 const { locale, t } = useI18n()
-const routes = ['outbound', 'inbound', 'interIsland']
-const islands = Object.keys(ISLAND_FARE_TIERS)
-const activeRoute = ref('outbound')
-const departure = ref('jawol')
-const arrival = ref('seungbong')
-const isInterIsland = computed(() => activeRoute.value === 'interIsland')
-const fareText = (key) => t(`fare.${key}`)
-const islandName = (key) => t(`island.${key}`)
+const directions = ['outbound', 'inbound']
+const direction = ref('outbound')
+const passengerGroups = ['adult', 'senior', 'child']
+const routeGroups = ['jawolRoute', 'otherRoute']
+const loadTypes = ['empty', 'loaded']
+const passengerTypes = ['resident', 'general']
+const notes = ['classification', 'driver', 'citizen', 'fuel', 'surcharge']
+const format = computed(() => new Intl.NumberFormat(locale.value))
+const label = key => t(`ferryFare.${key}`)
+const price = value => value === null ? '—' : format.value.format(value)
 
-function islandOptions(unavailableIsland) {
-  return islands.map((island) => ({
-    value: island,
-    label: islandName(island),
-    disabled: island === unavailableIsland,
-  }))
+function routeName(island) {
+  const name = island === 'ijak' ? label('ijak') : t(`island.${island}`)
+  const port = t('island.incheon')
+  return direction.value === 'outbound' ? `${port} → ${name}` : `${name} → ${port}`
 }
-const numberFormat = computed(() => new Intl.NumberFormat(locale.value))
-
-const passengerGroups = {
-  basic: [
-    { label: 'general', columns: ['adult', 'student', 'discounted', 'child'] },
-    { label: 'residents', columns: ['adult', 'discount'] },
-    { label: 'incheon', columns: ['standard', 'child'] },
-  ],
-  surcharge: [
-    { label: 'general', columns: ['adult', 'surchargeStudent', 'surchargeSenior', 'surchargeChild'] },
-    { label: 'incheon', columns: ['exempt'] },
-  ],
-}
-
-const vehicleColumns = computed(() =>
-  ['category', 'detail', 'generalEmpty', 'generalLoaded', 'residentEmpty', 'residentLoaded'].map(
-    (key, index) => ({ key, label: fareText(key), numeric: index >= 2 }),
-  ),
-)
-
-const vehicleRows = computed(() => {
-  const rates = VEHICLE_FARES[isInterIsland.value ? 'island' : 'mainland']
-
-  return VEHICLE_CLASSES.map(({ id, category, detail }, index) => {
-    const [generalEmpty, generalLoaded, residentEmpty, residentLoaded] = rates[index]
-
-    return {
-      id,
-      category: fareText(category),
-      detail: t(detail),
-      generalEmpty,
-      generalLoaded,
-      residentEmpty,
-      residentLoaded,
-    }
-  })
-})
-
-const pathName = computed(() => {
-  if (isInterIsland.value) {
-    return [islandName(departure.value), fareText('transit'), islandName(arrival.value)].join(' → ')
-  }
-
-  const stops = ['incheon', ...islands]
-  if (activeRoute.value === 'inbound') stops.reverse()
-
-  return stops.map(islandName).join(' → ')
-})
-
-const passengerRows = computed(() => {
-  if (isInterIsland.value) {
-    return [{ id: 'island', label: pathName.value, ...PASSENGER_FARES.island }]
-  }
-
-  const outbound = activeRoute.value === 'outbound'
-  const orderedIslands = outbound ? islands : [...islands].reverse()
-
-  return orderedIslands.map((id) => {
-    const stops = outbound ? ['incheon', id] : [id, 'incheon']
-
-    return {
-      id,
-      label: stops.map(islandName).join(' → '),
-      ...PASSENGER_FARES[ISLAND_FARE_TIERS[id]][activeRoute.value],
-    }
-  })
-})
 </script>
 
 <template>
   <div class="fare-page">
     <div class="shell fare-shell">
-      <nav class="fare-breadcrumb" :aria-label="fareText('route')">
-        <RouterLink :to="{ name: 'home' }">{{ fareText('home') }}</RouterLink>
+      <nav class="fare-breadcrumb" :aria-label="t('fare.route')">
+        <RouterLink :to="{ name: 'home' }">{{ t('fare.home') }}</RouterLink>
         <span aria-hidden="true">›</span>
         <span>{{ t('nav.schedule') }}</span>
         <span aria-hidden="true">›</span>
-        <span aria-current="page">{{ fareText('title') }}</span>
+        <span aria-current="page">{{ t('fare.title') }}</span>
       </nav>
-      <h1>{{ fareText('title') }}</h1>
-      <p class="fare-intro">{{ fareText('intro') }}</p>
+      <h1>{{ label('title') }}</h1>
+      <p class="fare-intro"><a href="tel:0328876669">☎ 032-887-6669</a></p>
+      <ul class="fare-notes">
+        <li v-for="note in notes" :key="note">{{ label(note) }}</li>
+      </ul>
 
-      <div class="fare-directions" role="group" :aria-label="fareText('route')">
+      <div class="fare-directions" role="group" :aria-label="t('fare.route')">
         <button
-          v-for="direction in routes"
-          :key="direction"
+          v-for="item in directions"
+          :key="item"
           type="button"
-          :aria-pressed="activeRoute === direction"
-          @click="activeRoute = direction"
+          :aria-pressed="direction === item"
+          @click="direction = item"
         >
-          {{ fareText(direction) }}
+          {{ label(item) }}
         </button>
       </div>
 
-      <div v-if="isInterIsland" class="fare-island-pickers">
-        <div class="fare-island-picker" role="group" :aria-label="fareText('departure')">
-          <span>{{ fareText('departure') }}</span>
-          <UiDropdown
-            v-model="departure"
-            :label="islandName(departure)"
-            :options="islandOptions(arrival)"
-          />
-        </div>
-        <div class="fare-island-picker" role="group" :aria-label="fareText('arrival')">
-          <span>{{ fareText('arrival') }}</span>
-          <UiDropdown
-            v-model="arrival"
-            :label="islandName(arrival)"
-            :options="islandOptions(departure)"
-          />
-        </div>
-      </div>
-      <p class="fare-path" aria-live="polite">{{ pathName }}</p>
-      <p class="fare-rule">{{ fareText(isInterIsland ? 'viaRule' : 'sameFare') }}</p>
-
-      <section
-        v-for="(groups, table) in passengerGroups"
-        :key="table"
-        class="fare-section"
-        :aria-labelledby="`fare-heading-${table}`"
-      >
+      <section class="fare-section" aria-labelledby="daebu-passenger-title">
         <header class="fare-section-heading">
-          <h2 :id="`fare-heading-${table}`">{{ fareText(table) }}</h2>
-          <span>{{ fareText('perPassenger') }}</span>
+          <h2 id="daebu-passenger-title">{{ label(direction) }}</h2>
+          <span>{{ t('fare.perPassenger') }}</span>
         </header>
         <div class="ui-table-wrap">
-          <table class="ui-table fare-passenger-table" :aria-labelledby="`fare-heading-${table}`">
+          <table class="ui-table fare-passenger-table" aria-labelledby="daebu-passenger-title">
             <colgroup span="1"></colgroup>
-            <colgroup
-              v-for="group in groups"
-              :key="group.label"
-              :span="group.columns.length"
-              class="fare-column-group"
-            ></colgroup>
+            <colgroup v-for="group in passengerGroups" :key="group" span="2" class="fare-column-group"></colgroup>
             <thead>
               <tr>
-                <th rowspan="2" scope="col">{{ fareText('route') }}</th>
-                <th
-                  v-for="group in groups"
-                  :key="group.label"
-                  :colspan="group.columns.length"
-                  scope="colgroup"
-                >
-                  {{ fareText(group.label) }}
-                </th>
+                <th rowspan="2" scope="col">{{ t('fare.route') }}</th>
+                <th v-for="group in passengerGroups" :key="group" colspan="2" scope="colgroup">{{ label(group) }}</th>
               </tr>
               <tr>
-                <template v-for="group in groups" :key="group.label">
-                  <th v-for="column in group.columns" :key="column" scope="col">
-                    {{ fareText(column) }}
-                  </th>
+                <template v-for="group in passengerGroups" :key="group">
+                  <th scope="col">{{ label('general') }}</th>
+                  <th scope="col">{{ label('resident') }}</th>
                 </template>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in passengerRows" :key="row.id">
-                <th scope="row">{{ row.label }}</th>
-                <td
-                  v-for="(price, index) in row[table]"
-                  :key="index"
-                  class="is-numeric"
-                >
-                  {{ numberFormat.format(price) }}
-                </td>
-                <td v-if="table === 'surcharge'" class="is-numeric">
-                  {{ fareText('exempt') }}
-                </td>
+              <tr v-for="[island, prices] in daebuPassengerFares[direction]" :key="island">
+                <th scope="row">{{ routeName(island) }}</th>
+                <td v-for="(value, index) in prices" :key="index" class="is-numeric">{{ price(value) }}</td>
               </tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <section class="fare-section" aria-labelledby="fare-vehicle-heading">
+      <section class="fare-section" aria-labelledby="daebu-vehicle-title">
         <header class="fare-section-heading">
-          <h2 id="fare-vehicle-heading">{{ fareText('vehicle') }}</h2>
-          <span>{{ fareText('perVehicle') }}</span>
+          <h2 id="daebu-vehicle-title">{{ t('fare.vehicle') }}</h2>
+          <span>{{ t('fare.perVehicle') }}</span>
         </header>
-        <UiTable
-          class="fare-vehicle-table"
-          :columns="vehicleColumns"
-          :rows="vehicleRows"
-          :empty-text="fareText('notListed')"
-        >
-          <template
-            v-for="key in ['generalEmpty', 'generalLoaded', 'residentEmpty', 'residentLoaded']"
-            :key="key"
-            #[`cell-${key}`]="{ value }"
-          >
-            <span v-if="value === null" :aria-label="fareText('notListed')">—</span>
-            <template v-else>{{ numberFormat.format(value) }}</template>
-          </template>
-        </UiTable>
+        <div class="ui-table-wrap">
+          <table class="ui-table fare-passenger-table" aria-labelledby="daebu-vehicle-title">
+            <colgroup span="1"></colgroup>
+            <colgroup v-for="group in routeGroups" :key="group" span="4" class="fare-column-group"></colgroup>
+            <thead>
+              <tr>
+                <th rowspan="3" scope="col">{{ t('fare.category') }}</th>
+                <th v-for="group in routeGroups" :key="group" colspan="4" scope="colgroup">{{ label(group) }}</th>
+              </tr>
+              <tr>
+                <template v-for="group in routeGroups" :key="group">
+                  <th v-for="type in loadTypes" :key="type" colspan="2">{{ label(type) }}</th>
+                </template>
+              </tr>
+              <tr>
+                <template v-for="group in routeGroups" :key="group">
+                  <template v-for="type in loadTypes" :key="type">
+                    <th v-for="kind in passengerTypes" :key="kind" scope="col">{{ label(kind) }}</th>
+                  </template>
+                </template>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="[vehicle, jawol, other] in daebuVehicleFares" :key="vehicle">
+                <th scope="row" class="fare-vehicle-name">{{ label(`vehicles.${vehicle}`) }}</th>
+                <td v-for="(value, index) in [...jawol, ...other]" :key="index" class="is-numeric">
+                  <span v-if="value === null" :aria-label="t('fare.notListed')">—</span>
+                  <template v-else>{{ price(value) }}</template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="fare-rule">{{ t('fare.notes') }}</p>
+      </section>
+
+      <section class="fare-section" aria-labelledby="daebu-extra-title">
+        <header class="fare-section-heading">
+          <h2 id="daebu-extra-title">{{ label('additional') }}</h2>
+          <span>{{ label('oneWayWon') }}</span>
+        </header>
+        <div class="ui-table-wrap">
+          <table class="ui-table fare-passenger-table" aria-labelledby="daebu-extra-title">
+            <thead>
+              <tr>
+                <th scope="col">{{ t('fare.category') }}</th>
+                <th v-for="group in routeGroups" :key="group" scope="col">{{ label(group) }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="[vehicle, jawol, other] in daebuAdditionalVehicleFares" :key="vehicle">
+                <th scope="row">{{ label(`vehicles.${vehicle}`) }}</th>
+                <td class="is-numeric">{{ price(jawol) }}</td>
+                <td class="is-numeric">{{ price(other) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   </div>

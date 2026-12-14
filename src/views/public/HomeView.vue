@@ -1,4 +1,5 @@
 <script setup>
+import { useButtonText } from '../../composables/useButtonText'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MOCK_NOTICES } from '../../constants/mockData'
@@ -42,6 +43,7 @@ function formatNoticeDate(date) {
   const isoDate = date.replaceAll('.', '-')
   return formatDisplayDate(`${isoDate}T00:00:00+09:00`, locale.value, { dateStyle: 'medium' })
 }
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -68,14 +70,14 @@ function formatNoticeDate(date) {
       <div class="hero-controls">
         <button
           type="button"
-          :aria-label="t('hero.previous')"
+          :aria-label="buttonText('previousSlide', 'hero.previous')"
           @click="moveSlide(-1)"
         >
           <v-icon icon="mdi-chevron-left" size="24" />
         </button>
         <button
           type="button"
-          :aria-label="t('hero.next')"
+          :aria-label="buttonText('nextSlide', 'hero.next')"
           @click="moveSlide(1)"
         >
           <v-icon icon="mdi-chevron-right" size="24" />
@@ -93,7 +95,7 @@ function formatNoticeDate(date) {
         :to="bookingRoute"
       >
         <span>
-          <strong>{{ t('action.booking') }}</strong>
+          <strong>{{ buttonText('startBooking', 'action.booking') }}</strong>
           <small>{{ t('action.bookingDesc') }}</small>
         </span>
         <v-icon icon="mdi-chevron-right" />
@@ -103,7 +105,7 @@ function formatNoticeDate(date) {
         :to="bookingLookupRoute"
       >
         <span>
-          <strong>{{ t('action.lookup') }}</strong>
+          <strong>{{ buttonText('lookupBooking', 'action.lookup') }}</strong>
           <small>{{ t('action.lookupDesc') }}</small>
         </span>
         <v-icon icon="mdi-chevron-right" />
@@ -147,7 +149,7 @@ function formatNoticeDate(date) {
         >
           <header>
             <h2>{{ t('notice.title') }}</h2>
-            <RouterLink :to="noticeRoute()">{{ t('notice.more') }} <span aria-hidden="true">›</span></RouterLink>
+            <RouterLink :to="noticeRoute()">{{ buttonText('moreNotices', 'notice.more') }} <span aria-hidden="true">›</span></RouterLink>
           </header>
           <ul>
             <li

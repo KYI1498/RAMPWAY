@@ -1,4 +1,5 @@
 <script setup>
+import { useButtonText } from '../../composables/useButtonText'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
@@ -19,6 +20,7 @@ const options = computed(() => [
   { value: '', label: t('notices.all') },
   ...origins.map(value => ({ value, label: t(`island.${value}`) })),
 ])
+// 날짜는 표에 표시할 기준일이다. 실시간 상태 API 연결 전에는 정기 시간표만 사용한다.
 const rows = computed(() => PLANNED_DEPARTURES.filter(
   row => !applied.value.origin || row.origin === applied.value.origin,
 ))
@@ -26,6 +28,7 @@ const rows = computed(() => PLANNED_DEPARTURES.filter(
 function search() {
   applied.value = { date: date.value, origin: origin.value }
 }
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -59,7 +62,7 @@ function search() {
             :options="options"
           />
         </fieldset>
-        <button class="auth-primary" type="submit">{{ t('homeVoyageBoard.search') }}</button>
+        <button class="auth-primary" type="submit">{{ buttonText('searchVoyages', 'homeVoyageBoard.search') }}</button>
       </form>
       <p class="notices-muted" role="status">
         {{ t('homeVoyageBoard.results', { date: applied.date, count: rows.length }) }}

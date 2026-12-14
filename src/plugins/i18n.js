@@ -37,7 +37,7 @@ watch(
     document.documentElement.lang = language === 'zh' ? 'zh-Hans' : language
     localStorage.setItem(storageKey, language)
   },
-  { immediate: true },
+  { immediate: true, flush: 'sync' },
 )
 
 export default i18n

@@ -19,17 +19,3 @@ export async function getFaqAnswer(id, signal) {
   if (typeof data?.answer !== 'string') throw new Error('Unexpected FAQ detail response')
   return data.answer
 }
-
-export async function getDemoInquiries(loginId) {
-  if (!import.meta.env.DEV || !loginId) return []
-
-  const { listMockInquiries } = await import('../mocks/support')
-  return listMockInquiries(loginId)
-}
-
-export async function submitDemoInquiry(loginId, fields) {
-  if (!import.meta.env.DEV || !loginId) return null
-
-  const { createMockInquiry } = await import('../mocks/support')
-  return createMockInquiry(loginId, fields)
-}

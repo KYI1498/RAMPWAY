@@ -47,7 +47,6 @@ export function getMockResource(id) {
   const resource = files.find(item => String(item.id) === id)
   if (!resource) return null
 
-  resource.viewCount += 1
   return { ...resource }
 }
 
@@ -55,7 +54,6 @@ export function getMockAttachment(id) {
   const resource = files.find(item => item.attachments.some(file => file.id === id))
   if (!resource) return null
 
-  resource.downloadCount += 1
   const file = resource.attachments.find(item => item.id === id)
   return new Blob([file.text], { type: 'text/plain;charset=utf-8' })
 }

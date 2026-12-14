@@ -1,4 +1,6 @@
 <script setup>
+import { apiErrorMessage } from '../../services/http'
+import { useButtonText } from '../../composables/useButtonText'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -20,6 +22,7 @@ const searchField = ref('TITLE_CONTENT')
 const openId = ref(null)
 const answer = ref('')
 const answerStatus = ref('')
+const answerError = ref(null)
 const searchOptions = computed(() => ['TITLE_CONTENT', 'TITLE', 'CONTENT'].map(value => ({
   value,
   label: t(`supportPages.${value}`),
@@ -36,7 +39,6 @@ const {
   changePage,
 } = usePagination(
   (params, signal) => getFaqs(params, { demo: demo.value, signal }),
-  7,
 )
 
 const listStatus = computed(() => {
@@ -63,6 +65,7 @@ function movePage(nextPage) {
 watch(demo, () => filter(), { immediate: true })
 watch(openId, async (id, _previous, onCleanup) => {
   answer.value = ''
+  answerError.value = null
   answerStatus.value = ''
   const item = content.value.find(entry => entry.id === id)
   if (!item) return
@@ -72,6 +75,7 @@ watch(openId, async (id, _previous, onCleanup) => {
     return
   }
 
+  // 목록 응답에 답변이 없으면 상세를 조회하고, 다른 질문을 열 때 기존 요청을 취소한다.
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   answerStatus.value = 'loading'
@@ -80,10 +84,14 @@ watch(openId, async (id, _previous, onCleanup) => {
     if (controller.signal.aborted) return
     answer.value = result
     answerStatus.value = ''
-  } catch {
-    if (!controller.signal.aborted) answerStatus.value = 'error'
+  } catch (reason) {
+    if (!controller.signal.aborted) {
+      answerError.value = reason
+      answerStatus.value = 'error'
+    }
   }
 })
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -119,7 +127,7 @@ watch(openId, async (id, _previous, onCleanup) => {
           <UiSearchBar
             v-model="keyword"
             :placeholder="t('notices.placeholder')"
-            :button-label="t('notices.search')"
+            :button-label="buttonText('search', 'notices.search')"
             @search="filter()"
           />
         </div>
@@ -129,7 +137,7 @@ watch(openId, async (id, _previous, onCleanup) => {
           class="notices-status"
           role="status"
         >
-          {{ t(`supportPages.${listStatus}`) }}
+          {{ apiErrorMessage(error, t(`supportPages.${listStatus}`)) }}
         </p>
         <ul v-else class="faq-list">
           <li v-for="item in content" :key="item.id">
@@ -152,7 +160,7 @@ watch(openId, async (id, _previous, onCleanup) => {
               class="faq-answer"
             >
               <strong aria-hidden="true">A</strong>
-              <p v-if="answerStatus" role="status">{{ t(`supportPages.${answerStatus}`) }}</p>
+              <p v-if="answerStatus" role="status">{{ apiErrorMessage(answerError, t(`supportPages.${answerStatus}`)) }}</p>
               <p v-else>{{ answer }}</p>
             </div>
           </li>

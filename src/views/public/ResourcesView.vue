@@ -1,4 +1,6 @@
 <script setup>
+import { apiErrorMessage } from '../../services/http'
+import { useButtonText } from '../../composables/useButtonText'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -21,7 +23,8 @@ const keyword = ref('')
 const searchField = ref('TITLE_CONTENT')
 const detail = ref(null)
 const detailStatus = ref('')
-const downloadError = ref(false)
+const detailError = ref(null)
+const downloadError = ref(null)
 const downloading = ref(null)
 const searchOptions = computed(() => ['TITLE_CONTENT', 'TITLE', 'CONTENT'].map(value => ({
   value,
@@ -51,7 +54,6 @@ const {
   load,
 } = usePagination(
   (params, signal) => getResources(params, { demo: demo.value, signal }),
-  demo.value ? 4 : 10,
 )
 const rows = computed(() => content.value.map((row, index) => ({
   ...row,
@@ -96,7 +98,7 @@ async function download(file) {
 
   const resource = detail.value
   downloading.value = file.id
-  downloadError.value = false
+  downloadError.value = null
   try {
     const blob = await downloadResourceAttachment(file.id, demo.value)
     if (!(blob instanceof Blob)) throw new Error('Resource attachment unavailable')
@@ -109,9 +111,8 @@ async function download(file) {
     link.click()
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    if (demo.value && detail.value === resource) resource.downloadCount += 1
-  } catch {
-    if (detail.value === resource) downloadError.value = true
+  } catch (reason) {
+    if (detail.value === resource) downloadError.value = reason
   } finally {
     downloading.value = null
   }
@@ -119,14 +120,13 @@ async function download(file) {
 
 watch(demo, () => {
   page.value = 0
-  size.value = demo.value ? 4 : 10
   if (!id.value) void load(filters.value)
 }, { immediate: true })
 
 watch([id, demo], async ([resourceId, usingDemo], previous, onCleanup) => {
   detail.value = null
   detailStatus.value = ''
-  downloadError.value = false
+  downloadError.value = null
   if (!resourceId) {
     if (previous?.[0] && previous?.[1] === usingDemo) void load(filters.value)
     return
@@ -135,6 +135,7 @@ watch([id, demo], async ([resourceId, usingDemo], previous, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   detailStatus.value = 'loading'
+  detailError.value = null
   try {
     const result = await getResource(resourceId, { demo: usingDemo, signal: controller.signal })
     if (controller.signal.aborted) return
@@ -142,10 +143,12 @@ watch([id, demo], async ([resourceId, usingDemo], previous, onCleanup) => {
     detailStatus.value = result ? '' : 'missing'
   } catch (reason) {
     if (!controller.signal.aborted) {
+      detailError.value = reason
       detailStatus.value = reason.response?.status === 404 ? 'missing' : 'error'
     }
   }
 }, { immediate: true })
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -181,12 +184,12 @@ watch([id, demo], async ([resourceId, usingDemo], previous, onCleanup) => {
           <UiSearchBar
             v-model="keyword"
             :placeholder="t('notices.placeholder')"
-            :button-label="t('notices.search')"
+            :button-label="buttonText('search', 'notices.search')"
             @search="search()"
           />
         </div>
         <p v-if="isLoading || error" class="notices-status" role="status">
-          {{ t(isLoading ? 'supportPages.loading' : 'supportPages.error') }}
+          {{ apiErrorMessage(error, t(isLoading ? 'supportPages.loading' : 'supportPages.error')) }}
         </p>
         <UiTable v-else :columns="columns" :rows="rows" :empty-text="t('resources.empty')">
           <template #cell-category="{ value }">{{ categoryLabel(value) }}</template>
@@ -257,20 +260,20 @@ watch([id, demo], async ([resourceId, usingDemo], previous, onCleanup) => {
                   :disabled="downloading !== null"
                   @click="download(file)"
                 >
-                  {{ t('resources.download') }}
+                  {{ buttonText('download', 'resources.download') }}
                 </button>
               </li>
             </ul>
             <div v-if="downloadError" class="notices-muted" role="status">
-              {{ t('resources.downloadError') }}
+              {{ apiErrorMessage(downloadError, t('resources.downloadError')) }}
             </div>
           </section>
         </article>
         <p v-else-if="detailStatus" class="notices-status" role="status">
-          {{ t(detailStatus === 'missing' ? 'resources.missing' : `supportPages.${detailStatus}`) }}
+          {{ apiErrorMessage(detailError, t(detailStatus === 'missing' ? 'resources.missing' : `supportPages.${detailStatus}`)) }}
         </p>
         <RouterLink class="notices-back" :to="{ name: 'resources', query: route.query }">
-          {{ t('resources.back') }}
+          {{ buttonText('backToList', 'resources.back') }}
         </RouterLink>
       </section>
     </div>

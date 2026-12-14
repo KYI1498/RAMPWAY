@@ -13,7 +13,7 @@ export async function lookupBookingVehicle(plateNumber, demo) {
     return lookupMockVehicle(plateNumber)
   }
 
-  // The public vehicle lookup endpoint is still a proposal.
+  // 명세의 번호판 매칭 API는 내부 AI 전용이므로 고객 화면에서 호출하지 않는다.
   return null
 }
 

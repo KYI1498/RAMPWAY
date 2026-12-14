@@ -1,15 +1,13 @@
 <script setup>
+import { useButtonText } from '../../composables/useButtonText'
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from '../../stores/auth'
+import { useRoute } from 'vue-router'
 import { useMemberStore } from '../../stores/member'
 import InquiryHistory from '../../components/domain/support/InquiryHistory.vue'
 
 const { t } = useI18n()
 const route = useRoute()
-const router = useRouter()
-const auth = useAuthStore()
 const member = useMemberStore()
 
 const sections = [
@@ -28,7 +26,7 @@ const unreadOnly = ref(false)
 const withdrawDialog = ref(null)
 const bookingDialog = ref(null)
 const feedback = ref('')
-const profile = reactive({ name: '', email: '', phone: '', birthDate: '', gender: '' })
+const profile = reactive({ loginId: '', name: '', email: '', phone: '', birthDate: '', gender: '' })
 const vehicleForm = ref(null)
 const selectedBooking = ref('')
 const pendingRemoval = ref('')
@@ -53,67 +51,16 @@ watch(section, () => {
 })
 
 function page(target) {
-  return { name: 'my-page', query: target === 'home' ? {} : { section: target } }
+  const query = route.query.demo === '1' ? { demo: '1' } : {}
+  if (target !== 'home') query.section = target
+  return { name: 'my-page', query }
 }
 
-function logout() {
-  auth.endSession()
-  return router.replace({ name: 'login' })
+function showPending(dialog) {
+  dialog?.close()
+  feedback.value = 'pending'
 }
-
-function saveProfile() {
-  const name = profile.name.trim()
-  if (!name) {
-    feedback.value = 'invalidProfile'
-    return
-  }
-
-  Object.assign(profile, demo.value.updateMockProfile({
-    ...profile,
-    name,
-    email: profile.email.trim().toLowerCase(),
-  }))
-  feedback.value = 'saved'
-}
-
-function saveVehicle() {
-  if (!member.saveVehicle(vehicleForm.value)) {
-    feedback.value = 'invalidVehicle'
-    return
-  }
-
-  vehicleForm.value = null
-  feedback.value = 'saved'
-}
-
-function changePassword(event) {
-  const form = new FormData(event.currentTarget)
-  const password = form.get('newPassword')
-  if (password !== form.get('confirmation')) {
-    feedback.value = 'mismatch'
-    return
-  }
-
-  if (!demo.value.changeMockPassword(form.get('currentPassword'), password)) {
-    feedback.value = 'invalidPassword'
-    return
-  }
-
-  event.currentTarget.reset()
-  feedback.value = 'passwordSaved'
-}
-
-function withdraw() {
-  withdrawDialog.value.close()
-  demo.value.withdrawMockMember()
-  return logout()
-}
-
-function cancelBooking() {
-  member.cancelBooking(selectedBooking.value)
-  bookingDialog.value.close()
-  return router.push(page('refunds'))
-}
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -139,7 +86,7 @@ function cancelBooking() {
         <div v-if="demo" class="mypage-content">
           <template v-if="section === 'home'">
             <section class="mypage-card">
-              <h2>{{ t('auth.welcome', { name: auth.loginId }) }}</h2>
+              <h2>{{ t('auth.welcome', { name: profile.loginId }) }}</h2>
             </section>
 
             <div class="mypage-stats">
@@ -161,7 +108,7 @@ function cancelBooking() {
                 <p>{{ t(`island.${booking.from}`) }} → {{ t(`island.${booking.to}`) }}</p>
                 <p>{{ booking.date }}</p>
               </div>
-              <RouterLink class="auth-primary mypage-action" :to="page('bookings')">{{ t('mypage.bookings') }}</RouterLink>
+              <RouterLink class="auth-primary mypage-action" :to="page('bookings')">{{ buttonText('myBookings', 'mypage.bookings') }}</RouterLink>
             </section>
 
             <section class="mypage-card mypage-row">
@@ -169,7 +116,7 @@ function cancelBooking() {
                 <h2>{{ t('mypage.vehicles') }}</h2>
                 <p>{{ vehicle?.model ?? t('mypage.empty') }}</p>
               </div>
-              <RouterLink class="auth-outline mypage-action" :to="page('vehicles')">{{ t('mypage.manage') }}</RouterLink>
+              <RouterLink class="auth-outline mypage-action" :to="page('vehicles')">{{ buttonText('manageVehicles', 'mypage.manage') }}</RouterLink>
             </section>
           </template>
 
@@ -211,7 +158,7 @@ function cancelBooking() {
                         <div class="mypage-row">
                           <span>{{ t('mypage.demoDetail') }} · {{ entry.id }} · {{ entry.date }}</span>
                           <button v-if="section === 'bookings'" type="button" class="auth-outline" @click="bookingDialog.showModal()">
-                            {{ t('mypage.cancelBooking') }}
+                            {{ buttonText('cancelBooking', 'mypage.cancelBooking') }}
                           </button>
                         </div>
                       </td>
@@ -223,7 +170,7 @@ function cancelBooking() {
 
             <template v-else-if="section === 'vehicles'">
               <button type="button" class="auth-primary mypage-action" @click="vehicleForm = { model: '', plate: '' }">
-                {{ t('mypage.addVehicle') }}
+                {{ buttonText('addVehicle', 'mypage.addVehicle') }}
               </button>
 
               <ul class="mypage-notices">
@@ -231,22 +178,22 @@ function cancelBooking() {
                   <div class="mypage-row">
                     <p>{{ entry.model }} · {{ entry.plate }}</p>
                     <div class="mypage-row">
-                      <button type="button" class="auth-outline" @click="vehicleForm = { ...entry }">{{ t('mypage.edit') }}</button>
+                      <button type="button" class="auth-outline" @click="vehicleForm = { ...entry }">{{ buttonText('edit', 'mypage.edit') }}</button>
                       <button
                         v-if="pendingRemoval !== entry.id"
                         type="button"
                         class="auth-outline"
                         @click="pendingRemoval = entry.id"
                       >
-                        {{ t('mypage.remove') }}
+                        {{ buttonText('remove', 'mypage.remove') }}
                       </button>
                       <button
                         v-else
                         type="button"
                         class="auth-primary mypage-action mypage-danger"
-                        @click="member.removeVehicle(entry.id); pendingRemoval = ''; vehicleForm = null"
+                        @click="showPending(); pendingRemoval = ''"
                       >
-                        {{ t('mypage.confirmRemove') }}
+                        {{ buttonText('confirmRemove', 'mypage.confirmRemove') }}
                       </button>
                     </div>
                   </div>
@@ -255,7 +202,7 @@ function cancelBooking() {
 
               <p v-if="!member.vehicles.length">{{ t('mypage.empty') }}</p>
 
-              <form v-if="vehicleForm" class="mypage-form" @submit.prevent="saveVehicle">
+              <form v-if="vehicleForm" class="mypage-form" @submit.prevent="showPending()">
                 <label class="auth-field">
                   {{ t('mypage.vehicleModel') }}
                   <input v-model="vehicleForm.model" required maxlength="80" />
@@ -265,8 +212,8 @@ function cancelBooking() {
                   <input v-model="vehicleForm.plate" required maxlength="20" />
                 </label>
                 <div class="mypage-row">
-                  <button type="button" class="auth-outline" @click="vehicleForm = null">{{ t('auth.back') }}</button>
-                  <button type="submit" class="auth-primary mypage-action">{{ t('mypage.save') }}</button>
+                  <button type="button" class="auth-outline" @click="vehicleForm = null">{{ buttonText('back', 'auth.back') }}</button>
+                  <button type="submit" class="auth-primary mypage-action">{{ buttonText('save', 'mypage.save') }}</button>
                 </div>
               </form>
             </template>
@@ -277,7 +224,7 @@ function cancelBooking() {
                   <input v-model="unreadOnly" type="checkbox" />
                   {{ t('mypage.unreadOnly') }}
                 </label>
-                <button type="button" class="auth-outline" @click="member.markAllRead()">{{ t('mypage.markRead') }}</button>
+                <button type="button" class="auth-outline" @click="showPending()">{{ buttonText('markRead', 'mypage.markRead') }}</button>
               </div>
 
               <ul v-if="notifications.length" class="mypage-notices">
@@ -291,16 +238,16 @@ function cancelBooking() {
 
             <template v-else-if="section === 'inquiries'">
               <RouterLink class="auth-outline mypage-action" :to="{ name: 'inquiries' }">
-                {{ t('supportPages.write') }}
+                {{ buttonText('writeInquiry', 'supportPages.write') }}
               </RouterLink>
               <InquiryHistory />
             </template>
 
             <template v-else-if="section === 'profile'">
-              <form class="mypage-form" @submit.prevent="saveProfile">
+              <form class="mypage-form" @submit.prevent="showPending()">
                 <label class="auth-field">
                   {{ t('auth.loginId') }}
-                  <input :value="auth.loginId" readonly />
+                  <input :value="profile.loginId" readonly />
                 </label>
                 <label class="auth-field">
                   {{ t('auth.name') }}
@@ -326,15 +273,15 @@ function cancelBooking() {
                     <option value="male">{{ t('auth.male') }}</option>
                   </select>
                 </label>
-                <button class="auth-primary mypage-action" type="submit">{{ t('mypage.save') }}</button>
+                <button class="auth-primary mypage-action" type="submit">{{ buttonText('save', 'mypage.save') }}</button>
               </form>
 
               <button class="mypage-withdraw-link" type="button" @click="withdrawDialog.showModal()">
-                {{ t('mypage.withdraw') }}
+                {{ buttonText('withdraw', 'mypage.withdraw') }}
               </button>
             </template>
 
-            <form v-else-if="section === 'password'" class="mypage-form" @submit.prevent="changePassword">
+            <form v-else-if="section === 'password'" class="mypage-form" @submit.prevent="showPending()">
               <label class="auth-field">
                 {{ t('mypage.currentPassword') }}
                 <input name="currentPassword" type="password" autocomplete="current-password" required />
@@ -347,11 +294,11 @@ function cancelBooking() {
                 {{ t('auth.confirmation') }}
                 <input name="confirmation" type="password" autocomplete="new-password" minlength="8" required />
               </label>
-              <button class="auth-primary mypage-action" type="submit">{{ t('mypage.password') }}</button>
+              <button class="auth-primary mypage-action" type="submit">{{ buttonText('changePassword', 'mypage.password') }}</button>
             </form>
 
             <p v-if="feedback" class="auth-feedback" role="status">
-              {{ t(feedback === 'mismatch' ? 'auth.mismatch' : `mypage.${feedback}`) }}
+              {{ t(`mypage.${feedback}`) }}
             </p>
           </section>
         </div>
@@ -364,8 +311,8 @@ function cancelBooking() {
       <h2 id="withdraw-title">{{ t('mypage.withdraw') }}</h2>
       <p>{{ t('mypage.withdrawQuestion') }}</p>
       <div class="mypage-row">
-        <button class="auth-outline" type="button" autofocus @click="withdrawDialog.close()">{{ t('auth.back') }}</button>
-        <button class="auth-primary mypage-action mypage-danger" type="button" @click="withdraw">{{ t('mypage.withdraw') }}</button>
+        <button class="auth-outline" type="button" autofocus @click="withdrawDialog.close()">{{ buttonText('back', 'auth.back') }}</button>
+        <button class="auth-primary mypage-action mypage-danger" type="button" @click="showPending(withdrawDialog)">{{ buttonText('withdraw', 'mypage.withdraw') }}</button>
       </div>
     </dialog>
 
@@ -373,9 +320,9 @@ function cancelBooking() {
       <h2 id="booking-cancel-title">{{ t('mypage.cancelBooking') }}</h2>
       <p>{{ t('mypage.cancelBookingConfirm') }}</p>
       <div class="mypage-row">
-        <button class="auth-outline" type="button" autofocus @click="bookingDialog.close()">{{ t('auth.back') }}</button>
-        <button class="auth-primary mypage-action mypage-danger" type="button" @click="cancelBooking">
-          {{ t('mypage.cancelBooking') }}</button>
+        <button class="auth-outline" type="button" autofocus @click="bookingDialog.close()">{{ buttonText('back', 'auth.back') }}</button>
+        <button class="auth-primary mypage-action mypage-danger" type="button" @click="showPending(bookingDialog)">
+          {{ buttonText('cancelBooking', 'mypage.cancelBooking') }}</button>
       </div>
     </dialog>
   </section>

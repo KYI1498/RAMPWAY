@@ -6,6 +6,27 @@ import { useAuthStore } from '../stores/auth'
 export default createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    ...(import.meta.env.DEV ? [{
+      path: '/admin',
+      name: 'site-admin',
+      component: () => import('../views/admin/SiteAdminView.vue'),
+      meta: { adminLayout: true },
+    }, {
+      path: '/admin/field',
+      name: 'field-admin',
+      component: () => import('../views/admin/FieldAdminView.vue'),
+      meta: { adminLayout: true },
+    }, {
+      path: '/admin/vessel',
+      name: 'vessel-admin',
+      component: () => import('../views/admin/VesselAdminView.vue'),
+      meta: { adminLayout: true },
+    }, {
+      path: '/admin/super',
+      name: 'super-admin',
+      component: () => import('../views/admin/SuperAdminView.vue'),
+      meta: { adminLayout: true },
+    }] : []),
     {
       path: '/',
       name: 'home',
@@ -49,7 +70,10 @@ export default createRouter({
       path: '/mypage',
       name: 'my-page',
       component: () => import('../views/member/MyPageView.vue'),
-      beforeEnter: () => useAuthStore().loginId ? true : { name: 'login' },
+      beforeEnter: (to) => {
+        if (import.meta.env.DEV && to.query.demo === '1') return true
+        return useAuthStore().loginId ? true : { name: 'login' }
+      },
     },
     {
       path: '/islands/:destination',

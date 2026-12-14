@@ -1,4 +1,6 @@
 <script setup>
+import { apiErrorMessage } from '../../services/http'
+import { useButtonText } from '../../composables/useButtonText'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -27,6 +29,7 @@ const keyword = ref('')
 const appliedSearch = ref({ keyword: '', searchField: 'TITLE_CONTENT' })
 const detail = ref(null)
 const detailStatus = ref('')
+const detailError = ref(null)
 const searchOptions = computed(() =>
   ['TITLE_CONTENT', 'TITLE', 'CONTENT'].map(value => ({
     value,
@@ -51,7 +54,6 @@ const {
   resetAndLoad,
 } = usePagination(
   (query, signal) => getNotices(query, { demo: demo.value, signal }),
-  8,
 )
 
 const listStatus = computed(() => {
@@ -108,6 +110,7 @@ watch([id, demo], async ([noticeId, usingDemo], _previous, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   detailStatus.value = 'loading'
+  detailError.value = null
   try {
     const result = await getNotice(noticeId, { demo: usingDemo, signal: controller.signal })
     if (controller.signal.aborted) return
@@ -115,10 +118,12 @@ watch([id, demo], async ([noticeId, usingDemo], _previous, onCleanup) => {
     detailStatus.value = result ? '' : 'missing'
   } catch (reason) {
     if (!controller.signal.aborted) {
+      detailError.value = reason
       detailStatus.value = reason.response?.status === 404 ? 'missing' : 'error'
     }
   }
 }, { immediate: true })
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -165,7 +170,7 @@ watch([id, demo], async ([noticeId, usingDemo], _previous, onCleanup) => {
           <UiSearchBar
             v-model="keyword"
             :placeholder="t('notices.placeholder')"
-            :button-label="t('notices.search')"
+            :button-label="buttonText('search', 'notices.search')"
             @search="search"
           />
         </div>
@@ -175,7 +180,7 @@ watch([id, demo], async ([noticeId, usingDemo], _previous, onCleanup) => {
           class="notices-status"
           role="status"
         >
-          {{ t(`notices.${listStatus}`) }}
+          {{ apiErrorMessage(error, t(`notices.${listStatus}`)) }}
         </p>
         <UiTable v-else :columns="columns" :rows="rows">
           <template #cell-category="{ value }">
@@ -239,13 +244,13 @@ watch([id, demo], async ([noticeId, usingDemo], _previous, onCleanup) => {
           class="notices-status"
           role="status"
         >
-          {{ t(`notices.${detailStatus}`) }}
+          {{ apiErrorMessage(detailError, t(`notices.${detailStatus}`)) }}
         </p>
         <RouterLink
           class="notices-back"
           :to="{ name: 'notices', query: route.query }"
         >
-          {{ t('notices.back') }}
+          {{ buttonText('backToList', 'notices.back') }}
         </RouterLink>
       </section>
     </div>

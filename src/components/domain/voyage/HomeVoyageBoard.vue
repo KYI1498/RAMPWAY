@@ -1,4 +1,5 @@
 <script setup>
+import { useButtonText } from '../../../composables/useButtonText'
 import { useI18n } from 'vue-i18n'
 import VoyageStatusTable from './VoyageStatusTable.vue'
 import { PLANNED_DEPARTURES } from '../../../constants/timetable'
@@ -8,6 +9,7 @@ const koreanDate = new Intl.DateTimeFormat('sv-SE', {
   dateStyle: 'short',
   timeZone: 'Asia/Seoul',
 }).format()
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -15,7 +17,7 @@ const koreanDate = new Intl.DateTimeFormat('sv-SE', {
     <header>
       <h2 id="home-voyage-board-title">{{ t('homeVoyageBoard.title') }}</h2>
       <RouterLink :to="{ name: 'voyage-status' }">
-        {{ t('homeVoyageBoard.more') }} <span aria-hidden="true">›</span>
+        {{ buttonText('moreVoyages', 'homeVoyageBoard.more') }} <span aria-hidden="true">›</span>
       </RouterLink>
     </header>
     <p class="home-voyage-note">{{ t('homeVoyageBoard.planned') }}</p>

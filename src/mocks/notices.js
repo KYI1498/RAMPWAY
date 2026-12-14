@@ -42,6 +42,5 @@ export function getMockNotice(id) {
   const notice = records.find((record) => String(record.id) === id)
   if (!notice) return null
 
-  notice.viewCount += 1
   return { ...notice }
 }

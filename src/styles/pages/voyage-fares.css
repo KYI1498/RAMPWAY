@@ -138,3 +138,18 @@
   }
 }
 
+.fare-notes {
+  display: grid;
+  gap: 5px;
+  margin-top: 16px;
+  padding-inline-start: 20px;
+  list-style: disc;
+  color: rgb(var(--v-theme-muted));
+}
+
+.fare-page .fare-passenger-table .fare-vehicle-name {
+  min-width: 240px;
+  max-width: 400px;
+  text-align: start;
+  white-space: normal;
+}

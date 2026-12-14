@@ -31,6 +31,7 @@ export function lookupMockVehicle(plate) {
 }
 
 export function quoteMockBooking({ trips, passengerTypes, vehicles: selectedVehicles }) {
+  // 왕복은 구간별 운임과 할증을 각각 계산한 뒤 합산한다.
   const legs = trips.map(({ from, to, surcharge }) => {
     const touchesMainland = from === 'incheon' || to === 'incheon'
     const island = from === 'incheon' ? to : from
@@ -46,6 +47,7 @@ export function quoteMockBooking({ trips, passengerTypes, vehicles: selectedVehi
       vehicleFares[vehicle.fareClassId - 1]?.[vehicle.rate ?? 0],
     )
 
+    // 운임표에 없는 조합은 무료로 계산하지 않고 견적을 중단한다.
     if ([...passengerAmounts, ...vehicleAmounts].some(amount => !Number.isFinite(amount))) {
       return null
     }

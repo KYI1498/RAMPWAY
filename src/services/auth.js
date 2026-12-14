@@ -1,21 +1,18 @@
-export async function login(credentials) {
-  if (!import.meta.env.DEV) return { status: 'loginPending' }
-
-  const { mockLogin } = await import('../mocks/auth')
-  const member = mockLogin(credentials)
-  return member ? { member } : { status: 'invalidDemoLogin' }
-}
+import { http } from './http'
 
 export async function recoverAccount(request) {
-  if (!import.meta.env.DEV) return { status: 'recoveryPending' }
-
-  const { mockRecoverAccount } = await import('../mocks/auth')
-  return { status: 'recoveryAccepted', ...mockRecoverAccount(request) }
+  // 계정 복구 경로와 요청 필드는 v4.1에 정의되지 않아 별도 서버 계약을 따른다.
+  const { kind, identifier, email } = request
+  if (kind === 'id') {
+    await http.post('/auth/recovery/login-id', { name: identifier, email })
+  } else {
+    await http.post('/auth/recovery/password', { loginId: identifier, email })
+  }
+  return { status: 'recoveryMailAccepted' }
 }
 
 export async function resetPassword(request) {
-  if (!import.meta.env.DEV) return { status: 'recoveryPending' }
-
-  const { mockResetPassword } = await import('../mocks/auth')
-  return mockResetPassword(request)
+  // 메일 링크의 토큰은 요청 본문으로만 전송한다.
+  await http.post('/auth/recovery/password/reset', request)
+  return { status: 'passwordChanged' }
 }

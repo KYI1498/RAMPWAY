@@ -1,4 +1,5 @@
 <script setup>
+import { useButtonText } from '../../composables/useButtonText'
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -36,6 +37,7 @@ function submitSignup(event) {
     ? 'signupPending'
     : 'mismatch'
 }
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -65,7 +67,7 @@ function submitSignup(event) {
               :aria-controls="`term-${term}`"
               @click="openTerms = openTerms === term ? '' : term"
             >
-              {{ t('auth.readTerms') }}
+              {{ buttonText('readTerms', 'auth.readTerms') }}
             </button>
           </div>
           <p v-show="openTerms === term" :id="`term-${term}`" class="auth-feedback">
@@ -74,7 +76,7 @@ function submitSignup(event) {
         </li>
       </ul>
       <button class="auth-primary" type="button" :disabled="!allAgreed" @click="changeStep(2)">
-        {{ t('auth.next') }}
+        {{ buttonText('next', 'auth.next') }}
       </button>
     </div>
     <div v-else class="auth-panel">
@@ -101,12 +103,12 @@ function submitSignup(event) {
           </label>
         </div>
         <div class="auth-actions">
-          <button class="auth-outline" type="button" @click="changeStep(1)">{{ t('auth.back') }}</button>
-          <button class="auth-primary" type="submit">{{ t('nav.join') }}</button>
+          <button class="auth-outline" type="button" @click="changeStep(1)">{{ buttonText('back', 'auth.back') }}</button>
+          <button class="auth-primary" type="submit">{{ buttonText('signup', 'nav.join') }}</button>
         </div>
         <p v-if="message" class="auth-feedback" role="status">{{ t(`auth.${message}`) }}</p>
       </form>
     </div>
-    <RouterLink class="auth-switch" :to="{ name: 'login' }">{{ t('nav.login') }}</RouterLink>
+    <RouterLink class="auth-switch" :to="{ name: 'login' }">{{ buttonText('login', 'nav.login') }}</RouterLink>
   </section>
 </template>

@@ -1,5 +1,10 @@
 <script setup>
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useButtonText } from '../../composables/useButtonText'
+
+const { t } = useI18n()
+const buttonText = useButtonText()
 
 const props = defineProps({
   page: { type: Number, default: 0 },
@@ -27,12 +32,12 @@ function move(page) {
 <template>
   <nav
     class="pagination"
-    aria-label="페이지 이동"
+    :aria-label="t('pagination.label')"
   >
     <button
       type="button"
       :disabled="first || totalPages === 0"
-      aria-label="첫 페이지"
+      :aria-label="buttonText('firstPage', 'pagination.first')"
       @click="move(0)"
     >
       <v-icon icon="mdi-chevron-double-left" size="18" aria-hidden="true" />
@@ -40,7 +45,7 @@ function move(page) {
     <button
       type="button"
       :disabled="first || totalPages === 0"
-      aria-label="이전 페이지"
+      :aria-label="buttonText('previousPage', 'pagination.previous')"
       @click="move(page - 1)"
     >
       <v-icon icon="mdi-chevron-left" size="18" aria-hidden="true" />
@@ -58,7 +63,7 @@ function move(page) {
     <button
       type="button"
       :disabled="last || totalPages === 0"
-      aria-label="다음 페이지"
+      :aria-label="buttonText('nextPage', 'pagination.next')"
       @click="move(page + 1)"
     >
       <v-icon icon="mdi-chevron-right" size="18" aria-hidden="true" />
@@ -66,7 +71,7 @@ function move(page) {
     <button
       type="button"
       :disabled="last || totalPages === 0"
-      aria-label="마지막 페이지"
+      :aria-label="buttonText('lastPage', 'pagination.last')"
       @click="move(totalPages - 1)"
     >
       <v-icon icon="mdi-chevron-double-right" size="18" aria-hidden="true" />

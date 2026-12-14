@@ -1,4 +1,5 @@
 <script setup>
+import { useButtonText } from '../../composables/useButtonText'
 import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -88,6 +89,7 @@ const summary = computed(() => {
     ['capacity', capacity.value],
   ]
 })
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -119,7 +121,7 @@ const summary = computed(() => {
             class="ui-button ui-button--primary voyage-book-link"
             :to="bookingTarget"
           >
-            {{ t('voyage.book') }}
+            {{ buttonText('bookVoyage', 'voyage.book') }}
           </RouterLink>
         </section>
 

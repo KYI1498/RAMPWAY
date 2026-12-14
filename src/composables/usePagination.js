@@ -14,6 +14,7 @@ export function usePagination(fetchPage, initialSize = 10) {
   let controller
 
   async function load(params = {}) {
+    // 검색 조건이나 페이지가 바뀌면 이전 요청을 취소해 최신 결과만 반영한다.
     controller?.abort()
     const request = new AbortController()
     controller = request
@@ -33,8 +34,8 @@ export function usePagination(fetchPage, initialSize = 10) {
       first.value = result.first
       last.value = result.last
     } catch (reason) {
-      if (!request.signal.aborted && reason.name !== 'CanceledError' && reason.name !== 'AbortError') {
-        error.value = reason
+      if (!request.signal.aborted && reason?.name !== 'CanceledError' && reason?.name !== 'AbortError') {
+        error.value = reason ?? new Error('Page request failed')
       }
     } finally {
       if (!request.signal.aborted) {

@@ -1,0 +1,9 @@
+{
+  "pagination": {
+    "label": "페이지 이동",
+    "first": "첫 페이지",
+    "previous": "이전 페이지",
+    "next": "다음 페이지",
+    "last": "마지막 페이지"
+  }
+}

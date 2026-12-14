@@ -15,8 +15,6 @@ const questions = [
   displayOrder: index + 1,
 }))
 
-const inquiries = new Map()
-
 export function listMockFaqs({ page, size, category, keyword, searchField }) {
   const term = keyword.toLowerCase()
   const matches = questions.filter((item) => {
@@ -38,19 +36,4 @@ export function listMockFaqs({ page, size, category, keyword, searchField }) {
     first: page === 0,
     last: page >= totalPages - 1,
   }
-}
-
-export function listMockInquiries(loginId) {
-  return [...(inquiries.get(loginId) ?? [])]
-}
-
-export function createMockInquiry(loginId, fields) {
-  const entry = {
-    ...fields,
-    id: crypto.randomUUID(),
-    createdAt: new Date().toISOString(),
-    status: 'received',
-  }
-  inquiries.set(loginId, [entry, ...listMockInquiries(loginId)])
-  return entry
 }

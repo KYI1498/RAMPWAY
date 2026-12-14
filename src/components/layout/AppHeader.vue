@@ -1,4 +1,5 @@
 <script setup>
+import { useButtonText } from '../../composables/useButtonText'
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -64,6 +65,7 @@ function selectLanguage(code) {
   locale.value = code
   languageOpen.value = false
 }
+const buttonText = useButtonText()
 </script>
 
 <template>
@@ -130,7 +132,7 @@ function selectLanguage(code) {
         </ul>
         <div class="header-mobile-auth">
           <button v-if="auth.loginId" class="auth-button logout-button" type="button" @click="logout">
-            {{ t('auth.logout') }}
+            {{ buttonText('logout', 'auth.logout') }}
           </button>
           <RouterLink
             v-else
@@ -138,10 +140,10 @@ function selectLanguage(code) {
             :to="{ name: 'login' }"
             @click="selectDestination"
           >
-            {{ t('nav.login') }}
+            {{ buttonText('login', 'nav.login') }}
           </RouterLink>
           <RouterLink v-if="!auth.loginId" class="auth-button join" :to="{ name: 'signup' }" @click="selectDestination">
-            {{ t('nav.join') }}
+            {{ buttonText('signup', 'nav.join') }}
           </RouterLink>
         </div>
       </nav>
@@ -181,8 +183,8 @@ function selectLanguage(code) {
           class="tool-button theme-button"
           :class="{ 'member-header-icon': auth.loginId }"
           type="button"
-          :aria-label="t(isDark ? 'nav.light' : 'nav.dark')"
-          :title="t(isDark ? 'nav.light' : 'nav.dark')"
+          :aria-label="isDark ? buttonText('lightMode', 'nav.light') : buttonText('darkMode', 'nav.dark')"
+          :title="isDark ? buttonText('lightMode', 'nav.light') : buttonText('darkMode', 'nav.dark')"
           @click="uiStore.toggleTheme"
         >
           <v-icon
@@ -214,21 +216,21 @@ function selectLanguage(code) {
           </span>
         </RouterLink>
         <button v-if="auth.loginId" class="auth-button logout-button" type="button" @click="logout">
-          {{ t('auth.logout') }}
+          {{ buttonText('logout', 'auth.logout') }}
         </button>
         <RouterLink
           v-else
           class="auth-button login"
           :to="{ name: 'login' }"
         >
-          {{ t('nav.login') }}
+          {{ buttonText('login', 'nav.login') }}
         </RouterLink>
         <RouterLink
           v-if="!auth.loginId"
           class="auth-button join"
           :to="{ name: 'signup' }"
         >
-          {{ t('nav.join') }}
+          {{ buttonText('signup', 'nav.join') }}
         </RouterLink>
       </div>
       <button

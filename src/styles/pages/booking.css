@@ -9,6 +9,13 @@
   gap: 24px;
 }
 
+.booking-review-fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .booking-heading,
 .booking-actions {
   display: flex;
