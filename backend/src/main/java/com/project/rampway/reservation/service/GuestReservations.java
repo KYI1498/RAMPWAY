@@ -48,11 +48,14 @@ public class GuestReservations {
         this.access = access;
     }
 
-    @Transactional
+    /** 운임과 가용 수용량을 읽기 스냅샷에서 확인하며 자리를 확보하지 않습니다. */
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Quote quote(String authorization, Booking input) {
+        // 견적 조회는 운항편을 잠그거나 수용량을 확보하지 않습니다.
         return price(input, access.create(authorization, false), false).quote();
     }
 
+    /** 게스트 토큰과 운항편을 잠그고 현재 운임과 수용량을 확인한 뒤 예약을 생성합니다. */
     @Transactional
     public Created create(String authorization, Booking input) {
         // 같은 CREATE 토큰이 동시에 사용돼도 예약을 한 건만 생성하도록 세션 행을 먼저 잠근다.
@@ -187,7 +190,7 @@ public class GuestReservations {
                 throw invalidRequest();
             }
             BigDecimal weight = PASSENGER_WEIGHTS.get(item.passengerType());
-            long amount = fare(route, item.fareId(), "PASSENGER", item.passengerType());
+            long amount = fare(route, item.fareId(), "PASSENGER", item.passengerType(), lockVoyage);
             load = load.add(weight);
             total = addAmount(total, amount);
             passengers.add(new PricedPassenger(item, weight, amount));
@@ -207,7 +210,7 @@ public class GuestReservations {
             if (!validText(plate, 20) || !plates.add(plate)) {
                 throw invalidRequest();
             }
-            VehicleModel model = model(item.vehicleModelId());
+            VehicleModel model = model(item.vehicleModelId(), lockVoyage);
             BigDecimal weight = item.declaredWeightKg();
             if (weight.compareTo(model.curb()) < 0
                     || (model.maxWeight() != null && weight.compareTo(model.maxWeight()) > 0)) {
@@ -216,7 +219,7 @@ public class GuestReservations {
             if (weight.compareTo(route.maxVehicleWeight()) > 0) {
                 throw conflict("CAPACITY_EXCEEDED", "The vehicle exceeds the vessel weight limit.");
             }
-            long amount = fare(route, item.fareId(), "VEHICLE", model.type());
+            long amount = fare(route, item.fareId(), "VEHICLE", model.type(), lockVoyage);
             load = load.add(weight);
             total = addAmount(total, amount);
             vehicles.add(new PricedVehicle(item, model, plate, amount));
@@ -312,20 +315,20 @@ public class GuestReservations {
         }
     }
 
-    private long fare(Route route, long id, String type, String category) {
+    private long fare(Route route, long id, String type, String category, boolean lock) {
         return jdbc.query("""
                 SELECT amount FROM public.fares
                 WHERE id = ? AND departure_port_id = ? AND arrival_port_id = ?
-                    AND fare_type = ? AND category = ? AND status = 'ACTIVE' FOR SHARE
-                """, (r, i) -> r.getLong(1), id, route.boardPort(), route.leavePort(), type, category)
+                    AND fare_type = ? AND category = ? AND status = 'ACTIVE'
+                """ + (lock ? " FOR SHARE" : ""), (r, i) -> r.getLong(1), id, route.boardPort(), route.leavePort(), type, category)
                 .stream().findFirst().orElseThrow(() -> conflict("FARE_CHANGED", "The selected fare is unavailable."));
     }
 
-    private VehicleModel model(long id) {
+    private VehicleModel model(long id, boolean lock) {
         return jdbc.query("""
                 SELECT vehicle_type, length_mm, width_mm, height_mm, curb_weight_kg, max_weight_kg
-                FROM public.vehicle_models WHERE id = ? FOR SHARE
-                """, (r, i) -> new VehicleModel(r.getString(1), r.getInt(2), r.getInt(3), r.getInt(4),
+                FROM public.vehicle_models WHERE id = ?
+                """ + (lock ? " FOR SHARE" : ""), (r, i) -> new VehicleModel(r.getString(1), r.getInt(2), r.getInt(3), r.getInt(4),
                 r.getBigDecimal(5), r.getBigDecimal(6)), id).stream().findFirst().orElseThrow(GuestVerificationException::notFound);
     }
 

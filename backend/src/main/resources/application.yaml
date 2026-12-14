@@ -20,7 +20,7 @@ spring:
   sql:
     init:
       mode: always
-      schema-locations: classpath:db/members-auth.sql
+      schema-locations: classpath:db/members-auth.sql,classpath:db/site-admin.sql,classpath:db/admin-operations.sql
       separator: "^^^ END OF SCRIPT ^^^"
 
   jpa:

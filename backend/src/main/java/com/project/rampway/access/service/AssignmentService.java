@@ -22,10 +22,12 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 public class AssignmentService {
     private final AccessRepository access;
     private final RampwayMemberRepository members;
+    private final AdminNotifications notifications;
 
-    public AssignmentService(AccessRepository access, RampwayMemberRepository members) {
+    public AssignmentService(AccessRepository access, RampwayMemberRepository members, AdminNotifications notifications) {
         this.access = access;
         this.members = members;
+        this.notifications = notifications;
     }
 
     public Page<AssignmentResponse> list(AssignmentType type, Long memberId, Long targetId, Long voyageId,
@@ -37,6 +39,7 @@ public class AssignmentService {
         return access.audits(memberId, action, page);
     }
 
+    /** 대상 회원을 잠근 뒤 역할과 활성 상태를 확인하고 배정·감사 기록을 함께 저장합니다. */
     @Transactional
     public AssignmentResponse assign(AssignmentType type, long actor, long memberId, long targetId) {
         var member = members.findByIdForUpdate(memberId).orElseThrow(() -> missing("MEMBER_NOT_FOUND", "Member"));
@@ -52,9 +55,12 @@ public class AssignmentService {
                         "An active assignment already exists."));
         var result = find(type, id);
         access.audit(actor, memberId, type.assignedAction(), Map.of(), result);
+        notifications.send(type == AssignmentType.VESSEL ? AdminNotifications.Event.VESSEL_ASSIGNED
+                : AdminNotifications.Event.STOP_ASSIGNED, targetId, memberId);
         return result;
     }
 
+    /** 대상 회원을 잠가 역할 변경과 배정 종료가 동시에 처리되지 않도록 합니다. */
     @Transactional
     public void end(AssignmentType type, long actor, long id) {
         long memberId = find(type, id).memberId();

@@ -1,7 +1,8 @@
-package com.project.rampway.catalog;
+package com.project.rampway.catalog.service;
 
 import com.project.rampway.access.dto.AdminPage;
 import com.project.rampway.access.service.AdminRequestException;
+import com.project.rampway.access.service.AdminOperationAudit;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,11 @@ public class AdminCatalogService {
                     "phoneNumber", "description", "status")),
             "voyages", new Resource("voyages", null, Set.of("vesselId", "voyageNumber", "operationDate",
                     "scheduledDepartureAt", "scheduledArrivalAt")),
+            "vehicle-models", new Resource("vehicle_models", null, Set.of("manufacturer", "modelName",
+                    "modelYear", "trimName", "vehicleType", "lengthMm", "widthMm", "heightMm",
+                    "curbWeightKg", "maxWeightKg", "seatCount", "source")),
+            "fares", new Resource("fares", null, Set.of("departurePortId", "arrivalPortId",
+                    "fareType", "category", "amount", "status")),
             "decks", new Resource("vessel_decks", "vessel_id", Set.of("deckName", "deckLevel", "lengthMm",
                     "widthMm", "heightMm", "maxWeightKg", "layoutData", "status")));
     private static final Resource STOP = new Resource("voyage_stops", "voyage_id", Set.of("portId",
@@ -36,10 +42,12 @@ public class AdminCatalogService {
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
+    private final AdminOperationAudit audit;
 
-    public AdminCatalogService(JdbcClient jdbc, ObjectMapper json) {
+    public AdminCatalogService(JdbcClient jdbc, ObjectMapper json, AdminOperationAudit audit) {
         this.jdbc = jdbc;
         this.json = json;
+        this.audit = audit;
     }
 
     public void requireDeckRead(long actor, long vessel) {
@@ -82,9 +90,21 @@ public class AdminCatalogService {
         return mutate(resource, parent, id, body, null);
     }
 
+    @Transactional
+    public JsonNode writeVoyage(long actor, Long id, JsonNode body) {
+        if (id != null) lockScheduledVoyage(id);
+        var before = id == null ? json.createObjectNode() : detail("voyages", null, id);
+        var after = mutate(RESOURCES.get("voyages"), null, id, body, null);
+        if (!before.equals(after)) {
+            audit.record(actor, AdminOperationAudit.Target.VOYAGE, after.path("id").asLong(),
+                    id == null ? "VOYAGE_CREATED" : "VOYAGE_UPDATED", before, after);
+        }
+        return after;
+    }
+
     @Transactional(readOnly = true)
     public List<JsonNode> stops(long voyage) {
-        return jdbc.sql("select to_jsonb(s) from voyage_stops s where voyage_id = :voyage order by stop_order")
+        return jdbc.sql("select to_jsonb(s) - 'deadline_overrides' from voyage_stops s where voyage_id = :voyage order by stop_order")
                 .param("voyage", voyage).query((row, index) -> convert(row.getString(1))).list();
     }
 
@@ -95,11 +115,12 @@ public class AdminCatalogService {
     }
 
     @Transactional
-    public List<JsonNode> configure(long voyage, JsonNode body) {
+    public List<JsonNode> configure(long actor, long voyage, JsonNode body) {
         lockScheduledVoyage(voyage);
         if (!body.isArray() || body.size() < 2 || body.size() > 100) {
             throw invalid("Provide two to one hundred ordered stops.");
         }
+        var before = stops(voyage);
         jdbc.sql("delete from voyage_segments where voyage_id = :voyage").param("voyage", voyage).update();
         jdbc.sql("delete from voyage_stops where voyage_id = :voyage").param("voyage", voyage).update();
         for (int index = 0; index < body.size(); index++) {
@@ -111,7 +132,10 @@ public class AdminCatalogService {
                 join voyage_stops b on b.voyage_id = a.voyage_id and b.stop_order = a.stop_order + 1
                 where a.voyage_id = :voyage
                 """).param("voyage", voyage).update();
-        return stops(voyage);
+        var after = stops(voyage);
+        audit.record(actor, AdminOperationAudit.Target.VOYAGE, voyage, "VOYAGE_STOPS_CHANGED",
+                Map.of("stops", before), Map.of("stops", after));
+        return after;
     }
 
     private void lockScheduledVoyage(long id) {

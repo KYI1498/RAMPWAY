@@ -1,6 +1,7 @@
 package com.project.rampway.operation.service;
 
 import com.project.rampway.access.service.AdminRequestException;
+import com.project.rampway.access.service.AdminOperationAudit;
 import com.project.rampway.member.domain.MemberRole;
 import com.project.rampway.member.domain.MemberStatus;
 import com.project.rampway.member.repository.RampwayMemberRepository;
@@ -8,31 +9,36 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /** 담당 선박의 출항·입항 순서를 검증하고 기항지별 적재 현황을 집계합니다. */
 @Service
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class VoyageOperationService {
     private final RampwayMemberRepository members;
     private final JdbcClient jdbc;
+    private final AdminOperationAudit audit;
 
-    public VoyageOperationService(RampwayMemberRepository members, JdbcClient jdbc) {
+    public VoyageOperationService(RampwayMemberRepository members, JdbcClient jdbc, AdminOperationAudit audit) {
         this.members = members;
         this.jdbc = jdbc;
+        this.audit = audit;
     }
 
     public enum Action { START, DEPART, ARRIVE, OPEN_BOARDING, FINISH }
 
-    @Transactional
     public VoyageProgress status(long actor, long id) {
-        return snapshot(id, lockAssignedVoyage(actor, id));
+        return snapshot(id, assignedVoyage(actor, id, false));
     }
 
+    /** 담당 운항을 잠가 기항지 순서와 미처리 여객·차량을 검사한 뒤 운항 상태를 변경합니다. */
     @Transactional
     public VoyageProgress transition(long actor, long id, long stopId, Action action) {
-        String status = lockAssignedVoyage(actor, id);
+        String status = assignedVoyage(actor, id, true);
         var stops = stops(id);
         if (stops.size() < 2) {
             throw conflict("Configure at least two voyage stops first.");
@@ -72,15 +78,26 @@ public class VoyageOperationService {
                 requireNoPendingDisembarkation(id, stopId);
                 require(!jdbc.sql("select exists(select 1 from reservation_vehicles where voyage_id = :id and status = 'LOADED')")
                         .param("id", id).query(Boolean.class).single(), "A vehicle is still on board.");
-                updateStop(stopId, "actual_departure_at = clock_timestamp(), status = 'COMPLETED'");
-                updateVoyage(id, "actual_arrival_at = clock_timestamp(), status = 'COMPLETED'");
+                require(!jdbc.sql("""
+                        select exists(select 1 from passengers p join reservations r on r.id = p.reservation_id
+                            where r.voyage_id = :id and p.status = 'BOARDED')
+                        """).param("id", id).query(Boolean.class).single(), "A passenger is still on board.");
+                updateStop(stopId, "status = 'COMPLETED'");
+                updateVoyage(id, """
+                        actual_arrival_at = (select actual_arrival_at from voyage_stops
+                            where voyage_id = :id order by stop_order desc limit 1), status = 'COMPLETED'
+                        """);
             }
         }
-        return snapshot(id, jdbc.sql("select status from voyages where id = :id").param("id", id).query(String.class).single());
+        String after = jdbc.sql("select status from voyages where id = :id").param("id", id).query(String.class).single();
+        audit.record(actor, AdminOperationAudit.Target.VOYAGE, id, "VOYAGE_" + action.name(), Map.of("status", status),
+                Map.of("status", after, "voyageStopId", stopId));
+        return snapshot(id, after);
     }
 
-    private String lockAssignedVoyage(long actor, long id) {
-        boolean manager = members.findByIdForUpdate(actor)
+    private String assignedVoyage(long actor, long id, boolean lock) {
+        var account = lock ? members.findByIdForUpdate(actor) : members.findById(actor);
+        boolean manager = account
                 .filter(member -> member.getStatus() == MemberStatus.ACTIVE && member.getRole() == MemberRole.VESSEL_MANAGER)
                 .isPresent();
         if (!manager) {
@@ -88,8 +105,8 @@ public class VoyageOperationService {
         }
         return jdbc.sql("""
                 select v.status from voyages v join vessel_assignments a on a.vessel_id = v.vessel_id
-                where v.id = :id and a.member_id = :actor and a.ended_at is null for update of v
-                """).param("id", id).param("actor", actor).query(String.class).optional().orElseThrow(() ->
+                where v.id = :id and a.member_id = :actor and a.ended_at is null
+                """ + (lock ? " for update of v" : "")).param("id", id).param("actor", actor).query(String.class).optional().orElseThrow(() ->
                 new AdminRequestException(HttpStatus.NOT_FOUND, "VOYAGE_NOT_FOUND", "Assigned voyage not found."));
     }
 
@@ -123,7 +140,7 @@ public class VoyageOperationService {
     }
 
     private static StopProgress current(List<StopProgress> stops) {
-        return stops.stream().filter(stop -> stop.arrived && !stop.departed).findFirst().orElse(null);
+        return stops.stream().filter(stop -> stop.arrived && !stop.departed && !"COMPLETED".equals(stop.status)).findFirst().orElse(null);
     }
 
     private static StopProgress next(List<StopProgress> stops) {
@@ -136,6 +153,11 @@ public class VoyageOperationService {
                 where rv.voyage_id = :voyage and r.alighting_stop_id = :stop and rv.status = 'LOADED')
                 """).param("voyage", voyage).param("stop", stop).query(Boolean.class).single(),
                 "Complete unloading of the vehicles due at this stop before leaving.");
+        require(!jdbc.sql("""
+                select exists(select 1 from passengers p join reservations r on r.id = p.reservation_id
+                where r.voyage_id = :voyage and r.alighting_stop_id = :stop and p.status = 'BOARDED')
+                """).param("voyage", voyage).param("stop", stop).query(Boolean.class).single(),
+                "Complete alighting of the passengers due at this stop before leaving.");
     }
 
     private void updateStop(long id, String changes) {

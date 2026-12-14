@@ -1,5 +1,6 @@
 package com.project.rampway.member.service;
 
+import com.project.rampway.access.service.AdminScopeService;
 import com.project.rampway.member.domain.MemberStatus;
 import com.project.rampway.member.domain.RampwayMember;
 import com.project.rampway.member.dto.RampwayLoginRequest;
@@ -21,12 +22,15 @@ public class RampwayLoginService {
     private final RampwayMemberRepository members;
     private final PasswordEncoder passwords;
     private final RampwayAccessTokens tokens;
+    private final AdminScopeService scopes;
     private final String unknownAccountHash;
 
-    public RampwayLoginService(RampwayMemberRepository members, PasswordEncoder passwords, RampwayAccessTokens tokens) {
+    public RampwayLoginService(RampwayMemberRepository members, PasswordEncoder passwords, RampwayAccessTokens tokens,
+                               AdminScopeService scopes) {
         this.members = members;
         this.passwords = passwords;
         this.tokens = tokens;
+        this.scopes = scopes;
         this.unknownAccountHash = passwords.encode(UUID.randomUUID().toString());
     }
 
@@ -40,7 +44,8 @@ public class RampwayLoginService {
         return member.filter(account -> account.getStatus() == MemberStatus.ACTIVE)
                 .map(account -> {
                     String accessToken = tokens.issue(account.getId(), account.getTokenVersion());
-                    return new RampwayLoginResponse(accessToken, "Bearer", tokens.validitySeconds());
+                    return new RampwayLoginResponse(accessToken, "Bearer", tokens.validitySeconds(), account.getRole(),
+                            scopes.read(account.getId(), account.getRole()));
                 });
     }
 }

@@ -23,7 +23,7 @@ public class VehicleOperationRepository {
     private static final String AT_STOP = """
             where rv.voyage_id = :voyage and (r.boarding_stop_id = :stop or r.alighting_stop_id = :stop)
               and r.status in ('CONFIRMED', 'PARTIALLY_CANCELLED', 'COMPLETED')
-              and (:plate = '' or upper(rv.plate_number) = :plate)
+              and (:plate = '' or upper(regexp_replace(rv.plate_number, '[[:space:]-]', '', 'g')) = :plate)
             """;
 
     private final JdbcClient jdbc;
@@ -47,16 +47,51 @@ public class VehicleOperationRepository {
     }
 
     public Optional<String> plateAtStop(long voyage, long stop, long logId) {
+        return plateAtStop(voyage, stop, logId, null);
+    }
+
+    public Optional<String> plateAtStop(long voyage, long stop, long logId, Long vehicleId) {
         return jdbc.sql("""
                 select coalesce(corrected_plate_number, plate_number) from plate_logs
                 where id = :id and voyage_id = :voyage and voyage_stop_id = :stop
                     and (status = 'SUCCESS' or corrected_plate_number is not null)
                     and nullif(btrim(coalesce(corrected_plate_number, plate_number)), '') is not null
-                """).param("id", logId).param("voyage", voyage).param("stop", stop).query(String.class).optional();
+                    and (:vehicle is null or reservation_vehicle_id is null or reservation_vehicle_id = :vehicle)
+                """).param("id", logId).param("voyage", voyage).param("stop", stop)
+                .param("vehicle", vehicleId, java.sql.Types.BIGINT).query(String.class).optional();
     }
 
-    public Page<VehicleProgress> progress(long voyage, long stop, String plate, Pageable page) {
-        long count = jdbc.sql("select count(*) " + TARGETS + AT_STOP)
+    public enum VehicleQueue { ALL, CHECK_IN_PENDING, VERIFICATION_PENDING }
+
+    public Page<BookingProgress> bookings(long voyage, long stop, Pageable page) {
+        String scope = """
+                from reservations r where r.voyage_id = :voyage and :stop in (r.boarding_stop_id, r.alighting_stop_id)
+                    and r.status in ('CONFIRMED','PARTIALLY_CANCELLED','COMPLETED')
+                """;
+        long total = jdbc.sql("select count(*) " + scope).param("voyage", voyage).param("stop", stop)
+                .query(Long.class).single();
+        var content = jdbc.sql("""
+                select r.id, r.reservation_number, r.booker_type, r.booker_name, r.status,
+                    r.boarding_stop_id, r.alighting_stop_id,
+                    (select count(*) from passengers p where p.reservation_id = r.id and p.status <> 'CANCELLED'),
+                    (select count(*) from reservation_vehicles rv where rv.reservation_id = r.id and rv.status <> 'CANCELLED')
+                """ + scope + " order by r.id limit :size offset :offset")
+                .param("voyage", voyage).param("stop", stop).param("size", page.getPageSize()).param("offset", page.getOffset())
+                .query((row, index) -> new BookingProgress(row.getLong(1), row.getString(2), row.getString(3), row.getString(4),
+                        row.getString(5), row.getLong(6), row.getLong(7), row.getLong(8), row.getLong(9))).list();
+        return new PageImpl<>(content, page, total);
+    }
+
+    public record BookingProgress(long reservationId, String reservationNumber, String bookerType, String bookerName,
+                                  String status, long boardingStopId, long alightingStopId, long passengerCount, long vehicleCount) {}
+
+    public Page<VehicleProgress> progress(long voyage, long stop, String plate, VehicleQueue queue, Pageable page) {
+        String filter = AT_STOP + switch (queue) {
+            case ALL -> "";
+            case CHECK_IN_PENDING -> " and r.boarding_stop_id = :stop and rv.status = 'RESERVED'";
+            case VERIFICATION_PENDING -> " and r.boarding_stop_id = :stop and rv.status = 'CHECKED_IN' and rv.actual_weight_kg is null";
+        };
+        long count = jdbc.sql("select count(*) " + TARGETS + filter)
                 .param("voyage", voyage).param("stop", stop).param("plate", plate).query(Long.class).single();
         var content = jdbc.sql("""
                 select rv.id, r.id as reservation_id, r.reservation_number, r.boarding_stop_id, r.alighting_stop_id,
@@ -66,7 +101,7 @@ public class VehicleOperationRepository {
                 """ + TARGETS + """
                 left join placement_plans pp on pp.voyage_stop_id = :stop and pp.status = 'APPROVED'
                 left join vehicle_placements vp on vp.placement_plan_id = pp.id and vp.reservation_vehicle_id = rv.id
-                """ + AT_STOP + " order by rv.id limit :size offset :offset")
+                """ + filter + " order by rv.id limit :size offset :offset")
                 .param("voyage", voyage).param("stop", stop).param("plate", plate).param("size", page.getPageSize())
                 .param("offset", page.getOffset()).query((row, number) -> new VehicleProgress(
                         row.getLong("id"), row.getLong("reservation_id"), row.getString("reservation_number"),
@@ -82,6 +117,10 @@ public class VehicleOperationRepository {
     }
 
     public Optional<VehicleTarget> lockTarget(long actor, long vehicle) {
+        return findAssignedTarget(actor, vehicle, true);
+    }
+
+    public Optional<VehicleTarget> findAssignedTarget(long actor, long vehicle, boolean lock) {
         return jdbc.sql("""
                 select rv.voyage_id, rv.status, rv.actual_weight_kg, rv.yard_state,
                        r.status as reservation_status, v.status as voyage_status, r.boarding_stop_id, r.alighting_stop_id
@@ -89,9 +128,8 @@ public class VehicleOperationRepository {
                 join voyages v on v.id = rv.voyage_id
                 join vessel_assignments a on a.vessel_id = v.vessel_id
                 where rv.id = :vehicle and a.member_id = :actor and a.ended_at is null
-                for update of rv, r
-                for share of v, a
-                """).param("actor", actor).param("vehicle", vehicle).query((row, number) -> new VehicleTarget(
+                """ + (lock ? " for update of rv, r for share of v, a" : ""))
+                .param("actor", actor).param("vehicle", vehicle).query((row, number) -> new VehicleTarget(
                 row.getLong("voyage_id"), row.getString("status"), row.getString("reservation_status"),
                 row.getString("voyage_status"), row.getLong("boarding_stop_id"), row.getLong("alighting_stop_id"),
                 row.getBigDecimal("actual_weight_kg"), row.getString("yard_state"))).optional();

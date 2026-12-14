@@ -40,6 +40,7 @@ public class RampwayAccessTokens {
         this.validitySeconds = validitySeconds;
     }
 
+    /** 회원 ID, 토큰 버전과 유효기간을 담은 HS512 액세스 토큰을 발급합니다. */
     public String issue(Long memberId, long version) {
         Instant now = Instant.now();
         return Jwts.builder()
@@ -54,11 +55,18 @@ public class RampwayAccessTokens {
                 .compact();
     }
 
+    /** 서명과 필수 클레임을 확인해 DB 검증에 필요한 회원 식별자를 반환합니다. */
     public Optional<AccessIdentity> identity(String token) {
         try {
-            var claims = parser.parseSignedClaims(token).getPayload();
+            var signed = parser.parseSignedClaims(token);
+            var claims = signed.getPayload();
             Number version = claims.get("version", Number.class);
-            return Optional.of(new AccessIdentity(Long.valueOf(claims.getSubject()), version == null ? 0 : version.longValue()));
+            if (!"HS512".equals(signed.getHeader().getAlgorithm()) || claims.getExpiration() == null
+                    || !(version instanceof Integer || version instanceof Long) || version.longValue() < 0) {
+                return Optional.empty();
+            }
+            long memberId = Long.parseLong(claims.getSubject());
+            return memberId > 0 ? Optional.of(new AccessIdentity(memberId, version.longValue())) : Optional.empty();
         } catch (JwtException | IllegalArgumentException exception) {
             return Optional.empty();
         }

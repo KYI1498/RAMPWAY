@@ -26,6 +26,15 @@ public interface RampwayMemberRepository extends JpaRepository<RampwayMember, Lo
             """)
     Page<RampwayMember> search(MemberRole role, MemberStatus status, String pattern, Pageable pageable);
 
+    @Query("""
+            select m from RampwayMember m where m.role <> com.project.rampway.member.domain.MemberRole.USER
+              and (:role is null or m.role = :role)
+              and (:status is null or m.status = :status)
+              and (lower(m.loginId) like :pattern escape '!' or lower(m.name) like :pattern escape '!'
+                  or lower(m.email) like :pattern escape '!')
+            """)
+    Page<RampwayMember> searchManagers(MemberRole role, MemberStatus status, String pattern, Pageable pageable);
+
     Optional<RampwayMember> findByLoginIdIgnoreCase(String loginId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

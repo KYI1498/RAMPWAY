@@ -1,0 +1,109 @@
+package com.project.rampway.operation.controller;
+
+import com.project.rampway.operation.service.FieldOperationService;
+import com.project.rampway.operation.service.FieldOperationService.Action;
+import com.project.rampway.operation.service.FieldOperationService.Event;
+import com.project.rampway.operation.service.FieldOperationService.VehicleRequest;
+import com.project.rampway.operation.service.FieldOperationService.YardSummary;
+import com.project.rampway.operation.service.FieldOperationService.YardVehicle;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.security.Principal;
+
+/** 담당 기항지의 차량 접수, 계근, 대기장 및 계근대 작업을 연결합니다. */
+@RestController
+public class FieldOperationController {
+    private final FieldOperationService operations;
+
+    public FieldOperationController(FieldOperationService operations) {
+        this.operations = operations;
+    }
+
+    /** 담당 기항지에서 차량을 접수하고 선택한 번호판 기록을 연결합니다. */
+    @PatchMapping("/api/reservation-vehicles/{id}/check-in")
+    public ResponseEntity<Event> checkIn(@PathVariable @Positive long id, @Valid @RequestBody VehicleRequest request,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[!-~]{1,100}") String key, Principal actor) {
+        return perform(actor, id, key, Action.CHECK_IN, request);
+    }
+
+    /** 현장 접수된 차량의 실측 중량을 기록합니다. */
+    @PatchMapping("/api/reservation-vehicles/{id}/weight")
+    public ResponseEntity<Event> weigh(@PathVariable @Positive long id, @Valid @RequestBody VehicleRequest request,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[!-~]{1,100}") String key, Principal actor) {
+        return perform(actor, id, key, Action.WEIGH, request);
+    }
+
+    /** 차량을 대기장에 처음 입차시킵니다. */
+    @PostMapping("/api/reservation-vehicles/{id}/yard-entry")
+    public ResponseEntity<Event> enterYard(@PathVariable @Positive long id, @Valid @RequestBody VehicleRequest request,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[!-~]{1,100}") String key, Principal actor) {
+        return perform(actor, id, key, Action.YARD_ENTRY, request);
+    }
+
+    /** 차량을 일시 출차시키고 점유 중인 장비나 자리를 해제합니다. */
+    @PostMapping("/api/reservation-vehicles/{id}/yard-exit")
+    public ResponseEntity<Event> leaveYard(@PathVariable @Positive long id, @Valid @RequestBody VehicleRequest request,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[!-~]{1,100}") String key, Principal actor) {
+        return perform(actor, id, key, Action.YARD_EXIT, request);
+    }
+
+    /** 일시 출차한 차량을 대기 상태로 되돌립니다. */
+    @PostMapping("/api/reservation-vehicles/{id}/reentry")
+    public ResponseEntity<Event> reenterYard(@PathVariable @Positive long id, @Valid @RequestBody VehicleRequest request,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[!-~]{1,100}") String key, Principal actor) {
+        return perform(actor, id, key, Action.REENTRY, request);
+    }
+
+    /** 담당 기항지의 사용 가능한 계근대를 차량에 배정합니다. */
+    @PostMapping("/api/reservation-vehicles/{id}/scale-assignment")
+    public ResponseEntity<Event> assignScale(@PathVariable @Positive long id, @Valid @RequestBody VehicleRequest request,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[!-~]{1,100}") String key, Principal actor) {
+        return perform(actor, id, key, Action.SCALE_ASSIGN, request);
+    }
+
+    /** 차량에 연결된 계근대 배정을 해제합니다. */
+    @PostMapping("/api/reservation-vehicles/{id}/scale-release")
+    public ResponseEntity<Event> releaseScale(@PathVariable @Positive long id, @Valid @RequestBody VehicleRequest request,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[!-~]{1,100}") String key, Principal actor) {
+        return perform(actor, id, key, Action.SCALE_RELEASE, request);
+    }
+
+    /** 담당 기항지의 대기 차량과 장비 설정을 조회합니다. */
+    @GetMapping("/api/voyage-stops/{id}/yard")
+    public ResponseEntity<YardSummary> yard(@PathVariable @Positive long id, Principal actor,
+            @RequestParam(defaultValue = "0") @Min(0) int page, @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ResponseEntity.ok(operations.yard(actorId(actor), id, page, size));
+    }
+
+    /** 대기 차량의 자리를 배정하거나 코드가 없으면 해제합니다. */
+    @PatchMapping("/api/reservation-vehicles/{id}/yard-space")
+    public ResponseEntity<YardVehicle> assignYardSpace(@PathVariable @Positive long id,
+            @Valid @RequestBody YardSpace request, Principal actor) {
+        return ResponseEntity.ok(operations.assignYardSpace(actorId(actor), id, request.voyageStopId(), request.code()));
+    }
+
+    private ResponseEntity<Event> perform(Principal actor, long id, String key, Action action, VehicleRequest request) {
+        return ResponseEntity.ok(operations.perform(actorId(actor), id, key, action, request));
+    }
+
+    private long actorId(Principal actor) {
+        return Long.parseLong(actor.getName());
+    }
+
+    public record YardSpace(@NotNull @Positive Long voyageStopId, @Size(max = 50) String code) {}
+}

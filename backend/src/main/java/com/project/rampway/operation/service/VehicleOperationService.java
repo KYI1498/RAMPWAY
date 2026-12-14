@@ -8,16 +8,20 @@ import com.project.rampway.operation.domain.VehicleOperation;
 import com.project.rampway.operation.dto.VehicleCompletion;
 import com.project.rampway.operation.dto.VehicleProgress;
 import com.project.rampway.operation.repository.VehicleOperationRepository;
+import com.project.rampway.operation.repository.VehicleOperationRepository.VehicleQueue;
+import com.project.rampway.operation.repository.VehicleOperationRepository.BookingProgress;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import static com.project.rampway.operation.domain.VehicleOperation.LOAD;
 
 /** 담당 범위와 현재 기항지를 확인하고 차량 선적·하선 상태를 변경합니다. */
 @Service
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class VehicleOperationService {
     private final RampwayMemberRepository members;
     private final VehicleOperationRepository operations;
@@ -27,14 +31,9 @@ public class VehicleOperationService {
         this.operations = operations;
     }
 
-    @Transactional
-    public Page<VehicleProgress> progress(long actor, long voyage, long stop, String plateNumber, Long plateLogId, Pageable page) {
-        var role = lockActiveRole(actor);
-        boolean vesselManager = role == MemberRole.VESSEL_MANAGER;
-        if ((!vesselManager && role != MemberRole.FIELD_MANAGER)
-                || !operations.canReadStop(actor, voyage, stop, vesselManager)) {
-            throw forbidden();
-        }
+    public Page<VehicleProgress> progress(long actor, long voyage, long stop, String plateNumber, Long plateLogId,
+                                          VehicleQueue queue, Pageable page) {
+        requireAssignedStop(actor, voyage, stop);
         if (plateLogId != null && !plateNumber.isBlank()) {
             throw new AdminRequestException(HttpStatus.BAD_REQUEST, "AMBIGUOUS_PLATE_FILTER",
                     "Specify either plateNumber or plateLogId.");
@@ -43,9 +42,25 @@ public class VehicleOperationService {
                 .orElseThrow(() -> new AdminRequestException(HttpStatus.NOT_FOUND, "PLATE_LOG_NOT_FOUND",
                         "No usable plate recognition result exists at the assigned stop."));
         String plate = rawPlate.replaceAll("[\\s-]", "").toUpperCase(java.util.Locale.ROOT);
-        return operations.progress(voyage, stop, plate, page);
+        return operations.progress(voyage, stop, plate, queue, page);
     }
 
+    public Page<BookingProgress> bookings(long actor, long voyage, long stop, Pageable page) {
+        requireAssignedStop(actor, voyage, stop);
+        return operations.bookings(voyage, stop, page);
+    }
+
+    private void requireAssignedStop(long actor, long voyage, long stop) {
+        var role = members.findById(actor).filter(member -> member.getStatus() == MemberStatus.ACTIVE)
+                .orElseThrow(VehicleOperationService::forbidden).getRole();
+        boolean vesselManager = role == MemberRole.VESSEL_MANAGER;
+        if ((!vesselManager && role != MemberRole.FIELD_MANAGER)
+                || !operations.canReadStop(actor, voyage, stop, vesselManager)) {
+            throw forbidden();
+        }
+    }
+
+    /** 차량을 잠가 동시 처리를 제어하고 선적 시 계근과 승인 배치안을 검증합니다. */
     @Transactional
     public VehicleCompletion complete(VehicleOperation operation, long actor, long vehicle, long stop, String key) {
         if (lockActiveRole(actor) != MemberRole.VESSEL_MANAGER) {

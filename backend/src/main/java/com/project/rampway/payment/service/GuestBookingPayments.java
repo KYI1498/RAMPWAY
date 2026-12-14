@@ -1,5 +1,6 @@
 package com.project.rampway.payment.service;
 
+import com.project.rampway.access.service.AdminOperationAudit;
 import com.project.rampway.guest.exception.GuestVerificationException;
 import com.project.rampway.guest.service.GuestAccess;
 import com.project.rampway.payment.dto.GuestPaymentDtos.Cancellation;
@@ -16,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.project.rampway.common.validation.RequestText.validText;
@@ -31,14 +33,16 @@ public class GuestBookingPayments {
     private final GuestReservations reservations;
     private final GuestPaymentGateway gateway;
     private final TransactionTemplate transaction;
+    private final AdminOperationAudit audit;
 
     GuestBookingPayments(JdbcTemplate jdbc, GuestAccess access, GuestReservations reservations,
-                         GuestPaymentGateway gateway, PlatformTransactionManager manager) {
+                         GuestPaymentGateway gateway, PlatformTransactionManager manager, AdminOperationAudit audit) {
         this.jdbc = jdbc;
         this.access = access;
         this.reservations = reservations;
         this.gateway = gateway;
         this.transaction = new TransactionTemplate(manager);
+        this.audit = audit;
     }
 
     public PaymentView start(String authorization, long reservationId) {
@@ -176,7 +180,31 @@ public class GuestBookingPayments {
             throw invalidRequest();
         }
         String reason = rawReason == null ? "Guest reservation cancelled" : rawReason.strip();
-        CancelWork work = transaction.execute(status -> cancelLocked(id, reason));
+        return completeCancellation(id, transaction.execute(status -> cancelLocked(id, reason)), null);
+    }
+
+    public Refund processCancellationRefund(long actor, long refundId) {
+        CancelWork work = transaction.execute(status -> {
+            long reservationId = jdbc.query("""
+                    SELECT p.reservation_id FROM public.refunds r
+                    JOIN public.payments p ON p.id = r.payment_id WHERE r.id = ?
+                    """, (row, index) -> row.getLong(1), refundId)
+                    .stream().findFirst().orElseThrow(GuestVerificationException::notFound);
+            var reservation = reservations.lock(reservationId);
+            Refund refund = cancellationRefund(reservationId);
+            if (refund == null || refund.refundId() != refundId) {
+                throw GuestVerificationException.notFound();
+            }
+            if (!"CANCELLED".equals(reservation.status())
+                    || !List.of("PROCESSING", "COMPLETED").contains(refund.status())) {
+                throw invalidState();
+            }
+            return new CancelWork(refund, payment(reservationId, refund.paymentId(), true));
+        });
+        return completeCancellation(work.payment().reservationId(), work, actor).refund();
+    }
+
+    private Cancellation completeCancellation(long id, CancelWork work, Long adminActor) {
         if (work.refund() == null || work.refund().status().equals("COMPLETED")) {
             return new Cancellation(id, "CANCELLED", work.refund());
         }
@@ -210,6 +238,10 @@ public class GuestBookingPayments {
                 long refunded = completedRefundAmount(payment.id());
                 jdbc.update("UPDATE public.payments SET status=?, updated_at=clock_timestamp() WHERE id=?",
                         refunded == payment.amount() ? "REFUNDED" : "PARTIALLY_REFUNDED", payment.id());
+                if (adminActor != null) {
+                    audit.record(adminActor, AdminOperationAudit.Target.REFUND, refund.refundId(), "REFUND_COMPLETED",
+                            Map.of("status", current.status()), Map.of("status", "COMPLETED", "paymentId", payment.id()));
+                }
             }
             return new Cancellation(id, "CANCELLED", cancellationRefund(id));
         });
@@ -298,25 +330,6 @@ public class GuestBookingPayments {
                 """, (r, i) -> new PaymentView(r.getLong(1), r.getLong(2), r.getString(3), r.getLong(4),
                 r.getString(5), r.getObject(6, OffsetDateTime.class), r.getString(7)), paymentId, allowed)
                 .stream().findFirst().orElseThrow(GuestVerificationException::notFound);
-    }
-
-    public List<Refund> refunds(String authorization, long paymentId) {
-        long allowed = access.manage(authorization);
-        payment(allowed, paymentId, false);
-        return jdbc.query("""
-                SELECT id,payment_id,refund_amount,status,refunded_at FROM public.refunds
-                WHERE payment_id=? ORDER BY id
-                """, GuestBookingPayments::mapRefund, paymentId);
-    }
-
-    public Refund refund(String authorization, long refundId) {
-        long allowed = access.manage(authorization);
-        return jdbc.query("""
-                SELECT r.id,r.payment_id,r.refund_amount,r.status,r.refunded_at FROM public.refunds r
-                JOIN public.payments p ON p.id=r.payment_id
-                WHERE r.id=? AND p.reservation_id=?
-                """, GuestBookingPayments::mapRefund, refundId, allowed).stream().findFirst()
-                .orElseThrow(GuestVerificationException::notFound);
     }
 
     private Payment payment(long reservationId, long paymentId, boolean lock) {

@@ -40,15 +40,27 @@ public class AdminMemberService {
     }
 
     public Page<AdminMemberResponse> list(MemberRole role, MemberStatus status, String keyword, Pageable page) {
-        String escaped = keyword.strip().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        return members.search(role, status, "%" + escaped + "%", page).map(AdminMemberResponse::from);
+        return members.search(role, status, searchPattern(keyword), page).map(AdminMemberResponse::from);
+    }
+
+    public Page<AdminMemberResponse> managers(MemberRole role, MemberStatus status, String keyword, Pageable page) {
+        return members.searchManagers(role, status, searchPattern(keyword), page).map(AdminMemberResponse::from);
+    }
+
+    public AdminMemberResponse manager(long id) {
+        return members.findById(id).filter(member -> member.getRole() != MemberRole.USER).map(AdminMemberResponse::from)
+                .orElseThrow(() -> new AdminRequestException(NOT_FOUND, "MANAGER_NOT_FOUND", "관리자 계정을 찾을 수 없습니다."));
+    }
+
+    private String searchPattern(String keyword) {
+        return "%" + keyword.strip().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     @Transactional
     public AdminMemberResponse createManager(long actor, String loginId, String email, String name,
                                              String phone, MemberRole role) {
-        if (role != MemberRole.VESSEL_MANAGER && role != MemberRole.FIELD_MANAGER) {
-            throw new AdminRequestException(BAD_REQUEST, "INVALID_ROLE", "Choose FIELD_MANAGER or VESSEL_MANAGER.");
+        if (!EnumSet.of(MemberRole.ADMIN, MemberRole.VESSEL_MANAGER, MemberRole.FIELD_MANAGER).contains(role)) {
+            throw new AdminRequestException(BAD_REQUEST, "INVALID_ROLE", "사이트·현장·선박 관리자 역할을 선택해 주세요.");
         }
         String initialPasswordHash = passwords.encode(UUID.randomUUID().toString());
         var member = new RampwayMember(loginId.strip(), name.strip(), initialPasswordHash,
@@ -62,8 +74,8 @@ public class AdminMemberService {
     @Transactional
     public AdminMemberResponse updateManagerProfile(long actor, long id, String name, String phone) {
         var member = editableMember(id);
-        if (member.getRole() != MemberRole.FIELD_MANAGER && member.getRole() != MemberRole.VESSEL_MANAGER) {
-            throw new AdminRequestException(CONFLICT, "MANAGER_REQUIRED", "Only operational manager profiles can be changed.");
+        if (member.getRole() == MemberRole.USER) {
+            throw new AdminRequestException(CONFLICT, "MANAGER_REQUIRED", "관리자 계정만 수정할 수 있습니다.");
         }
         if (!name.strip().equals(member.getName()) || !phone.strip().equals(member.getTel())) {
             member.updateContact(name.strip(), phone.strip());
@@ -74,8 +86,8 @@ public class AdminMemberService {
 
     @Transactional
     public AdminMemberResponse changeRole(long actor, long id, MemberRole role) {
-        if (!EnumSet.of(MemberRole.USER, MemberRole.FIELD_MANAGER, MemberRole.VESSEL_MANAGER).contains(role)) {
-            throw new AdminRequestException(BAD_REQUEST, "INVALID_ROLE", "Choose USER, FIELD_MANAGER or VESSEL_MANAGER.");
+        if (role == MemberRole.SUPER_ADMIN) {
+            throw new AdminRequestException(BAD_REQUEST, "INVALID_ROLE", "최고 관리자 역할은 이 API에서 지정할 수 없습니다.");
         }
         var member = editableMember(id);
         if (member.getStatus() != MemberStatus.ACTIVE) {

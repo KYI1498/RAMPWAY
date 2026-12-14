@@ -1,4 +1,4 @@
-package com.project.rampway.placement;
+package com.project.rampway.placement.gateway;
 
 import com.project.rampway.access.service.AdminRequestException;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,9 +11,9 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.Duration;
 
-/** 배치 엔진에 추천과 검증을 요청하고 연동 오류를 API 오류로 변환합니다. */
+/** 배치 엔진에 추천과 검증을 요청하고 연동 오류를 API 오류로 변환합니다. **/
 @Component
-class PlacementEngine {
+public class PlacementEngine {
     private final RestClient client;
     private final String baseUrl;
     private final String token;
@@ -28,7 +28,7 @@ class PlacementEngine {
         this.client = RestClient.builder().requestFactory(requests).build();
     }
 
-    JsonNode request(String operation, JsonNode input) {
+    public JsonNode request(String operation, JsonNode input) {
         if (baseUrl.isBlank()) {
             throw new AdminRequestException(HttpStatus.SERVICE_UNAVAILABLE, "PLACEMENT_ENGINE_UNCONFIGURED",
                     "The placement engine is not configured.");
