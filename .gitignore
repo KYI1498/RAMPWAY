@@ -5,4 +5,7 @@ build/
 *.iml
 .env
 .env.*
-!.env.example
+*.[eE][nN][vV]
+*.[mM][dD]
+*.[mM][aA][rR][kK][dD][oO][wW][nN]
+/src/main/resources/db/
