@@ -6,19 +6,38 @@ import SupportPageHeading from '../../components/layout/SupportPageHeading.vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { NOTICE_CATEGORIES } from '../../constants/notices'
 import { useAuthStore } from '../../stores/auth'
+import { createInquiry } from '../../services/member'
+import { apiErrorMessage } from '../../services/http'
 
 const { t } = useI18n()
 const auth = useAuthStore()
-const isDevelopment = import.meta.env.DEV
 const form = reactive({ category: 'GENERAL', title: '', content: '' })
 const status = ref('')
+const pending = ref(false)
+const error = ref(null)
 const categories = computed(() => NOTICE_CATEGORIES.map(value => ({
   value,
   label: t(`notices.${value}`),
 })))
 
-function submitInquiry() {
-  status.value = 'inquiryPending'
+async function submitInquiry() {
+  if (!auth.loginId || pending.value) return
+  pending.value = true
+  error.value = null
+  status.value = ''
+
+  try {
+    await createInquiry(await auth.ensureMemberAccessToken(), {
+      category: form.category, title: form.title.trim(), content: form.content.trim(),
+    })
+    form.title = ''
+    form.content = ''
+    status.value = 'received'
+  } catch (reason) {
+    error.value = reason
+  } finally {
+    pending.value = false
+  }
 }
 const buttonText = useButtonText()
 </script>
@@ -30,7 +49,7 @@ const buttonText = useButtonText()
       :description="t('supportPages.inquiryIntro')"
     />
     <div class="shell notices-content">
-      <section v-if="!auth.loginId && !isDevelopment" class="support-card">
+      <section v-if="!auth.loginId" class="support-card">
         <p>{{ t('supportPages.loginRequired') }}</p>
         <RouterLink class="auth-primary mypage-action" :to="{ name: 'login', query: { returnTo: 'inquiries' } }">
           {{ buttonText('login', 'nav.login') }}
@@ -39,9 +58,7 @@ const buttonText = useButtonText()
       <template v-else>
         <section class="support-card">
           <h2>{{ t('supportPages.write') }}</h2>
-          <p v-if="!isDevelopment">{{ t('supportPages.inquiryPending') }}</p>
-          <form v-else class="support-inquiry-form" @submit.prevent="submitInquiry">
-            <p class="notices-muted">{{ t('supportPages.inquiryPending') }}</p>
+          <form class="support-inquiry-form" @submit.prevent="submitInquiry">
             <fieldset>
               <legend>{{ t('resources.category') }}</legend>
               <UiDropdown
@@ -58,10 +75,10 @@ const buttonText = useButtonText()
               {{ t('notices.CONTENT') }}
               <textarea v-model="form.content" maxlength="4000" rows="7" required />
             </label>
-            <button class="auth-primary mypage-action" type="submit">
+            <button class="auth-primary mypage-action" type="submit" :disabled="pending">
               {{ buttonText('submitInquiry', 'supportPages.submit') }}
             </button>
-            <p v-if="status" role="status">{{ t(`supportPages.${status}`) }}</p>
+            <p v-if="status || error" role="status">{{ apiErrorMessage(error, t(status ? `supportPages.${status}` : 'supportPages.error')) }}</p>
           </form>
         </section>
       </template>

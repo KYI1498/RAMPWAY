@@ -1,10 +1,12 @@
 <script setup>
 import { useButtonText } from '../../composables/useButtonText'
-import { computed, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import UiDropdown from '../../components/ui/UiDropdown.vue'
-import VoyageStatusTable from '../../components/domain/voyage/VoyageStatusTable.vue'
-import { PLANNED_DEPARTURES } from '../../constants/timetable'
+import PaginationBar from '../../components/ui/PaginationBar.vue'
+import { usePagination } from '../../composables/usePagination'
+import { listVoyageStatus } from '../../services/catalogs'
+import { apiErrorMessage } from '../../services/http'
+import LiveVoyageTable from '../../components/domain/voyage/LiveVoyageTable.vue'
 
 const { t } = useI18n()
 const banner = `${import.meta.env.BASE_URL}home/ferry.png`
@@ -13,21 +15,16 @@ const today = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Seoul',
 }).format()
 const date = ref(today)
-const origin = ref('')
-const applied = ref({ date: today, origin: '' })
-const origins = [...new Set(PLANNED_DEPARTURES.map(row => row.origin))]
-const options = computed(() => [
-  { value: '', label: t('notices.all') },
-  ...origins.map(value => ({ value, label: t(`island.${value}`) })),
-])
-// 날짜는 표에 표시할 기준일이다. 실시간 상태 API 연결 전에는 정기 시간표만 사용한다.
-const rows = computed(() => PLANNED_DEPARTURES.filter(
-  row => !applied.value.origin || row.origin === applied.value.origin,
-))
+const applied = ref(today)
+const { content, page, totalPages, first, last, totalElements, isLoading, error, resetAndLoad, changePage } =
+  usePagination(({ page }, signal) => listVoyageStatus({ date: applied.value, page }, signal))
 
 function search() {
-  applied.value = { date: date.value, origin: origin.value }
+  applied.value = date.value
+  return resetAndLoad()
 }
+
+onMounted(search)
 const buttonText = useButtonText()
 </script>
 
@@ -54,25 +51,19 @@ const buttonText = useButtonText()
           {{ t('homeVoyageBoard.sailingDate') }}
           <input v-model="date" type="date" required />
         </label>
-        <fieldset class="voyage-status-origin">
-          <legend>{{ t('homeVoyageBoard.origin') }}</legend>
-          <UiDropdown
-            v-model="origin"
-            :label="options.find(option => option.value === origin)?.label"
-            :options="options"
-          />
-        </fieldset>
         <button class="auth-primary" type="submit">{{ buttonText('searchVoyages', 'homeVoyageBoard.search') }}</button>
       </form>
-      <p class="notices-muted" role="status">
-        {{ t('homeVoyageBoard.results', { date: applied.date, count: rows.length }) }}
-        · {{ t('homeVoyageBoard.scheduleOnly') }}
-      </p>
-      <VoyageStatusTable
-        :date="applied.date"
-        :rows="rows"
-        labelled-by="voyage-status-title"
-      />
+      <p v-if="isLoading" role="status">{{ t('supportPages.loading') }}</p>
+      <p v-else-if="error" role="alert">{{ apiErrorMessage(error, t('supportPages.error')) }}</p>
+      <p v-else-if="!content.length">{{ t('booking.noTrips') }}</p>
+      <template v-else>
+        <p class="notices-muted">{{ t('homeVoyageBoard.results', { date: applied, count: totalElements }) }}</p>
+        <LiveVoyageTable
+          :trips="content"
+          labelled-by="voyage-status-title"
+        />
+        <PaginationBar v-if="totalPages > 1" :page="page" :total-pages="totalPages" :first="first" :last="last" @change-page="changePage" />
+      </template>
     </div>
   </div>
 </template>

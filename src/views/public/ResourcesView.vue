@@ -16,7 +16,7 @@ import { formatDisplayDate } from '../../utils/displayDate'
 const { t, locale } = useI18n()
 const route = useRoute()
 const id = computed(() => route.params.id)
-const demo = computed(() => import.meta.env.DEV && route.query.demo === '1')
+const demo = ref(false)
 const categories = ['GUIDE', 'FORM', 'OTHER']
 const filters = ref({ category: '', keyword: '', searchField: 'TITLE_CONTENT' })
 const keyword = ref('')

@@ -21,6 +21,7 @@
     "noInquiries": "お問い合わせはありません。",
     "received": "受付済み",
     "required": "件名と本文を入力してください。",
-    "demoReceived": "デモのお問い合わせを受け付けました。"
+    "demoReceived": "デモのお問い合わせを受け付けました。",
+    "answered": "回答済み"
   }
 }

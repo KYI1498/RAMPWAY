@@ -5,90 +5,50 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import SupportPageHeading from '../../components/layout/SupportPageHeading.vue'
 import UiTable from '../../components/ui/UiTable.vue'
-import { bookingRoute } from '../../constants/booking'
 import { getVoyageDetails } from '../../services/voyageDetails'
+import { listVesselFares } from '../../services/catalogs'
+import { usePagination } from '../../composables/usePagination'
+import PaginationBar from '../../components/ui/PaginationBar.vue'
+import { apiErrorMessage } from '../../services/http'
 import { formatDisplayDate } from '../../utils/displayDate'
 
 const { locale, t } = useI18n()
 const route = useRoute()
 const voyage = shallowRef()
-const ferryImage = `${import.meta.env.BASE_URL}home/ferry.png`
-const sections = ['overview', 'fares', 'ship', 'notes']
-const travelNotes = ['noteWeather', 'noteVehicle', 'noteArrival', 'noteFare']
+const error = shallowRef(null)
+const dateTime = value => formatDisplayDate(value, locale.value, { dateStyle: 'medium', timeStyle: 'short' })
+const ferryImage = import.meta.env.BASE_URL + 'home/ferry.png'
+const fares = usePagination(({ page }, signal) => listVesselFares({
+  vesselId: voyage.value.vesselId,
+  departurePortId: voyage.value.stops[0]?.portId,
+  arrivalPortId: voyage.value.stops.at(-1)?.portId,
+  date: voyage.value.date,
+  page,
+}, signal))
+const fareColumns = computed(() => [
+  { key: 'fareType', label: t('voyage.fareType') },
+  { key: 'category', label: t('voyage.remarks') },
+  { key: 'price', label: t('voyage.price'), numeric: true },
+])
+const fareRows = computed(() => fares.content.value.map(fare => ({
+  ...fare,
+  price: new Intl.NumberFormat(locale.value, { style: 'currency', currency: fare.currency }).format(fare.amount),
+})))
 
-watch(
-  () => route.query.demo,
-  async (demo) => {
-    voyage.value = await getVoyageDetails({ demo: demo === '1' })
-  },
-  { immediate: true },
-)
-
-const columns = (keys) =>
-  keys.map((key) => ({
-    key,
-    label: t(`voyage.${key}`),
-    numeric: key === 'price',
-  }))
-
-const scheduleColumns = computed(() =>
-  columns(['trip', 'origin', 'destination', 'departure', 'arrival', 'duration', 'status']),
-)
-const fareColumns = computed(() => columns(['fareType', 'price', 'remarks']))
-const duration = computed(() =>
-  t('voyage.durationValue', {
-    hours: Math.floor(voyage.value.durationMinutes / 60),
-    minutes: voyage.value.durationMinutes % 60,
-  }),
-)
-const capacity = computed(() => t('voyage.capacityValue', voyage.value))
-const routeLabel = computed(() =>
-  `${t(voyage.value.originKey)} ↔ ${t(voyage.value.destinationKey)}`,
-)
-const bookingTarget = computed(() => ({
-  ...bookingRoute,
-  query: {
-    ...bookingRoute.query,
-    from: voyage.value.originKey.slice('island.'.length),
-    to: voyage.value.destinationKey.slice('island.'.length),
-    date: voyage.value.date,
-  },
-}))
-const scheduleRows = computed(() =>
-  voyage.value.departures.map((trip) => ({
-    ...trip,
-    trip: trip.id,
-    origin: t(voyage.value.originKey),
-    destination: t(voyage.value.destinationKey),
-    duration: duration.value,
-    status: t('voyage.bookable'),
-  })),
-)
-const fareRows = computed(() => {
-  const format = new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'KRW' })
-
-  return voyage.value.fares.map(({ id, fare, remark }) => ({
-    id,
-    fareType: t(`voyage.${id}`),
-    price: format.format(fare),
-    remarks: t(`voyage.${remark}`),
-  }))
-})
-const summary = computed(() => {
-  const { date, departures } = voyage.value
-  const formattedDate = formatDisplayDate(`${date}T00:00:00+09:00`, locale.value, {
-    dateStyle: 'full',
-  })
-
-  return [
-    ['route', routeLabel.value],
-    ['date', formattedDate],
-    ['departure', departures[0].departure],
-    ['arrival', departures[0].arrival],
-    ['duration', duration.value],
-    ['capacity', capacity.value],
-  ]
-})
+watch(() => route.query.id, async (id, _, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  voyage.value = undefined
+  error.value = null
+  try {
+    const data = await getVoyageDetails({ id, signal: controller.signal })
+    if (controller.signal.aborted) return
+    voyage.value = data
+    if (data) void fares.resetAndLoad()
+  } catch (reason) {
+    if (!controller.signal.aborted) error.value = reason
+  }
+}, { immediate: true })
 const buttonText = useButtonText()
 </script>
 
@@ -103,94 +63,37 @@ const buttonText = useButtonText()
     <div class="shell voyage-page-body">
       <p v-if="voyage === null">{{ t('voyage.unavailable') }}</p>
 
-      <template v-if="voyage">
-        <p class="voyage-demo">{{ t('voyage.demo') }}</p>
-        <section id="ship" class="voyage-card voyage-summary" aria-labelledby="vessel-title">
-          <img :src="ferryImage" alt="" width="3840" height="1280" />
-          <div>
-            <small class="voyage-badge">{{ t('voyage.regular') }}</small>
-            <h2 id="vessel-title">{{ t('voyage.vessel') }}</h2>
-            <dl class="voyage-facts">
-              <div v-for="[label, value] in summary" :key="label">
-                <dt>{{ t(`voyage.${label}`) }}</dt>
-                <dd>{{ value }}</dd>
-              </div>
-            </dl>
-          </div>
-          <RouterLink
-            class="ui-button ui-button--primary voyage-book-link"
-            :to="bookingTarget"
-          >
-            {{ buttonText('bookVoyage', 'voyage.book') }}
-          </RouterLink>
-        </section>
+      <p v-if="error" role="alert">{{ apiErrorMessage(error, t('supportPages.error')) }}</p>
+      <p v-else-if="voyage === undefined">{{ t('supportPages.loading') }}</p>
 
-        <section class="voyage-card voyage-sections">
-          <nav class="voyage-section-nav" :aria-label="t('voyage.overview')">
-            <RouterLink
-              v-for="section in sections"
-              :key="section"
-              :to="{ hash: `#${section}`, query: route.query }"
-            >
-              {{ t(`voyage.${section}`) }}
-            </RouterLink>
-          </nav>
+      <section v-if="voyage" class="voyage-card voyage-summary">
+        <img :src="ferryImage" alt="" width="3840" height="1280" />
+        <div>
+          <h2>{{ voyage.vesselName }}</h2>
+          <p>{{ voyage.voyageNumber }} · {{ voyage.status }}</p>
+          <dl class="voyage-facts">
+            <div><dt>{{ t('voyage.departure') }}</dt><dd>{{ dateTime(voyage.scheduledDepartureAt) }}</dd></div>
+            <div><dt>{{ t('voyage.arrival') }}</dt><dd>{{ dateTime(voyage.scheduledArrivalAt) }}</dd></div>
+            <div><dt>{{ t('voyage.capacity') }}</dt><dd>{{ voyage.maxPassengers }} / {{ voyage.maxVehicles }}</dd></div>
+          </dl>
+          <ol>
+            <li v-for="stop in voyage.stops" :key="stop.id">{{ stop.portName }} · {{ dateTime(stop.departureAt ?? stop.arrivalAt) }}</li>
+          </ol>
+        </div>
+        <RouterLink class="ui-button ui-button--primary voyage-book-link" :to="{ name: 'booking', query: { date: voyage.date, from: route.query.from, to: route.query.to } }">
+          {{ buttonText('bookVoyage', 'voyage.book') }}
+        </RouterLink>
+      </section>
 
-          <div class="voyage-content">
-            <div class="voyage-tables">
-              <section id="overview">
-                <h2>{{ t('voyage.itinerary') }}</h2>
-                <div class="voyage-timeline">
-                  <div>
-                    <strong>{{ t(voyage.originKey) }}</strong>
-                    <span>{{ t('voyage.departure') }} {{ voyage.departures[0].departure }}</span>
-                  </div>
-                  <span class="voyage-timeline-duration">{{ duration }}</span>
-                  <div>
-                    <strong>{{ t(voyage.destinationKey) }}</strong>
-                    <span>{{ t('voyage.arrival') }} {{ voyage.departures[0].arrival }}</span>
-                  </div>
-                </div>
-              </section>
-              <section>
-                <h2>{{ t('voyage.timetable') }} ({{ routeLabel }})</h2>
-                <UiTable
-                  class="voyage-schedule-grid"
-                  :columns="scheduleColumns"
-                  :rows="scheduleRows"
-                />
-              </section>
-              <section id="fares">
-                <h2>{{ t('voyage.fares') }}</h2>
-                <UiTable class="voyage-fare-grid" :columns="fareColumns" :rows="fareRows" />
-              </section>
-            </div>
-
-            <aside class="voyage-sidebar">
-              <section class="voyage-panel">
-                <h2>{{ t('voyage.status') }}</h2>
-                <strong class="voyage-status">{{ t('voyage.normal') }}</strong>
-                <ul>
-                  <li v-for="status in ['bookable', 'vehicles', 'weather']" :key="status">
-                    <span aria-hidden="true">✓</span> {{ t(`voyage.${status}`) }}
-                  </li>
-                </ul>
-              </section>
-              <section class="voyage-panel">
-                <h2>{{ t('voyage.routeGuide') }}</h2>
-                <p class="voyage-route">{{ routeLabel }}</p>
-                <p>{{ t('voyage.distance', { km: voyage.distanceKm }) }} · {{ duration }}</p>
-              </section>
-              <section id="notes" class="voyage-panel voyage-notes">
-                <h2>{{ t('voyage.notes') }}</h2>
-                <ul>
-                  <li v-for="note in travelNotes" :key="note">{{ t(`voyage.${note}`) }}</li>
-                </ul>
-              </section>
-            </aside>
-          </div>
-        </section>
-      </template>
+      <section v-if="voyage" class="voyage-card">
+        <h2>{{ t('fare.title') }}</h2>
+        <p v-if="fares.isLoading.value" role="status">{{ t('supportPages.loading') }}</p>
+        <p v-else-if="fares.error.value" role="alert">{{ apiErrorMessage(fares.error.value, t('supportPages.error')) }}</p>
+        <p v-else-if="!fareRows.length">{{ t('mypage.empty') }}</p>
+        <UiTable v-else :columns="fareColumns" :rows="fareRows" />
+        <PaginationBar v-if="fares.totalPages.value > 1" :page="fares.page.value" :total-pages="fares.totalPages.value"
+          :first="fares.first.value" :last="fares.last.value" @change-page="fares.changePage" />
+      </section>
     </div>
   </div>
 </template>

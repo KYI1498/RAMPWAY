@@ -1,9 +1,7 @@
-export async function getVoyageDetails({ demo = false } = {}) {
-  if (import.meta.env.DEV && demo) {
-    const { mockVoyageDetails } = await import('../mocks/voyageDetails')
-    return mockVoyageDetails
-  }
+import { http } from './http'
 
-  // API-022, API-025 and API-027 require an actual voyage ID and confirmed payloads.
-  return null
+export async function getVoyageDetails({ id, demo = false, signal } = {}) {
+  if (!/^\d+$/.test(id ?? '')) return null
+  const { data } = await http.get('/voyages/' + encodeURIComponent(id), { signal })
+  return data
 }

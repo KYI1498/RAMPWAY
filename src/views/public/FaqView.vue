@@ -14,7 +14,7 @@ import { getFaqAnswer, getFaqs } from '../../services/support'
 
 const { t } = useI18n()
 const route = useRoute()
-const demo = computed(() => import.meta.env.DEV && route.query.demo === '1')
+const demo = ref(false)
 const categoryOptions = ['', ...NOTICE_CATEGORIES.filter(item => item !== 'GENERAL'), 'GENERAL']
 const filters = ref({ category: '', keyword: '', searchField: 'TITLE_CONTENT' })
 const keyword = ref('')

@@ -2,7 +2,8 @@
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { MOCK_NOTICES } from '../../constants/mockData'
+import { getNotices } from '../../services/notices'
+import { apiErrorMessage } from '../../services/http'
 import { noticeRoute } from '../../constants/notices'
 import HomeVoyageBoard from '../../components/domain/voyage/HomeVoyageBoard.vue'
 import { bookingLookupRoute, bookingRoute } from '../../constants/booking'
@@ -39,10 +40,21 @@ function moveSlide(step) {
 onMounted(scheduleSlide)
 onBeforeUnmount(() => window.clearTimeout(slideTimer))
 
-function formatNoticeDate(date) {
-  const isoDate = date.replaceAll('.', '-')
-  return formatDisplayDate(`${isoDate}T00:00:00+09:00`, locale.value, { dateStyle: 'medium' })
-}
+const notices = ref([])
+const noticeError = ref(null)
+const loadingNotices = ref(true)
+const noticesRequest = new AbortController()
+onMounted(async () => {
+  try {
+    const data = await getNotices({ page: 0, size: 10 }, { signal: noticesRequest.signal })
+    if (!noticesRequest.signal.aborted) notices.value = data.content
+  } catch (reason) {
+    if (!noticesRequest.signal.aborted) noticeError.value = reason
+  } finally {
+    if (!noticesRequest.signal.aborted) loadingNotices.value = false
+  }
+})
+onBeforeUnmount(() => noticesRequest.abort())
 const buttonText = useButtonText()
 </script>
 
@@ -151,14 +163,17 @@ const buttonText = useButtonText()
             <h2>{{ t('notice.title') }}</h2>
             <RouterLink :to="noticeRoute()">{{ buttonText('moreNotices', 'notice.more') }} <span aria-hidden="true">›</span></RouterLink>
           </header>
-          <ul>
+          <p v-if="loadingNotices">{{ t('supportPages.loading') }}</p>
+          <p v-else-if="noticeError" role="alert">{{ apiErrorMessage(noticeError, t('notices.error')) }}</p>
+          <p v-else-if="!notices.length">{{ t('notices.empty') }}</p>
+          <ul v-else>
             <li
-              v-for="notice in MOCK_NOTICES"
+              v-for="notice in notices"
               :key="notice.id"
             >
-              <RouterLink :to="noticeRoute(notice.id)">{{ t(notice.titleKey) }}</RouterLink>
-              <time :datetime="notice.date.replaceAll('.', '-')">
-                {{ formatNoticeDate(notice.date) }}
+              <RouterLink :to="noticeRoute(notice.id)">{{ notice.title }}</RouterLink>
+              <time :datetime="notice.publishedAt">
+                {{ formatDisplayDate(notice.publishedAt, locale, { dateStyle: 'medium' }) }}
               </time>
             </li>
           </ul>

@@ -20,6 +20,20 @@
     "invalidCode": "予約情報とコードを確認するか、再度リクエストしてください。",
     "error": "リクエストを処理できませんでした。",
     "cancelled": "デモの取消・払い戻し依頼を受け付けました。",
-    "expired": "認証期限が切れました。再度認証してください。"
+    "expired": "認証期限が切れました。再度認証してください。",
+    "orderNumber": "注文番号",
+    "reservationStatus": "予約状況",
+    "paymentStatus": "決済状況",
+    "refundStatus": "返金状況",
+    "roundTripUnavailable": "往復予約はオンラインで取り消し・返金できません。",
+    "passengerList": "旅客名簿",
+    "refundAmount": "返金申請額",
+    "refundReason": "返金理由（任意）",
+    "requestRefund": "返金を申請",
+    "lookupKind": "検索方法",
+    "paymentRefunds": "決済ごとの返金履歴",
+    "cancellationFee": "取消手数料",
+    "refundedAt": "返金日時",
+    "emailHelp": "予約時に入力したメールアドレスに6桁の認証コードを送信します。"
   }
 }

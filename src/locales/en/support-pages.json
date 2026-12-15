@@ -21,6 +21,7 @@
     "noInquiries": "You have no inquiries.",
     "received": "Received",
     "required": "Enter a title and message.",
-    "demoReceived": "Demo inquiry submitted."
+    "demoReceived": "Demo inquiry submitted.",
+    "answered": "Answered"
   }
 }

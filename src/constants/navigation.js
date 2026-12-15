@@ -4,7 +4,6 @@ import { bookingLookupRoute, bookingRoute } from './booking'
 
 export const faqRoute = {
   name: 'faq',
-  query: import.meta.env.DEV ? { demo: '1' } : {},
 }
 
 const destinations = {
@@ -14,15 +13,13 @@ const destinations = {
   status: { name: 'voyage-status' },
   fares: { name: 'voyage-fares' },
   sailingDetails: {
-    name: 'voyage-details',
-    query: import.meta.env.DEV ? { demo: '1' } : {},
+    name: 'voyage-status',
   },
   notices: noticeRoute(),
   faq: faqRoute,
   contact: { name: 'inquiries' },
   resources: {
     name: 'resources',
-    query: import.meta.env.DEV ? { demo: '1' } : {},
   },
 }
 

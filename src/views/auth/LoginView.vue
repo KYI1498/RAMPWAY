@@ -2,30 +2,55 @@
 import { useButtonText } from '../../composables/useButtonText'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
+import { apiErrorMessage } from '../../services/http'
+import { useAuthStore } from '../../stores/auth'
+import { socialAuthorizeUrl } from '../../services/socialAuth'
 
 const { t } = useI18n()
-const isDevelopment = import.meta.env.DEV
 const showPassword = ref(false)
-const message = ref('')
+const loginError = ref(null)
+const submitting = ref(false)
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 const providers = [
   { id: 'google', icon: 'mdi-google' },
   { id: 'naver', mark: 'N' },
   { id: 'kakao', icon: 'mdi-chat' },
 ]
 
-function submitLogin() {
-  message.value = 'loginPending'
+// 로그인으로 받은 회원 토큰은 예매 화면에서도 같은 탭에서 사용한다.
+async function submitLogin(event) {
+  if (submitting.value) return
+  const form = new FormData(event.currentTarget)
+  submitting.value = true
+  loginError.value = null
+  try {
+    await auth.signIn({ loginId: form.get('loginId').trim(), password: form.get('password') })
+    await router.push(route.query.returnTo === 'booking'
+      ? { name: 'booking', query: { from: route.query.from, to: route.query.to, date: route.query.date } }
+      : ['inquiries', 'booking-lookup', 'my-page'].includes(route.query.returnTo)
+        ? { name: route.query.returnTo }
+        : { name: 'member-home' })
+  } catch (error) {
+    loginError.value = error
+  } finally {
+    submitting.value = false
+  }
 }
+function startSocialLogin(provider) {
+  window.location.assign(socialAuthorizeUrl(provider))
+}
+
 const buttonText = useButtonText()
 </script>
 
 <template>
   <section class="auth-page">
     <h1>{{ t('nav.login') }}</h1>
+    <p v-if="route.query.registered === '1'" role="status">{{ t('auth.signupCompleted') }}</p>
     <div class="auth-panel auth-panel--login">
-      <RouterLink v-if="isDevelopment" :to="{ name: 'my-page', query: { demo: '1' } }">
-        {{ t('auth.myPage') }} · {{ t('auth.demoMember') }}
-      </RouterLink>
       <form @submit.prevent="submitLogin">
         <label class="auth-field">
           {{ t('auth.loginId') }}
@@ -50,7 +75,7 @@ const buttonText = useButtonText()
             </button>
           </div>
         </div>
-        <button class="auth-primary" type="submit">{{ buttonText('login', 'nav.login') }}</button>
+        <button class="auth-primary" type="submit" :disabled="submitting">{{ buttonText('login', 'nav.login') }}</button>
       </form>
       <div class="auth-recovery">
         <RouterLink :to="{ name: 'find-id' }">{{ buttonText('findId', 'auth.findId') }}</RouterLink>
@@ -63,14 +88,14 @@ const buttonText = useButtonText()
           :key="provider.id"
           :class="`auth-social--${provider.id}`"
           type="button"
-          @click="message = 'socialPending'"
+          @click="startSocialLogin(provider.id)"
         >
           <v-icon v-if="provider.icon" :icon="provider.icon" aria-hidden="true" />
           <span v-else aria-hidden="true">{{ provider.mark }}</span>
           {{ t(`auth.${provider.id}`) }}
         </button>
       </div>
-      <p v-if="message" class="auth-feedback" role="status">{{ t(`auth.${message}`) }}</p>
+      <p v-if="loginError" class="auth-feedback" role="alert">{{ apiErrorMessage(loginError, t('booking.error')) }}</p>
       <RouterLink class="auth-switch" :to="{ name: 'signup' }">{{ buttonText('signup', 'nav.join') }}</RouterLink>
     </div>
   </section>

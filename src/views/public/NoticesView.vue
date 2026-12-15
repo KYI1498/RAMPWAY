@@ -16,7 +16,7 @@ import { formatDisplayDate } from '../../utils/displayDate'
 const route = useRoute()
 const { t, locale } = useI18n()
 const banner = `${import.meta.env.BASE_URL}home/ferry.png`
-const demo = computed(() => import.meta.env.DEV && route.query.demo === '1')
+const demo = ref(false)
 const id = computed(() => route.params.id)
 const categories = [
   '',

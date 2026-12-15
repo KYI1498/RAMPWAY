@@ -15,8 +15,10 @@ const router = useRouter()
 const uiStore = useUiStore()
 const auth = useAuthStore()
 const member = useMemberStore()
-watch(() => auth.loginId, (loginId) => {
-  if (loginId) void member.load()
+watch(() => auth.loginId, (_, __, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  void member.loadUnread(auth.memberAccessToken(), controller.signal)
 }, { immediate: true })
 const { isDark } = storeToRefs(uiStore)
 const languageOpen = ref(false)

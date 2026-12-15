@@ -20,6 +20,20 @@
     "invalidCode": "예약정보와 인증번호를 확인하거나 다시 요청해 주세요.",
     "error": "요청을 처리하지 못했어요.",
     "cancelled": "모의 취소·환불 요청을 접수했어요.",
-    "expired": "조회 인증이 만료됐어요. 다시 인증해 주세요."
+    "expired": "조회 인증이 만료됐어요. 다시 인증해 주세요.",
+    "orderNumber": "주문번호",
+    "reservationStatus": "예약 상태",
+    "paymentStatus": "결제 상태",
+    "refundStatus": "환불 상태",
+    "roundTripUnavailable": "왕복 예약은 온라인 취소 및 환불을 이용할 수 없어요.",
+    "passengerList": "여객 명단",
+    "refundAmount": "환불 요청 금액",
+    "refundReason": "환불 사유 (선택)",
+    "requestRefund": "환불 요청",
+    "lookupKind": "조회 기준",
+    "paymentRefunds": "결제별 환불 내역",
+    "cancellationFee": "취소 수수료",
+    "refundedAt": "환불 일시",
+    "emailHelp": "예매할 때 입력한 이메일로 6자리 인증번호를 보내드려요."
   }
 }

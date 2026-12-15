@@ -50,6 +50,11 @@ export default createRouter({
       component: () => import('../views/auth/AccountRecoveryView.vue'),
     },
     {
+      path: '/auth/social/complete',
+      name: 'social-complete',
+      component: () => import('../views/auth/SocialCompleteView.vue'),
+    },
+    {
       path: '/login/find-password',
       name: 'find-password',
       props: { kind: 'password' },
@@ -71,7 +76,6 @@ export default createRouter({
       name: 'my-page',
       component: () => import('../views/member/MyPageView.vue'),
       beforeEnter: (to) => {
-        if (import.meta.env.DEV && to.query.demo === '1') return true
         return useAuthStore().loginId ? true : { name: 'login' }
       },
     },
@@ -94,6 +98,11 @@ export default createRouter({
       path: '/booking',
       name: 'booking',
       component: () => import('../views/public/BookingView.vue'),
+    },
+    {
+      path: '/booking/payment/:outcome(success|fail)',
+      name: 'booking-payment-result',
+      component: () => import('../views/public/BookingPaymentResultView.vue'),
     },
     {
       path: '/faq',

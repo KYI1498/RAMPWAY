@@ -44,6 +44,13 @@
     "save": "保存",
     "currentPassword": "当前密码",
     "withdrawConfirm": "我确认注销账号。",
-    "pending": "此功能目前仅提供预览。"
+    "pending": "此功能目前仅提供预览。",
+    "newEmail": "新邮箱地址",
+    "emailChangeCodeSent": "已请求发送验证码。请查看新邮箱的收件箱。",
+    "profileSaved": "已保存。",
+    "passwordChanged": "密码已更改。",
+    "refundsByBooking": "可在相应预订详情中查看退款记录。",
+    "readOne": "标为已读",
+    "residentVerification": "岛民认证"
   }
 }

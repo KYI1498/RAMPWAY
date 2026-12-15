@@ -1,20 +1,29 @@
 <script setup>
 import { apiErrorMessage } from '../../services/http'
 import { useButtonText } from '../../composables/useButtonText'
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
+import VoyageAvailability from '../../components/domain/voyage/VoyageAvailability.vue'
+import PaginationBar from '../../components/ui/PaginationBar.vue'
 import { DESTINATIONS } from '../../constants/destinations'
 import { VEHICLE_CLASSES } from '../../constants/fares'
-import { lookupBookingVehicle, quoteBooking, searchBookingTrips } from '../../services/booking'
+import {
+  BookingSubmissionError, lookupBookingVehicle, quoteBooking, requestBookingEmailCode, searchBookingTrips,
+  submitBookingReservation, submitRoundTripReservation, verifyBookingEmailCode,
+} from '../../services/booking'
 import { bookingLookupRoute } from '../../constants/booking'
+import {
+  CheckoutError, checkoutReturnUrl, openTossCheckout, saveCheckout, startBookingPayment,
+} from '../../services/bookingPayment'
 import { useAuthStore } from '../../stores/auth'
 
 const { t, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
-const demo = computed(() => import.meta.env.DEV && route.query.demo === '1')
+const demo = ref(false)
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' }).format()
 const portKeys = DESTINATIONS.map(({ key }) => key)
 const prefilledRoute = portKeys.includes(route.query.from)
@@ -37,12 +46,19 @@ const filters = reactive({
   vehicleCount: 0,
 })
 const booker = reactive({ name: '', phone: '', email: '' })
+const guestEmail = reactive({ challenge: null, code: '', token: null, busy: false, status: '', error: null })
 const results = ref([])
+const legRequests = ref([])
+const legPages = ref([])
 const selections = ref([])
 const passengers = ref([])
 const vehicles = ref([])
 const lookupTimers = new Map()
 const quote = ref(null)
+const created = ref(null)
+const paymentPending = ref(false)
+let paymentRequestKey
+const reservationUncertain = ref(false)
 const status = ref('')
 const requestError = ref(null)
 const pending = ref(false)
@@ -70,15 +86,29 @@ const trips = computed(() => results.value.map((leg, index) =>
 const canContinue = computed(() => trips.value.length > 0 && trips.value.every(Boolean))
 
 function portName(port) {
-  return t(`island.${port}`)
+  return t(`island.${port.toLowerCase()}`)
 }
 
 function currency(amount) {
   return new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'KRW' }).format(amount)
 }
 
+function tripTime(value) {
+  if (demo.value || !value) return value
+  return new Intl.DateTimeFormat(locale.value, { timeZone: 'Asia/Seoul', timeStyle: 'short' }).format(new Date(value))
+}
+
+function fareClassLabel(match) {
+  const code = match.fareClassCode
+  const id = match.fareClassId ?? Number(/^V(\d+)$/i.exec(code)?.[1])
+  const fareClass = VEHICLE_CLASSES.find(item => item.id === id)
+  return fareClass ? t(fareClass.detail) : code
+}
+
 function invalidateTrips() {
   results.value = []
+  legRequests.value = []
+  legPages.value = []
   selections.value = []
   status.value = ''
   requestError.value = null
@@ -104,16 +134,19 @@ async function searchTrips() {
   }
 
   pending.value = true
+  legRequests.value = requests
+  const current = legRequests.value
   try {
     const legs = await Promise.all(requests.map(request => searchBookingTrips(request, demo.value)))
-    if (legs.some(leg => !leg)) {
-      status.value = 'integrationPending'
-    } else if (legs.some(leg => !leg.length)) {
+    if (legRequests.value !== current) return
+    if (legs.some(leg => !leg.content.length)) {
       status.value = 'noTrips'
     } else {
-      results.value = legs
+      legPages.value = legs
+      results.value = legs.map(leg => leg.content)
     }
   } catch (reason) {
+    if (legRequests.value !== current) return
     requestError.value = reason
     status.value = 'error'
   } finally {
@@ -121,8 +154,34 @@ async function searchTrips() {
   }
 }
 
+// 각 편의 검색 조건을 유지한 채 해당 편만 서버에서 다음 페이지를 읽는다.
+async function changeTripPage(index, page) {
+  if (pending.value) return
+  const current = legRequests.value
+  pending.value = true
+  requestError.value = null
+  status.value = ''
+  try {
+    const result = await searchBookingTrips(current[index], demo.value, page)
+    if (legRequests.value !== current) return
+    if (!result.content.length) {
+      status.value = 'noTrips'
+      return
+    }
+    legPages.value[index] = result
+    results.value[index] = result.content
+    selections.value[index] = undefined
+  } catch (error) {
+    if (legRequests.value !== current) return
+    requestError.value = error
+    status.value = 'error'
+  } finally {
+    pending.value = false
+  }
+}
+
 onMounted(() => {
-  if (demo.value && prefilledRoute && validDate) void searchTrips()
+  if (prefilledRoute && validDate) void searchTrips()
 })
 
 function moveTo(next) {
@@ -165,9 +224,85 @@ function clearVehicle(vehicle) {
   quote.value = null
 }
 
+// 이메일이나 로그인 상태가 바뀌면 이전 인증과 차량 조회 결과를 폐기한다.
+watch([() => booker.email, () => auth.loginId], () => {
+  Object.assign(guestEmail, { challenge: null, code: '', token: null, status: '', error: null })
+  for (const vehicle of vehicles.value) clearVehicle(vehicle)
+}, { flush: 'sync' })
+
+async function sendGuestCode() {
+  if (guestEmail.busy) return
+  const email = booker.email.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    guestEmail.status = 'invalidEmail'
+    guestEmail.error = null
+    return
+  }
+  guestEmail.busy = true
+  guestEmail.error = null
+  guestEmail.status = ''
+  const current = guestEmail.challenge
+  try {
+    const activeId = Date.parse(current?.expiresAt) > Date.now() ? current.challengeId : null
+    const challenge = await requestBookingEmailCode(email, activeId)
+    if (booker.email.trim().toLowerCase() !== email || auth.loginId || guestEmail.challenge !== current) return
+    guestEmail.challenge = { ...challenge, email }
+    guestEmail.code = ''
+    guestEmail.status = 'codeSent'
+  } catch (error) {
+    if (booker.email.trim().toLowerCase() !== email || auth.loginId || guestEmail.challenge !== current) return
+    guestEmail.error = error
+    guestEmail.status = 'error'
+  } finally {
+    guestEmail.busy = false
+  }
+}
+
+async function verifyGuestCode() {
+  if (guestEmail.busy) return
+  const challenge = guestEmail.challenge
+  if (!challenge || !/^\d{6}$/.test(guestEmail.code)) {
+    guestEmail.status = 'invalidCode'
+    guestEmail.error = null
+    return
+  }
+  guestEmail.busy = true
+  guestEmail.error = null
+  try {
+    const token = await verifyBookingEmailCode(challenge.challengeId, guestEmail.code)
+    if (guestEmail.challenge !== challenge || auth.loginId) return
+    if (!token.accessToken || token.session?.purpose !== 'CREATE' || token.session.email !== challenge.email) {
+      throw new Error('Unexpected booking verification response')
+    }
+    guestEmail.token = token
+    guestEmail.challenge = null
+    guestEmail.code = ''
+    guestEmail.status = 'verified'
+    // 인증 전에 번호판을 입력했다면 같은 번호판을 새 CREATE 토큰으로 다시 확인한다.
+    for (const vehicle of vehicles.value) {
+      if (vehicle.plate.trim()) void lookupVehicle(vehicle)
+    }
+  } catch (error) {
+    if (guestEmail.challenge !== challenge || auth.loginId) return
+    guestEmail.error = error
+    guestEmail.status = 'invalidCode'
+  } finally {
+    guestEmail.busy = false
+  }
+}
+
+function lookupAccessToken() {
+  if (auth.loginId) return auth.memberAccessToken()
+  const token = guestEmail.token
+  if (token && Date.parse(token.session.expiresAt) > Date.now()) return token.accessToken
+  guestEmail.token = null
+  if (guestEmail.status === 'verified') guestEmail.status = ''
+  return null
+}
+
 function scheduleVehicleLookup(vehicle) {
   clearVehicle(vehicle)
-  const plate = vehicle.plate.replace(/\s+/g, '')
+  const plate = vehicle.plate.replace(/[\s-]+/g, '')
   if (!/^\d{2,3}[가-힣]\d{4}$/.test(plate)) return
 
   lookupTimers.set(vehicle, setTimeout(() => lookupVehicle(vehicle), 350))
@@ -180,16 +315,27 @@ onBeforeUnmount(() => {
 
 async function lookupVehicle(vehicle) {
   clearVehicle(vehicle)
-  const plate = vehicle.plate.replace(/\s+/g, '').toUpperCase()
+  const plate = vehicle.plate.replace(/[\s-]+/g, '').toUpperCase()
   vehicle.plate = plate
   if (!plate) return
+
+  const accessToken = demo.value ? null : lookupAccessToken()
+  if (!demo.value && !accessToken) {
+    if (auth.loginId) {
+      void auth.endSession()
+      vehicle.status = 'loginAgain'
+    } else {
+      vehicle.status = 'verifyEmail'
+    }
+    return
+  }
 
   // 번호판 재입력이나 재조회 시 이전 요청이 새 차량 정보를 덮어쓰지 않게 한다.
   const request = Symbol()
   vehicle.request = request
   vehicle.status = 'loading'
   try {
-    const match = await lookupBookingVehicle(plate, demo.value)
+    const match = await lookupBookingVehicle(plate, demo.value, accessToken)
     if (vehicle.request !== request || vehicle.plate !== plate) return
     if (!match) {
       vehicle.status = 'vehicleMissing'
@@ -201,7 +347,19 @@ async function lookupVehicle(vehicle) {
   } catch (reason) {
     if (vehicle.request === request && vehicle.plate === plate) {
       vehicle.error = reason
-      vehicle.status = 'error'
+      if (reason?.response?.status === 401 && !demo.value) {
+        if (auth.loginId) {
+          void auth.endSession()
+          vehicle.status = 'loginAgain'
+        } else {
+          guestEmail.token = null
+          guestEmail.status = ''
+          vehicle.status = 'verifyEmail'
+        }
+        vehicle.error = null
+      } else {
+        vehicle.status = 'error'
+      }
     }
   }
 }
@@ -260,6 +418,93 @@ async function reviewBooking() {
     status.value = 'error'
   } finally {
     pending.value = false
+  }
+}
+
+// 견적 확인 버튼을 누른 시점의 입력을 예약 API의 편도 요청 DTO에 맞춰 전달한다.
+async function createReservation() {
+  if (demo.value || pending.value || created.value || reservationUncertain.value || !quote.value) return
+  status.value = ''
+  requestError.value = null
+  const isMember = Boolean(auth.loginId)
+  const guestToken = isMember ? null : lookupAccessToken()
+  if (!isMember && !guestToken) {
+    moveTo(1)
+    status.value = 'verifyEmail'
+    return
+  }
+  const request = trip => ({
+    leg: { voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId },
+    booker: { name: booker.name, phoneNumber: booker.phone, email: booker.email || null },
+    passengers: passengers.value.map(passenger => ({
+      name: passenger.name, birthDate: passenger.birthDate, passengerType: passenger.type,
+    })),
+    vehicles: vehicles.value.map(vehicle => ({
+      plateNumber: vehicle.plate,
+      vehicleModelId: vehicle.match.vehicleModelId,
+      driverPassengerIndex: vehicle.driver,
+      rate: vehicle.rate,
+    })),
+  })
+  const [outbound, inbound] = trips.value.map(request)
+
+  pending.value = true
+  try {
+    const token = isMember ? await auth.ensureMemberAccessToken() : guestToken
+    created.value = inbound
+      ? await submitRoundTripReservation({ outbound, inbound }, token)
+      : await submitBookingReservation(outbound, token)
+    // 성공 응답의 MANAGE 토큰을 결제에 사용하며, 이미 소비된 CREATE 토큰은 폐기한다.
+    guestEmail.token = null
+    // 견적 금액이 변경되면 새 금액을 표시하고 사용자가 확인한 뒤 결제창을 연다.
+    if (created.value.totalAmount === quote.value?.total) void beginPayment()
+  } catch (error) {
+    if (error instanceof BookingSubmissionError) {
+      status.value = error.status
+      reservationUncertain.value = error.status === 'reservationUncertain'
+    } else if (error.response?.status === 401) {
+      const needsLogin = Boolean(auth.loginId)
+      if (needsLogin) void auth.endSession()
+      guestEmail.token = null
+      guestEmail.status = ''
+      moveTo(1)
+      status.value = needsLogin ? 'loginAgain' : 'verifyEmail'
+      requestError.value = error
+    } else {
+      requestError.value = error
+      status.value = ['VEHICLE_PREVIEW_INVALID', 'VEHICLE_PREVIEW_UNAVAILABLE'].includes(error.response?.data?.code)
+        ? 'vehicleReservationUnavailable' : 'error'
+    }
+  } finally {
+    pending.value = false
+  }
+}
+
+async function beginPayment() {
+  if (!created.value || paymentPending.value) return
+  status.value = ''
+  requestError.value = null
+  const guest = created.value.guestToken
+  const token = guest
+    ? (guest.session?.purpose === 'MANAGE' && guest.session?.reservationId === created.value.id
+        && Date.parse(guest.session.expiresAt) > Date.now() ? guest.accessToken : null)
+    : auth.memberAccessToken()
+  if (!token) {
+    status.value = 'paymentContextMissing'
+    return
+  }
+  paymentPending.value = true
+  try {
+    // 결제창 로드 실패 후 다시 눌러도 서버에서 기존 주문을 재사용한다.
+    paymentRequestKey ??= crypto.randomUUID()
+    const order = await startBookingPayment(created.value, token, paymentRequestKey)
+    const context = saveCheckout(created.value, order, token)
+    await openTossCheckout(context, (outcome, id) => checkoutReturnUrl(router, outcome, id))
+  } catch (error) {
+    requestError.value = error
+    status.value = error instanceof CheckoutError ? error.status : 'paymentNotOpened'
+  } finally {
+    paymentPending.value = false
   }
 }
 
@@ -327,7 +572,7 @@ const buttonText = useButtonText()
             </label>
             <label class="auth-field">
               {{ t('booking.vehicleCount') }}
-              <input v-model.number="filters.vehicleCount" type="number" min="0" max="4" required @input="invalidateTrips" />
+              <input v-model.number="filters.vehicleCount" type="number" min="0" :max="demo ? 4 : 1" required @input="invalidateTrips" />
             </label>
             <button class="auth-primary" type="submit">{{ buttonText('searchBookings', 'booking.search') }}</button>
           </fieldset>
@@ -357,15 +602,25 @@ const buttonText = useButtonText()
                       :aria-label="`${trip.departure} → ${trip.arrival}`"
                     />
                   </td>
-                  <td>{{ trip.departure }}</td>
-                  <td>{{ trip.arrival }}</td>
+                  <td>
+                    {{ tripTime(trip.departure) }}
+                    <RouterLink v-if="!demo" :to="{ name: 'voyage-details', query: { id: trip.id, from: trip.from, to: trip.to } }">
+                      {{ buttonText('viewDetails', 'bookingLookup.details') }}
+                    </RouterLink>
+                  </td>
+                  <td>{{ tripTime(trip.arrival) }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <VoyageAvailability v-if="!demo && trips[index]" :trip="trips[index]" />
+          <PaginationBar v-if="legPages[index]?.totalPages > 1"
+            :page="legPages[index].page" :total-pages="legPages[index].totalPages"
+            :first="legPages[index].first" :last="legPages[index].last"
+            @change-page="changeTripPage(index, $event)" />
         </section>
         <div v-if="results.length" class="booking-actions">
-          <button class="auth-primary booking-button" type="button" :disabled="!canContinue" @click="openDetails">
+          <button class="auth-primary booking-button" type="button" :disabled="pending || !canContinue" @click="openDetails">
             {{ buttonText('bookingDetails', 'booking.details') }}
           </button>
         </div>
@@ -397,6 +652,32 @@ const buttonText = useButtonText()
                 {{ t('auth.email') }}
                 <input v-model.trim="booker.email" type="email" autocomplete="email" required />
               </label>
+              <template v-if="!demo">
+                <div class="booking-actions">
+                  <button v-if="!guestEmail.token" type="button" class="auth-outline"
+                    :disabled="guestEmail.busy || !booker.email" @click="sendGuestCode">
+                    {{ buttonText('sendCode', 'booking.sendCode') }}
+                  </button>
+                  <RouterLink :to="{
+                    name: 'login', query: { returnTo: 'booking', from: filters.from, to: filters.to, date: filters.date },
+                  }">{{ buttonText('login', 'nav.login') }}</RouterLink>
+                </div>
+                <template v-if="guestEmail.challenge">
+                  <label class="auth-field">
+                    {{ t('booking.code') }}
+                    <input v-model.trim="guestEmail.code" inputmode="numeric" autocomplete="one-time-code"
+                      maxlength="6" @keydown.enter.prevent="verifyGuestCode" />
+                  </label>
+                  <div>
+                    <button type="button" class="auth-outline" :disabled="guestEmail.busy" @click="verifyGuestCode">
+                      {{ t('booking.verifyCode') }}
+                    </button>
+                  </div>
+                </template>
+                <p v-if="guestEmail.status" role="status">
+                  {{ apiErrorMessage(guestEmail.error, t(`booking.${guestEmail.status}`)) }}
+                </p>
+              </template>
             </div>
           </section>
           <section v-for="(passenger, index) in passengers" :key="index" class="booking-card">
@@ -457,7 +738,7 @@ const buttonText = useButtonText()
             </div>
             <p v-if="vehicle.status" role="status">{{ apiErrorMessage(vehicle.error, t(`booking.${vehicle.status}`)) }}</p>
             <p v-if="vehicle.match" class="booking-vehicle-result" role="status">
-              {{ vehicle.match.model }} · {{ t(VEHICLE_CLASSES[vehicle.match.fareClassId - 1].detail) }}
+              {{ vehicle.match.model }} · {{ fareClassLabel(vehicle.match) }}
               <strong v-if="vehicle.fare !== null">{{ currency(vehicle.fare) }}</strong>
             </p>
           </section>
@@ -470,12 +751,25 @@ const buttonText = useButtonText()
         </fieldset>
       </form>
 
-      <template v-else>
+      <section v-else-if="created" class="booking-card">
+        <h2>{{ t('booking.reservationCreated') }}</h2>
+        <p>{{ t('booking.createdNumber', { number: created.reservationNumber }) }}</p>
+        <p>{{ t('booking.total') }} · {{ currency(created.totalAmount) }}</p>
+        <p v-if="quote && created.totalAmount !== quote.total" class="notices-muted">{{ t('booking.quoteChanged') }}</p>
+        <button class="auth-primary booking-button" type="button" :disabled="paymentPending" @click="beginPayment">
+          {{ paymentPending ? t('booking.paymentOpening') : buttonText('payment', 'booking.payment') }}
+        </button>
+        <RouterLink class="auth-outline mypage-action" :to="bookingLookupRoute">
+          {{ buttonText('lookupBooking', 'action.lookup') }}
+        </RouterLink>
+      </section>
+
+      <template v-else-if="quote">
         <section class="booking-card">
           <h2>{{ t('booking.payment') }}</h2>
           <ul class="booking-summary">
             <li v-for="trip in trips" :key="trip.id">
-              {{ portName(trip.from) }} → {{ portName(trip.to) }} · {{ trip.date }} {{ trip.departure }}
+              {{ portName(trip.from) }} → {{ portName(trip.to) }} · {{ trip.date }} {{ tripTime(trip.departure) }}
             </li>
           </ul>
           <dl class="booking-totals">
@@ -492,10 +786,14 @@ const buttonText = useButtonText()
               <dd>{{ currency(quote.total) }}</dd>
             </div>
           </dl>
-          <p class="notices-muted">{{ t('booking.tossPending') }}</p>
+          <p v-if="demo" class="notices-muted">{{ t('booking.tossPending') }}</p>
           <div class="booking-actions">
-            <button class="auth-outline" type="button" :disabled="pending" @click="moveTo(1)">
+            <button class="auth-outline" type="button" :disabled="pending || reservationUncertain" @click="moveTo(1)">
               {{ buttonText('back', 'auth.back') }}
+            </button>
+            <button v-if="!demo" class="auth-primary booking-button" type="button"
+              :disabled="pending || reservationUncertain" @click="createReservation">
+              {{ t(pending ? 'booking.reserving' : 'booking.createReservation') }}
             </button>
             <RouterLink class="auth-outline mypage-action" :to="bookingLookupRoute">
               {{ buttonText('lookupBooking', 'action.lookup') }}
@@ -504,7 +802,7 @@ const buttonText = useButtonText()
           </div>
         </section>
       </template>
-      <p v-if="status" class="booking-status" role="status">{{ apiErrorMessage(status === 'error' ? requestError : null, t(`booking.${status}`)) }}</p>
+      <p v-if="status" class="booking-status" role="status">{{ apiErrorMessage(requestError, t(`booking.${status}`)) }}</p>
     </div>
   </section>
 </template>

@@ -21,6 +21,7 @@
     "noInquiries": "暂无咨询记录。",
     "received": "已受理",
     "required": "请输入标题和内容。",
-    "demoReceived": "演示咨询已受理。"
+    "demoReceived": "演示咨询已受理。",
+    "answered": "已回复"
   }
 }

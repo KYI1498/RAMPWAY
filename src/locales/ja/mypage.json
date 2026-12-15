@@ -44,6 +44,13 @@
     "save": "保存",
     "currentPassword": "現在のパスワード",
     "withdrawConfirm": "退会手続きを進めます。",
-    "pending": "この操作はプレビューです。"
+    "pending": "この操作はプレビューです。",
+    "newEmail": "新しいメールアドレス",
+    "emailChangeCodeSent": "認証をリクエストしました。新しいメールアドレスの受信トレイをご確認ください。",
+    "profileSaved": "保存しました。",
+    "passwordChanged": "パスワードを変更しました。",
+    "refundsByBooking": "返金履歴は該当する予約の詳細で確認できます。",
+    "readOne": "既読にする",
+    "residentVerification": "島民認証"
   }
 }

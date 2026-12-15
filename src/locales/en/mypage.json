@@ -44,6 +44,13 @@
     "save": "Save",
     "currentPassword": "Current password",
     "withdrawConfirm": "I want to close my account.",
-    "pending": "This action is available as a preview."
+    "pending": "This action is available as a preview.",
+    "newEmail": "New email address",
+    "emailChangeCodeSent": "Verification requested. Check the inbox of your new email address.",
+    "profileSaved": "Saved.",
+    "passwordChanged": "Your password was changed.",
+    "refundsByBooking": "Refund history is available in the reservation details.",
+    "readOne": "Mark as read",
+    "residentVerification": "Island resident verification"
   }
 }

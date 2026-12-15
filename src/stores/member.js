@@ -1,32 +1,35 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { getMemberDemo } from '../services/member'
+import { getUnreadNotificationCount } from '../services/member'
 
 export const useMemberStore = defineStore('member', () => {
   const notifications = ref([])
   const bookings = ref([])
   const refunds = ref([])
   const vehicles = ref([])
-  let loading
 
-  function load() {
-    // 헤더와 마이페이지가 동시에 진입해도 같은 초기화 요청을 공유한다.
-    loading ??= Promise.resolve(getMemberDemo()).then((demo) => {
-      if (!demo) return null
 
-      bookings.value = structuredClone(demo.data.mockBookings)
-      refunds.value = structuredClone(demo.data.mockRefunds)
-      vehicles.value = structuredClone(demo.data.mockVehicles)
-      notifications.value = structuredClone(demo.data.mockNotifications)
-      return demo.auth
-    }).catch(() => {
-      // 초기화 실패를 캐시하면 화면을 다시 열어도 재시도할 수 없다.
-      loading = undefined
-      return null
-    })
-    return loading
+  const serverUnread = ref(null)
+  let badgeVersion = 0
+  const unread = computed(() => serverUnread.value ?? notifications.value.filter(item => !item.read).length)
+
+  function setUnread(count) {
+    badgeVersion++
+    serverUnread.value = count
   }
-  const unread = computed(() => notifications.value.filter(item => !item.read).length)
 
-  return { notifications, bookings, refunds, vehicles, unread, load }
+  async function loadUnread(token, signal) {
+    const version = ++badgeVersion
+    serverUnread.value = 0
+    if (!token) return
+
+    try {
+      const data = await getUnreadNotificationCount(token, signal)
+      if (!signal?.aborted && version === badgeVersion) serverUnread.value = data.unreadCount
+    } catch {
+      // 헤더 배지 조회 실패는 다른 화면의 진입을 막지 않는다.
+    }
+  }
+
+  return { notifications, bookings, refunds, vehicles, unread, loadUnread, setUnread }
 })

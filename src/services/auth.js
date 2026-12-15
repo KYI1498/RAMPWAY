@@ -1,5 +1,21 @@
 import { http } from './http'
 
+export async function checkLoginIdAvailability(loginId) {
+  return (await http.get('/auth/availability', { params: { loginId } })).data
+}
+
+export async function requestSignupEmailCode(email) {
+  return (await http.post('/auth/email-verify', { email })).data
+}
+
+export async function verifySignupEmailCode(challengeId, code) {
+  return (await http.post('/auth/email-verify/confirm', { challengeId, code })).data
+}
+
+export async function signupMember(request) {
+  return (await http.post('/auth/signup', request)).data
+}
+
 export async function recoverAccount(request) {
   // 계정 복구 경로와 요청 필드는 v4.1에 정의되지 않아 별도 서버 계약을 따른다.
   const { kind, identifier, email } = request

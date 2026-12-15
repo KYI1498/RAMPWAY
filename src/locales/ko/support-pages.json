@@ -21,6 +21,7 @@
     "noInquiries": "접수한 문의가 없어요.",
     "received": "접수됨",
     "required": "제목과 내용을 모두 입력해 주세요.",
-    "demoReceived": "개발용 문의를 접수했어요."
+    "demoReceived": "개발용 문의를 접수했어요.",
+    "answered": "답변 완료"
   }
 }

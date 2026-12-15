@@ -1,6 +1,8 @@
 <script setup>
 import { ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { VIcon } from 'vuetify/components'
+import { useAuthStore } from '../../stores/auth'
 
 const props = defineProps({
   role: { type: String, required: true },
@@ -13,7 +15,14 @@ const props = defineProps({
 
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
 const notificationOpen = ref(false)
+const auth = useAuthStore()
+const router = useRouter()
 watch(() => props.active, () => { notificationOpen.value = false })
+
+function logout() {
+  auth.endSession()
+  return router.replace({ name: 'login' })
+}
 </script>
 
 <template>
@@ -45,19 +54,27 @@ watch(() => props.active, () => { notificationOpen.value = false })
     </header>
 
     <div class="admin-layout">
-      <nav class="admin-nav" :aria-label="role">
-        <RouterLink
-          v-for="item in menu"
-          :key="item.id"
-          :to="destination(item.id)"
-          :aria-current="active === item.id ? 'page' : undefined"
-          :class="{ 'is-active': active === item.id }"
-          @click="notificationOpen = false"
-        >
-          <VIcon :icon="item.icon" size="23" aria-hidden="true" />
-          {{ item.label }}
-        </RouterLink>
-      </nav>
+      <aside class="admin-sidebar">
+        <nav class="admin-nav" :aria-label="role">
+          <RouterLink
+            v-for="item in menu"
+            :key="item.id"
+            :to="destination(item.id)"
+            :aria-current="active === item.id ? 'page' : undefined"
+            :class="{ 'is-active': active === item.id }"
+            @click="notificationOpen = false"
+          >
+            <VIcon :icon="item.icon" size="23" aria-hidden="true" />
+            {{ item.label }}
+          </RouterLink>
+        </nav>
+        <div class="admin-sidebar-footer">
+          <button class="admin-logout" type="button" @click="logout">
+            <VIcon icon="mdi-logout" size="21" aria-hidden="true" />
+            로그아웃
+          </button>
+        </div>
+      </aside>
 
       <section class="admin-workspace" aria-labelledby="site-admin-title">
         <div class="admin-heading">
