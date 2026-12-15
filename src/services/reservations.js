@@ -13,6 +13,10 @@ export const listReservationPassengers = (token, id, page, signal) => read(idPat
 export const listReservationVehicles = (token, id, page, signal) => read(idPath(id) + '/vehicles', token, { page, size: 10 }, signal)
 export const getGuestSession = (token, signal) => read('/auth/guest/session', token, undefined, signal)
 export const getGuestReservation = (token, signal) => read('/guest/reservations/me', token, undefined, signal)
+export async function lookupGuestReservation(reservationNumber, email) {
+  const { data } = await http.post('/guest/reservations/lookup', { reservationNumber, email })
+  return data
+}
 export const getReservationOrder = (token, number, signal) => read('/reservations/orders/' + encodeURIComponent(number), token, undefined, signal)
 export const getPayment = (token, id, signal) => read('/payments/' + encodeURIComponent(id), token, undefined, signal)
 export const listPaymentRefunds = (token, id, page, signal) => read('/payments/' + encodeURIComponent(id) + '/refunds', token, { page, size: 10 }, signal)

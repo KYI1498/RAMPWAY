@@ -35,7 +35,7 @@ async function complete(payment) {
   paid.value = payment
   status.value = 'paymentCompleted'
   retryAllowed.value = false
-  if (context.isRoundTrip) {
+  if (context.isRoundTrip && context.purpose !== 'ADDITIONAL') {
     try {
       const order = await getReservationOrder(context.token, payment.orderId)
       reservations.value = order.reservations.map(({ reservationNumber, boarding, alighting }) => ({
@@ -59,7 +59,7 @@ async function confirmPayment() {
   try {
     const payment = await confirmBookingPayment(context, route.query)
     if (payment.paymentStatus !== 'PAID') {
-      retryAllowed.value = false
+      retryAllowed.value = payment.paymentStatus === 'PENDING'
       status.value = 'paymentResultUncertain'
       return
     }
@@ -70,8 +70,11 @@ async function confirmPayment() {
       status.value = error.status
     } else {
       failure.value = error
-      retryAllowed.value = ![401, 403, 404, 422].includes(error.response?.status)
-      status.value = error.response?.status === 422 ? 'paymentApprovalRejected' : 'paymentResultUncertain'
+      const { status: httpStatus, data } = error.response ?? {}
+      const rejected = httpStatus === 422 || data?.code === 'PAYMENT_CONFIRMATION_REJECTED'
+      retryAllowed.value = !rejected && ![401, 403, 404].includes(httpStatus)
+        && !['PAYMENT_ORDER_MISMATCH', 'PAYMENT_KEY_CONFLICT', 'PAYMENT_PROVIDER_MISMATCH'].includes(data?.code)
+      status.value = rejected ? 'paymentApprovalRejected' : 'paymentResultUncertain'
     }
   } finally {
     busy.value = false

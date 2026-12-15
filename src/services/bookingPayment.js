@@ -29,6 +29,18 @@ export async function startBookingPayment(reservation, token, idempotencyKey) {
   return data
 }
 
+export async function startAdditionalPayment(change, token) {
+  requireCheckoutConfig()
+  const { data } = await http.post(`/reservations/${change.reservationId}/additional-payments`,
+    { changeId: change.changeId }, { headers: { Authorization: `Bearer ${token}` } })
+  if (!data?.id || !data.orderId || !data.orderName || data.reservationId !== change.reservationId
+      || data.purpose !== 'ADDITIONAL' || data.paymentStatus !== 'PENDING'
+      || data.amount !== change.additionalAmount || !Number.isSafeInteger(data.amount) || data.amount <= 0) {
+    throw new CheckoutError('paymentInvalidOrder')
+  }
+  return data
+}
+
 // 새 페이지로 돌아오는 결제 인증을 위해 현재 결제에 필요한 정보만 같은 탭에 잠시 보관한다.
 export function saveCheckout(reservation, order, token) {
   const previous = readCheckout()
@@ -39,6 +51,7 @@ export function saveCheckout(reservation, order, token) {
     reservationNumber: reservation.reservationNumber,
     isRoundTrip: Boolean(reservation.roundTripRootId),
     reservationExpiresAt: reservation.expiresAt,
+    purpose: order.purpose,
     orderId: order.orderId,
     orderName: order.orderName,
     amount: order.amount,
@@ -114,7 +127,8 @@ function loadTossPayments() {
 // 점포의 공개 키와 서버가 발급한 주문 정보만 사용해 카드 결제창을 연다.
 export async function openTossCheckout(context, returnUrl) {
   requireCheckoutConfig()
-  if (!(Date.parse(context.reservationExpiresAt) > Date.now())) throw new CheckoutError('paymentExpired')
+  if ((context.reservationExpiresAt || context.purpose !== 'ADDITIONAL')
+      && !(Date.parse(context.reservationExpiresAt) > Date.now())) throw new CheckoutError('paymentExpired')
   const TossPayments = await loadTossPayments()
   const payment = TossPayments(clientKey).payment({ customerKey: context.id })
   await payment.requestPayment({

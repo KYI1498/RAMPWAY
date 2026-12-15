@@ -1,0 +1,26 @@
+{
+  "reservationChanges": {
+    "title": "Change reservation",
+    "schedule": "Change sailing",
+    "vehicle": "Replace vehicle",
+    "passengers": "Add passenger",
+    "submit": "Request change",
+    "pay": "Pay fare difference",
+    "manage": "Verify email to manage booking",
+    "orderManagement": "Round-trip order number (for managing both legs)",
+    "cancelOrder": "Cancel round trip",
+    "cancelLeg": "Cancel selected leg",
+    "confirmOrder": "Cancel both legs of this round trip?",
+    "confirmLeg": "Cancel only the selected leg?",
+    "states": {
+      "APPLIED": "Change applied.",
+      "PENDING_PAYMENT": "Pay the difference to apply this change.",
+      "PAYMENT_FAILED": "Payment for the change failed.",
+      "EXPIRED": "The change request expired."
+    },
+    "reduce": "Remove passengers",
+    "driver": "Select as replacement driver",
+    "clearDriver": "Clear replacement driver",
+    "manageMember": "Manage reservation"
+  }
+}

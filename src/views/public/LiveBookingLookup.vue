@@ -1,14 +1,17 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
+import ReservationChanges from '../../components/domain/member/ReservationChanges.vue'
 import { useButtonText } from '../../composables/useButtonText'
 import { usePagination } from '../../composables/usePagination'
 import { verifyBookingEmailCode } from '../../services/booking'
 import { apiErrorMessage } from '../../services/http'
+import { cancelOrderLeg } from '../../services/reservationChanges'
 import {
   cancelReservation, cancelReservationOrder, endGuestSession, getGuestReservation, getRefund, getReservation, getReservationOrder,
-  listMyReservations, listPaymentRefunds, listReservationPassengers, listReservationVehicles,
+  listMyReservations, listPaymentRefunds, listReservationPassengers, listReservationVehicles, lookupGuestReservation,
   requestGuestOrderCode, requestGuestReservationCode, requestRefund,
 } from '../../services/reservations'
 import { useAuthStore } from '../../stores/auth'
@@ -17,15 +20,21 @@ import { formatDisplayDate } from '../../utils/displayDate'
 const { t, locale } = useI18n()
 const buttonText = useButtonText()
 const auth = useAuthStore()
+const route = useRoute()
 const mode = computed(() => auth.loginId ? 'member' : 'guest')
-const lookupKind = ref('order')
 const lookupNumber = ref('')
 const email = ref('')
 const code = ref('')
 const challenge = ref(null)
 const guest = ref(null)
 const guestResult = ref(null)
+const guestSummary = ref(null)
 const detail = ref(null)
+const activeOrder = ref(null)
+const managementOrder = ref('')
+const requestedOrder = ref('')
+const showChanges = ref(false)
+const legOnly = ref(false)
 const error = ref(null)
 const busy = ref(false)
 const activeDetailList = ref('')
@@ -48,7 +57,7 @@ const money = amount => new Intl.NumberFormat(locale.value, { style: 'currency',
 const routeLabel = entry => [entry.boarding?.portName, entry.alighting?.portName].filter(Boolean).join(' → ')
 const dateLabel = entry => formatDisplayDate(entry.boarding?.scheduledAt, locale.value, { dateStyle: 'medium', timeStyle: 'short' })
 const activeToken = () => mode.value === 'member' ? auth.ensureMemberAccessToken() : guest.value?.accessToken
-const roundTrip = computed(() => Boolean(detail.value?.roundTripRootId || (guestResult.value?.reservations.length ?? 0) > 1))
+const roundTrip = computed(() => Boolean(detail.value?.roundTripRootId || (activeOrder.value?.reservations.length ?? 0) > 1))
 const refundablePayment = computed(() => !roundTrip.value && detail.value?.payments?.find(payment =>
   ['PAID', 'PARTIALLY_REFUNDED'].includes(payment.paymentStatus),
 ))
@@ -76,12 +85,20 @@ function reset() {
   challenge.value = null
   code.value = ''
   guestResult.value = null
+  guestSummary.value = null
   detail.value = null
+  activeOrder.value = null
+  requestedOrder.value = ''
+  showChanges.value = false
   error.value = null
   busy.value = false
 }
 
-watch([lookupKind, lookupNumber, email], reset, { flush: 'sync' })
+watch([lookupNumber, email], reset, { flush: 'sync' })
+watch(managementOrder, () => {
+  challenge.value = null
+  code.value = ''
+}, { flush: 'sync' })
 watch(() => auth.loginId, (login) => {
   reset()
   if (login) void resetAndLoad()
@@ -105,16 +122,25 @@ async function run(task) {
 
 function sendCode() {
   return run(async (active) => {
-    const request = lookupKind.value === 'order' ? requestGuestOrderCode : requestGuestReservationCode
-    const result = await request(lookupNumber.value.trim(), email.value.trim(), challenge.value?.challengeId)
-    if (active()) challenge.value = result
+    const number = managementOrder.value.trim()
+    const request = number ? requestGuestOrderCode : requestGuestReservationCode
+    const result = await request(number || lookupNumber.value.trim(), email.value.trim(), challenge.value?.challengeId)
+    if (active()) {
+      challenge.value = result
+      requestedOrder.value = number
+    }
+  })
+}
+
+function lookupGuest() {
+  return run(async (active) => {
+    const result = await lookupGuestReservation(lookupNumber.value.trim(), email.value.trim())
+    if (active()) guestSummary.value = result
   })
 }
 
 function verify() {
   return run(async (active) => {
-    const number = lookupNumber.value.trim()
-    const kind = lookupKind.value
     const session = guest.value && Date.parse(guest.value.session?.expiresAt) > Date.now()
       ? guest.value
       : await verifyBookingEmailCode(challenge.value.challengeId, code.value.trim())
@@ -124,23 +150,33 @@ function verify() {
     }
     if (session.session?.purpose !== 'MANAGE') throw Error('Unexpected guest scope')
     guest.value = session
-    const result = kind === 'order'
-      ? await getReservationOrder(session.accessToken, number)
+    const result = requestedOrder.value
+      ? await getReservationOrder(session.accessToken, requestedOrder.value)
       : { reservations: [await getGuestReservation(session.accessToken)] }
     if (active()) guestResult.value = result
   })
 }
 
 function select(entry) {
-  if (mode.value === 'guest') {
-    detail.value = entry
-    return
-  }
   return run(async (active) => {
-    const result = await getReservation(await auth.ensureMemberAccessToken(), entry.id)
-    if (active()) detail.value = result
+    const token = await activeToken()
+    const result = mode.value === 'guest' ? entry : await getReservation(token, entry.id)
+    const orderNumber = result.payments?.find(payment => payment.purpose === 'INITIAL')?.orderId
+    const order = guestResult.value?.orderNumber ? guestResult.value
+      : orderNumber && (mode.value === 'member' || !result.roundTripRootId)
+        ? await getReservationOrder(token, orderNumber) : null
+    if (!active()) return
+    showChanges.value = false
+    activeOrder.value = order
+    detail.value = result
   })
 }
+
+onMounted(() => {
+  if (mode.value === 'member' && typeof route.query.reservationId === 'string' && /^\d+$/.test(route.query.reservationId)) {
+    void select({ id: Number(route.query.reservationId) })
+  }
+})
 
 function cancel() {
   const entry = detail.value
@@ -148,16 +184,18 @@ function cancel() {
   return run(async (active) => {
     const token = await activeToken()
     if (!token || !active()) return
-    const orderNumber = guestResult.value?.orderNumber ?? entry.payments?.find(payment => payment.orderId)?.orderId
-    const order = orderNumber ? await getReservationOrder(token, orderNumber) : null
+    const order = activeOrder.value
+    const orderNumber = order?.orderNumber
     if (!active()) return
     if (order?.reservations.length > 1) {
       if (!cancellationKeys.has(orderNumber)) cancellationKeys.set(orderNumber, crypto.randomUUID())
-      await cancelReservationOrder(token, orderNumber, cancellationKeys.get(orderNumber))
+      if (legOnly.value) await cancelOrderLeg(orderNumber, entry.id, token)
+      else await cancelReservationOrder(token, orderNumber, cancellationKeys.get(orderNumber))
       if (!active()) return
       const updated = await getReservationOrder(token, orderNumber)
       if (!active()) return
       detail.value = updated.reservations.find(leg => leg.id === entry.id) ?? null
+      activeOrder.value = updated
       if (mode.value === 'guest') guestResult.value = updated
       else await changePage(page.value)
       return
@@ -173,6 +211,22 @@ function cancel() {
     } else {
       await changePage(page.value)
     }
+  })
+}
+
+function refreshChange() {
+  return run(async (active) => {
+    const token = await activeToken()
+    const updated = activeOrder.value
+      ? await getReservationOrder(token, activeOrder.value.orderNumber) : null
+    const leg = updated?.reservations.find(item => item.id === detail.value?.id)
+      ?? await getReservation(token, detail.value.id)
+    if (!active()) return
+    if (updated) activeOrder.value = updated
+    detail.value = leg
+    if (mode.value === 'member') await changePage(page.value)
+    else if (updated && guestResult.value?.orderNumber) guestResult.value = updated
+    else guestResult.value = { reservations: [leg] }
   })
 }
 
@@ -225,30 +279,36 @@ function submitRefund() {
       <h1>{{ t('bookingLookup.title') }}</h1>
       <section v-if="mode === 'guest' && !guestResult" class="booking-card booking-guest-card">
         <h2>{{ t('bookingLookup.guestLookup') }}</h2>
-        <form class="booking-layout" @submit.prevent="challenge ? verify() : sendCode()">
+        <form class="booking-layout" @submit.prevent="challenge ? verify() : lookupGuest()">
           <label class="auth-field">
-            {{ t('bookingLookup.lookupKind') }}
-            <select v-model="lookupKind" :disabled="busy">
-              <option value="order">{{ t('bookingLookup.orderNumber') }}</option>
-              <option value="reservation">{{ t('mypage.bookingNumber') }}</option>
-            </select>
-          </label>
-          <label class="auth-field">
-            {{ t(lookupKind === 'order' ? 'bookingLookup.orderNumber' : 'mypage.bookingNumber') }}
+            {{ t('mypage.bookingNumber') }}
             <input v-model.trim="lookupNumber" maxlength="50" required />
           </label>
           <label class="auth-field">
             {{ t('bookingLookup.bookingEmail') }}
-            <input v-model.trim="email" type="email" maxlength="255" aria-describedby="guest-email-help" required />
-            <small id="guest-email-help">{{ t('bookingLookup.emailHelp') }}</small>
+            <input v-model.trim="email" type="email" maxlength="255" required />
           </label>
+          <div v-if="guestSummary" role="status">
+            <strong>{{ guestSummary.reservationNumber }}</strong>
+            <p>{{ routeLabel(guestSummary) }} · {{ dateLabel(guestSummary) }}</p>
+            <p>{{ t('bookingLookup.reservationStatus') }} · {{ guestSummary.reservationStatus }}</p>
+          </div>
+          <label v-if="guestSummary" class="auth-field">
+            {{ t('reservationChanges.orderManagement') }}
+            <input v-model.trim="managementOrder" maxlength="64" :disabled="busy" />
+          </label>
+          <p v-if="challenge">{{ t('bookingLookup.emailHelp') }}</p>
           <label v-if="challenge" class="auth-field">
             {{ t('bookingLookup.code') }}
             <input v-model.trim="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required />
           </label>
           <div class="booking-actions">
-            <button class="auth-primary" type="submit" :disabled="busy">
-              {{ challenge ? buttonText('lookupBooking', 'action.lookup') : buttonText('sendCode', 'bookingLookup.sendCode') }}
+            <button v-if="!guestSummary || challenge" class="auth-primary" type="submit" :disabled="busy">
+              {{ buttonText('lookupBooking', 'action.lookup') }}
+            </button>
+            <button v-else
+              class="auth-outline" type="button" :disabled="busy" @click="sendCode">
+              {{ t('reservationChanges.manage') }}
             </button>
             <button v-if="challenge" class="auth-outline" type="button" :disabled="busy" @click="sendCode">
               {{ buttonText('sendCode', 'bookingLookup.sendCode') }}
@@ -257,7 +317,6 @@ function submitRefund() {
         </form>
       </section>
       <section v-if="mode === 'member' || guestResult" class="booking-card">
-        <h2 v-if="guestResult?.orderNumber">{{ t('bookingLookup.orderNumber') }} {{ guestResult.orderNumber }}</h2>
         <p v-if="mode === 'member' && isLoading">{{ t('supportPages.loading') }}</p>
         <p v-else-if="mode === 'member' && listError" role="alert">{{ apiErrorMessage(listError, t('bookingLookup.error')) }}</p>
         <p v-else-if="!entries.length">{{ t('mypage.empty') }}</p>
@@ -282,14 +341,24 @@ function submitRefund() {
           </div>
         </dl>
         <button
-          v-if="['PENDING', 'CONFIRMED', 'PARTIALLY_CANCELLED'].includes(detail.reservationStatus)"
+          v-if="(!roundTrip || activeOrder) && ['PENDING', 'CONFIRMED', 'PARTIALLY_CANCELLED'].includes(detail.reservationStatus)"
           class="auth-outline"
           type="button"
           :disabled="busy"
-          @click="$refs.confirmation.showModal()"
+          @click="legOnly = false; $refs.confirmation.showModal()"
         >
-          {{ buttonText('cancel', 'bookingLookup.cancel') }}
+          {{ roundTrip ? t('reservationChanges.cancelOrder') : buttonText('cancel', 'bookingLookup.cancel') }}
         </button>
+        <button v-if="roundTrip && activeOrder && activeOrder.payment?.paymentStatus === 'PAID' && detail.reservationStatus === 'CONFIRMED'"
+          class="auth-outline" type="button" :disabled="busy" @click="legOnly = true; $refs.confirmation.showModal()">
+          {{ t('reservationChanges.cancelLeg') }}
+        </button>
+        <button v-if="detail.reservationStatus === 'CONFIRMED' && (!roundTrip || activeOrder)"
+          class="auth-outline" type="button" :aria-expanded="showChanges" @click="showChanges = !showChanges">
+          {{ t('reservationChanges.title') }}
+        </button>
+        <ReservationChanges v-if="showChanges" :key="detail.id" :leg="detail" :order="activeOrder" :get-token="activeToken"
+          @applied="refreshChange" />
         <div class="booking-actions">
           <button type="button" class="auth-outline" @click="showManifest('passengers')">{{ t('bookingLookup.passengerList') }}</button>
           <button type="button" class="auth-outline" @click="showManifest('vehicles')">{{ t('mypage.vehicles') }}</button>
@@ -367,7 +436,7 @@ function submitRefund() {
       <p v-if="error" role="alert">{{ apiErrorMessage(error, t('bookingLookup.error')) }}</p>
     </div>
     <dialog ref="confirmation" class="mypage-dialog">
-      <p>{{ t('mypage.cancelBookingConfirm') }}</p>
+      <p>{{ roundTrip ? t(legOnly ? 'reservationChanges.confirmLeg' : 'reservationChanges.confirmOrder') : t('mypage.cancelBookingConfirm') }}</p>
       <div class="booking-actions">
         <button type="button" class="auth-outline" @click="$refs.confirmation.close()">{{ buttonText('back', 'auth.back') }}</button>
         <button type="button" class="auth-primary" @click="$refs.confirmation.close(); cancel()">{{ buttonText('requestCancellation', 'bookingLookup.request') }}</button>

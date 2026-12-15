@@ -52,6 +52,36 @@ export async function quoteBooking(request, demo) {
   return data
 }
 
+export async function requestPlacementPreview(leg, vehicleModelId, previewContext, replacement) {
+  // 도서민 신청이나 자격 상태로 공간을 추정하지 않고 서버가 구간별로 허용한 후보만 사용한다.
+  if (!Array.isArray(previewContext?.allowedSpacePools) || !previewContext.allowedSpacePools.length) {
+    throw new BookingSubmissionError('previewUnavailable')
+  }
+  if (!aiOrigin) throw new BookingSubmissionError('previewUnavailable')
+  let preview
+  try {
+    const { data } = await axios.post(`${aiOrigin}/api/ai/placement/recommend`, {
+      mode: 'PREVIEW',
+      voyageId: leg.voyageId,
+      boardingStopId: leg.boardingStopId,
+      alightingStopId: leg.alightingStopId,
+      vehicles: [{ vehicleModelId }],
+      previewContext,
+      ...(replacement && { replacement }),
+    }, { timeout: 8000 })
+    preview = data
+  } catch {
+    throw new BookingSubmissionError('previewUnavailable')
+  }
+  if (preview?.available !== true) {
+    throw new BookingSubmissionError(preview?.available === false ? 'placementUnavailable' : 'previewUnavailable')
+  }
+  if (typeof preview.previewId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(preview.previewId)) {
+    throw new BookingSubmissionError('previewUnavailable')
+  }
+  return preview.previewId
+}
+
 async function prepareReservation(request, accessToken) {
   let previewId
   if (request.vehicles.length) {
@@ -66,31 +96,7 @@ async function prepareReservation(request, accessToken) {
       throw new BookingSubmissionError(capacity?.available === false ? 'capacityUnavailable' : 'previewUnavailable')
     }
 
-    // 도서민 신청이나 자격 상태로 공간을 추정하지 않고 서버가 구간별로 허용한 후보만 사용한다.
-    const previewContext = capacity.previewContext
-    if (!Array.isArray(previewContext?.allowedSpacePools) || !previewContext.allowedSpacePools.length) {
-      throw new BookingSubmissionError('previewUnavailable')
-    }
-    if (!aiOrigin) throw new BookingSubmissionError('previewUnavailable')
-    let preview
-    try {
-      const { data } = await axios.post(`${aiOrigin}/api/ai/placement/recommend`, {
-        mode: 'PREVIEW',
-        ...request.leg,
-        vehicles: [{ vehicleModelId }],
-        previewContext,
-      }, { timeout: 8000 })
-      preview = data
-    } catch {
-      throw new BookingSubmissionError('previewUnavailable')
-    }
-    if (preview?.available !== true) {
-      throw new BookingSubmissionError(preview?.available === false ? 'placementUnavailable' : 'previewUnavailable')
-    }
-    if (typeof preview.previewId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(preview.previewId)) {
-      throw new BookingSubmissionError('previewUnavailable')
-    }
-    previewId = preview.previewId
+    previewId = await requestPlacementPreview(request.leg, vehicleModelId, capacity.previewContext)
   }
 
   return previewId ? { ...request, previewId } : request

@@ -1,0 +1,26 @@
+{
+  "reservationChanges": {
+    "title": "예매 변경",
+    "schedule": "출항편 변경",
+    "vehicle": "차량 교체",
+    "passengers": "여객 추가",
+    "submit": "변경 요청",
+    "pay": "차액 결제",
+    "manage": "이메일 인증 후 상세 관리",
+    "orderManagement": "왕복 주문번호 (왕복 전체 관리 시 입력)",
+    "cancelOrder": "왕복 전체 취소",
+    "cancelLeg": "선택한 편만 취소",
+    "confirmOrder": "왕복 예매의 두 편을 모두 취소할까요?",
+    "confirmLeg": "선택한 편만 취소할까요?",
+    "states": {
+      "APPLIED": "변경이 반영됐어요.",
+      "PENDING_PAYMENT": "차액 결제 후 변경이 반영돼요.",
+      "PAYMENT_FAILED": "변경 결제에 실패했어요.",
+      "EXPIRED": "변경 요청이 만료됐어요."
+    },
+    "reduce": "여객 인원 줄이기",
+    "driver": "새 운전자로 지정",
+    "clearDriver": "새 운전자 선택 해제",
+    "manageMember": "예매 관리"
+  }
+}
