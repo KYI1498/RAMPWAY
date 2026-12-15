@@ -1,0 +1,4 @@
+# Stowage Planning V2
+Java 21, no dependencies. Run `javac *.java && java Demo`.
+StowageEngine validates fixed positions and greedily appends vehicles from the inner end of parallel lanes. DynamicPlanner enumerates up to five variable-width lanes using up to eight representative width classes, ranks by accepted count then absolute transverse moment, and retains the selected pattern at subsequent stops. Caller must supply actual remaining placements after unloading. Units mm/kg; x lateral, z inward. Rotation fixed at zero. Demo uses all 15 reference types and illustrative weights, not certified values.
+Simulation only: no actual swept paths, obstacles, stability, axle/ramp loads, future booking protection, priority quotas, database or Spring integration. Greedy search is not globally optimal; rejection reason is local to selected plan. Do not use for real loading approval.
