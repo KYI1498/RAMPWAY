@@ -2,5 +2,7 @@ node_modules/
 dist/
 .env
 .env.*
-!.env.example
+*.[eE][nN][vV]
+*.[mM][dD]
+*.[mM][aA][rR][kK][dD][oO][wW][nN]
 *.local
