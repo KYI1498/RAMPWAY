@@ -20,7 +20,9 @@ spring:
   sql:
     init:
       mode: always
-      schema-locations: classpath:db/members-auth.sql,classpath:db/site-admin.sql,classpath:db/admin-operations.sql
+      schema-locations:
+        - classpath:db/schema-extension.sql
+        - classpath:db/migrate-supplemental-records.sql
       separator: "^^^ END OF SCRIPT ^^^"
 
   jpa:
@@ -81,6 +83,10 @@ spring:
 
 jwt:
   secret: ${JWT_SECRET}
+
+rampway:
+  payment:
+    secret-key: "${TOSS_SECRET_KEY:}"
 
 app:
   frontend-url: "${APP_FRONTEND_URL:http://127.0.0.1:5174}"

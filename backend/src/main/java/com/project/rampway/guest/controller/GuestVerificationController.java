@@ -30,6 +30,7 @@ class GuestVerificationController {
         this.service = service;
     }
 
+    /** 비회원 예약 생성 또는 재조회를 위한 이메일 인증을 요청합니다. */
     @PostMapping({"/api/auth/guest/challenges", "/api/auth/guest/challenges/resend",
             "/api/guest/verification-challenges"})
     ResponseEntity<Challenge> request(
@@ -38,6 +39,7 @@ class GuestVerificationController {
                 service.request(body.purpose(), body.email(), body.reservationNumber(), request.getRemoteAddr()));
     }
 
+    /** 기존 게스트 경로에서 이메일 인증번호를 검증합니다. */
     @PostMapping("/api/guest/verification-challenges/{challengeId}/verify")
     ResponseEntity<Verification> verify(
             @PathVariable("challengeId") UUID challengeId, @RequestBody VerifyRequest body,
@@ -49,16 +51,19 @@ class GuestVerificationController {
                 service.verify(challengeId, code, request.getRemoteAddr()));
     }
 
+    /** 인증 요청 ID와 이메일 인증번호로 비회원 토큰을 발급합니다. */
     @PostMapping("/api/auth/guest/challenges/verify")
     ResponseEntity<Verification> verify(@RequestBody VerifyRequest body, HttpServletRequest request) {
         return verify(body.challengeId(), body, request);
     }
 
+    /** 현재 비회원 토큰의 목적과 예약 연결 상태를 조회합니다. */
     @GetMapping("/api/auth/guest/session")
     ResponseEntity<SessionView> session(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.currentSession(auth));
     }
 
+    /** 현재 비회원 토큰을 폐기합니다. */
     @DeleteMapping("/api/auth/guest/session")
     ResponseEntity<Void> endSession(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
         service.endSession(auth);

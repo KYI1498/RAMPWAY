@@ -6,11 +6,15 @@ import com.project.rampway.access.service.AdminOperationAudit;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.time.LocalTime;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +32,13 @@ public class AdminCatalogService {
             "ports", new Resource("ports", null, Set.of("portCode", "name", "address", "latitude", "longitude",
                     "phoneNumber", "description", "status")),
             "voyages", new Resource("voyages", null, Set.of("vesselId", "voyageNumber", "operationDate",
-                    "scheduledDepartureAt", "scheduledArrivalAt")),
+                    "scheduledDepartureAt", "scheduledArrivalAt", "scheduleId")),
+            "sailing-schedules", new Resource("sailing_schedules_records", null, Set.of("vesselId", "effectiveFrom",
+                    "effectiveTo", "daysOfWeek", "stops")),
+            "vessel-fares", new Resource("vessel_fares_records", null, Set.of("vesselId", "departurePortId",
+                    "arrivalPortId", "effectiveFrom", "effectiveTo", "fareType", "category",
+                    "loadCondition", "baseFare", "perTonFare", "fuelSurcharge", "fuelSurchargeUnit",
+                    "lashingFee", "lashingFeeUnit", "status")),
             "vehicle-models", new Resource("vehicle_models", null, Set.of("manufacturer", "modelName",
                     "modelYear", "trimName", "vehicleType", "lengthMm", "widthMm", "heightMm",
                     "curbWeightKg", "maxWeightKg", "seatCount", "source")),
@@ -72,6 +82,38 @@ public class AdminCatalogService {
         return new AdminPage<>(content, page, size, total, (int) Math.ceil((double) total / size));
     }
 
+    /** 같은 읽기 스냅샷에서 선박·적용일 조건에 맞는 목록과 건수를 계산합니다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public AdminPage<JsonNode> listOperatingCatalog(String kind, Long vesselId, LocalDate effectiveOn,
+                                                     int page, int size) {
+        var resource = RESOURCES.get(kind);
+        String from = " from " + resource.table + """
+                 t where (cast(:vessel as bigint) is null or t.vessel_id = :vessel)
+                     and (cast(:date as date) is null or :date between t.effective_from and t.effective_to)
+                """;
+        long total = jdbc.sql("select count(*)" + from).param("vessel", vesselId).param("date", effectiveOn)
+                .query(Long.class).single();
+        var content = jdbc.sql("select to_jsonb(t)" + from + " order by t.id limit :limit offset :offset")
+                .param("vessel", vesselId).param("date", effectiveOn).param("limit", size)
+                .param("offset", (long) page * size).query((row, index) -> convert(row.getString(1))).list();
+        return new AdminPage<>(content, page, size, total, (int) Math.ceil((double) total / size));
+    }
+
+    /** 시간표 기항지를 검증하고 기존 기준정보 쓰기 경로로 저장합니다. */
+    @Transactional
+    public JsonNode writeOperatingCatalog(String kind, Long id, JsonNode body) {
+        if ("sailing-schedules".equals(kind) && body.has("stops")) {
+            var copy = (ObjectNode) body.deepCopy();
+            validateScheduleStops(copy.get("stops"));
+            body = copy;
+        }
+        try {
+            return mutate(RESOURCES.get(kind), null, id, body, null);
+        } catch (org.springframework.dao.DataIntegrityViolationException failure) {
+            throw invalid("Invalid operating catalog fields or referenced record.");
+        }
+    }
+
     @Transactional(readOnly = true)
     public JsonNode detail(String kind, Long parent, long id) {
         Resource resource = RESOURCES.get(kind);
@@ -94,6 +136,10 @@ public class AdminCatalogService {
     public JsonNode writeVoyage(long actor, Long id, JsonNode body) {
         if (id != null) lockScheduledVoyage(id);
         var before = id == null ? json.createObjectNode() : detail("voyages", null, id);
+        // 신규 연결과 선박 변경을 검증합니다. 연결된 항차의 날짜 예외는 항차에만 저장합니다.
+        if (body.hasNonNull("scheduleId") || (body.has("vesselId") && before.hasNonNull("scheduleId"))) {
+            validateVoyageSchedule(body, before);
+        }
         var after = mutate(RESOURCES.get("voyages"), null, id, body, null);
         if (!before.equals(after)) {
             audit.record(actor, AdminOperationAudit.Target.VOYAGE, after.path("id").asLong(),
@@ -133,9 +179,77 @@ public class AdminCatalogService {
                 where a.voyage_id = :voyage
                 """).param("voyage", voyage).update();
         var after = stops(voyage);
+        // 기항 순서 변경은 항차 헤더의 출도착 시간이 그대로여도 일정 변경으로 기록합니다.
+        jdbc.sql("update voyages set schedule_changed_at = clock_timestamp(), updated_at = clock_timestamp() where id = :id")
+                .param("id", voyage).update();
         audit.record(actor, AdminOperationAudit.Target.VOYAGE, voyage, "VOYAGE_STOPS_CHANGED",
                 Map.of("stops", before), Map.of("stops", after));
         return after;
+    }
+
+    /** 부분 수정의 미입력 값을 기존 항차에서 보완하고 저장 중 템플릿 변경을 막습니다. */
+    private void validateVoyageSchedule(JsonNode body, JsonNode existing) {
+        var schedule = body.has("scheduleId") ? body.get("scheduleId") : existing.get("scheduleId");
+        if (schedule.isNull()) return;
+        var vessel = body.has("vesselId") ? body.get("vesselId") : existing.path("vesselId");
+        var date = body.has("operationDate") ? body.get("operationDate") : existing.path("operationDate");
+        if (!schedule.isIntegralNumber() || !vessel.isIntegralNumber() || !date.isString()) {
+            throw invalid("A scheduled voyage requires a scheduleId, vesselId and operationDate.");
+        }
+        LocalDate operationDate;
+        try {
+            operationDate = LocalDate.parse(date.asText());
+        } catch (DateTimeParseException failure) {
+            throw invalid("Provide operationDate in YYYY-MM-DD format.");
+        }
+        jdbc.sql("select id from vessels where id = :id for share")
+                .param("id", vessel.asLong()).query(Long.class).optional();
+        boolean valid = jdbc.sql("""
+                select vessel_id = :vessel and :date between effective_from and effective_to and :day = any(days_of_week)
+                from sailing_schedules_records where id = :id
+                """).param("id", schedule.asLong()).param("vessel", vessel.asLong()).param("date", operationDate)
+                .param("day", operationDate.getDayOfWeek().name().substring(0, 3)).query(Boolean.class)
+                .optional().orElse(false);
+        if (!valid) throw invalid("The schedule must apply to this vessel and operation date.");
+    }
+
+    /** 배열 순서를 기항 순서로 저장하고 자정을 넘는 기항도 시간 순서대로 검사합니다. */
+    private void validateScheduleStops(JsonNode stops) {
+        if (!stops.isArray() || stops.size() < 2 || stops.size() > 100) {
+            throw invalid("Provide two to one hundred ordered schedule stops.");
+        }
+        long previous = -1;
+        for (int index = 0; index < stops.size(); index++) {
+            var stop = stops.get(index);
+            var port = stop.path("portId");
+            if (!port.isIntegralNumber() || !port.canConvertToLong()
+                    || !jdbc.sql("select exists (select 1 from ports where id = :id)")
+                    .param("id", port.asLong()).query(Boolean.class).single()) {
+                throw invalid("Every schedule stop must reference an existing port.");
+            }
+            if (index > 0 || stop.hasNonNull("arrivalTime")) {
+                previous = scheduleTime(stop, "arrivalTime", "arrivalDayOffset", previous);
+            }
+            if (index < stops.size() - 1 || stop.hasNonNull("departureTime")) {
+                previous = scheduleTime(stop, "departureTime", "departureDayOffset", previous);
+            }
+            ((ObjectNode) stop).put("stopOrder", index + 1);
+        }
+    }
+
+    /** 현지 시각에 출항일 기준 일자 오프셋을 더해 앞 기항 시각과 비교합니다. */
+    private static long scheduleTime(JsonNode stop, String timeField, String offsetField, long previous) {
+        var offset = stop.path(offsetField);
+        if (!offset.isMissingNode() && (!offset.isIntegralNumber() || !offset.canConvertToInt() || offset.asInt() < 0)) {
+            throw invalid("Schedule day offsets must be nonnegative integers.");
+        }
+        try {
+            long time = (long) offset.asInt(0) * 86400 + LocalTime.parse(stop.path(timeField).asText()).toSecondOfDay();
+            if (time >= previous) return time;
+        } catch (DateTimeParseException failure) {
+            throw invalid("Provide local arrival and departure times in chronological order.");
+        }
+        throw invalid("Schedule stops must be in chronological order.");
     }
 
     private void lockScheduledVoyage(long id) {

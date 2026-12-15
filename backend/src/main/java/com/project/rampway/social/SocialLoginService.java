@@ -46,21 +46,21 @@ class SocialLoginService {
         if (owner.isEmpty()) {
             return Optional.empty();
         }
-        var existing = accounts.findByProviderAndProviderSubject(provider, subject);
+        var existing = accounts.findMemberId(provider, subject);
         if (existing.isPresent()) {
-            return existing.filter(account -> memberId.equals(account.member().getId())).map(account -> memberId);
+            return existing.filter(memberId::equals);
         }
         if (accounts.existsByMemberIdAndProvider(memberId, provider)) {
             return Optional.empty();
         }
-        accounts.saveAndFlush(new SocialAccount(provider, subject, owner.get()));
+        accounts.insert(memberId, provider, subject);
         return Optional.of(memberId);
     }
 
     @Transactional(readOnly = true)
     public Optional<Long> findMember(SocialProvider provider, String subject) {
-        return accounts.findByProviderAndProviderSubject(provider, subject)
-                .map(SocialAccount::member)
+        return accounts.findMemberId(provider, subject)
+                .flatMap(members::findById)
                 .filter(member -> member.getStatus() == MemberStatus.ACTIVE)
                 .map(RampwayMember::getId);
     }

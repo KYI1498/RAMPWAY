@@ -191,61 +191,76 @@ public class GuestBookingPayments {
                     """, (row, index) -> row.getLong(1), refundId)
                     .stream().findFirst().orElseThrow(GuestVerificationException::notFound);
             var reservation = reservations.lock(reservationId);
-            Refund refund = cancellationRefund(reservationId);
+            long paymentId = jdbc.queryForObject("SELECT payment_id FROM public.refunds WHERE id = ?",
+                    Long.class, refundId);
+            Payment payment = payment(reservationId, paymentId, true);
+            Refund refund = cancellationRefund(reservationId, true);
             if (refund == null || refund.refundId() != refundId) {
                 throw GuestVerificationException.notFound();
             }
             if (!"CANCELLED".equals(reservation.status())
-                    || !List.of("PROCESSING", "COMPLETED").contains(refund.status())) {
+                    || !List.of("PROCESSING", "COMPLETED", "FAILED").contains(refund.status())) {
                 throw invalidState();
             }
-            return new CancelWork(refund, payment(reservationId, refund.paymentId(), true));
+            return new CancelWork(refund, payment);
         });
         return completeCancellation(work.payment().reservationId(), work, actor).refund();
     }
 
     private Cancellation completeCancellation(long id, CancelWork work, Long adminActor) {
-        if (work.refund() == null || work.refund().status().equals("COMPLETED")) {
+        if (work.refund() == null || !"PROCESSING".equals(work.refund().status())) {
             return new Cancellation(id, "CANCELLED", work.refund());
         }
 
         Refund refund = work.refund();
         Payment payment = work.payment();
-        String providerReason = "RampWay refund " + refund.refundId();
-        GuestPaymentGateway.Receipt receipt = gateway.lookup(payment.order());
-        String transactionKey = refundKey(receipt, payment, refund, providerReason);
-        if (transactionKey == null) {
-            try {
-                receipt = gateway.refund(payment.key(), cancellationKey(id), refund.refundAmount(), providerReason);
-            } catch (GuestVerificationException exception) {
-                receipt = gateway.lookup(payment.order());
-            }
-            transactionKey = refundKey(receipt, payment, refund, providerReason);
+        var request = jdbc.queryForObject("""
+                SELECT CASE WHEN refund_details ->> 'providerRefundKeyVersion' = '1' THEN ?
+                            ELSE idempotency_key END, requested_at
+                FROM public.refunds WHERE id = ?
+                """, (row, index) -> new RefundRequestKey(row.getString(1), row.getObject(2, OffsetDateTime.class)),
+                GuestPaymentGateway.refundIdempotencyKey(refund.refundId()), refund.refundId());
+        GuestPaymentGateway.RefundResult result;
+        try {
+            result = gateway.resolveRefund(payment.key(), payment.order(), payment.amount(), refund.refundAmount(),
+                    "RampWay refund " + refund.refundId(), request.key(), request.reservedAt());
+        } catch (GuestPaymentGateway.Rejected rejected) {
+            return finishCancellation(id, work, adminActor, null);
         }
-        if (transactionKey == null) {
-            throw GuestPaymentGateway.unavailable();
-        }
-        String key = transactionKey;
+        return finishCancellation(id, work, adminActor, result);
+    }
+
+    private Cancellation finishCancellation(long id, CancelWork work, Long adminActor,
+                                              GuestPaymentGateway.RefundResult result) {
         return transaction.execute(status -> {
             reservations.lock(id);
-            payment(id, payment.id(), true);
-            Refund current = cancellationRefund(id);
-            if (!current.status().equals("COMPLETED")) {
+            Payment payment = payment(id, work.payment().id(), true);
+            Refund current = cancellationRefund(id, true);
+            if (!"PROCESSING".equals(current.status())) return new Cancellation(id, "CANCELLED", current);
+
+            String next = result == null ? "FAILED" : "COMPLETED";
+            if (result == null) {
                 jdbc.update("""
-                        UPDATE public.refunds SET status='COMPLETED', refund_key=?, refunded_at=clock_timestamp(),
+                        UPDATE public.refunds SET status='FAILED', updated_at=clock_timestamp() WHERE id=?
+                        """, current.refundId());
+            } else {
+                jdbc.update("""
+                        UPDATE public.refunds SET status='COMPLETED', refund_key=?, refunded_at=?,
                             updated_at=clock_timestamp() WHERE id=?
-                        """, key, refund.refundId());
-                long refunded = completedRefundAmount(payment.id());
+                        """, result.reversal().transactionKey(), result.reversal().canceledAt(), current.refundId());
                 jdbc.update("UPDATE public.payments SET status=?, updated_at=clock_timestamp() WHERE id=?",
-                        refunded == payment.amount() ? "REFUNDED" : "PARTIALLY_REFUNDED", payment.id());
-                if (adminActor != null) {
-                    audit.record(adminActor, AdminOperationAudit.Target.REFUND, refund.refundId(), "REFUND_COMPLETED",
-                            Map.of("status", current.status()), Map.of("status", "COMPLETED", "paymentId", payment.id()));
-                }
+                        result.fullyRefunded() || "REFUNDED".equals(payment.status())
+                                ? "REFUNDED" : "PARTIALLY_REFUNDED", payment.id());
+            }
+            if (adminActor != null) {
+                audit.record(adminActor, AdminOperationAudit.Target.REFUND, current.refundId(), "REFUND_" + next,
+                        Map.of("status", current.status()), Map.of("status", next, "paymentId", payment.id()));
             }
             return new Cancellation(id, "CANCELLED", cancellationRefund(id));
         });
     }
+
+    private record RefundRequestKey(String key, OffsetDateTime reservedAt) {}
 
     private CancelWork cancelLocked(long id, String reason) {
         var reservation = reservations.lock(id);
@@ -285,7 +300,7 @@ public class GuestBookingPayments {
                 jdbc.update("""
                         INSERT INTO public.refunds (payment_id, idempotency_key, cancellation_amount, refund_amount,
                             refund_details, reason, status)
-                        VALUES (?, ?, ?, ?, '{"scope":"FULL_RESERVATION"}'::jsonb, ?, 'PROCESSING')
+                        VALUES (?, ?, ?, ?, '{"scope":"FULL_RESERVATION","providerRefundKeyVersion":1}'::jsonb, ?, 'PROCESSING')
                         """, settled.id(), cancellationKey(id), remaining, remaining, reason);
             }
         }
@@ -341,9 +356,13 @@ public class GuestBookingPayments {
     }
 
     private Refund cancellationRefund(long reservationId) {
+        return cancellationRefund(reservationId, false);
+    }
+
+    private Refund cancellationRefund(long reservationId, boolean lock) {
         return jdbc.query("""
                 SELECT id,payment_id,refund_amount,status,refunded_at FROM public.refunds WHERE idempotency_key=?
-                """, GuestBookingPayments::mapRefund, cancellationKey(reservationId)).stream().findFirst().orElse(null);
+                """ + (lock ? " FOR UPDATE" : ""), GuestBookingPayments::mapRefund, cancellationKey(reservationId)).stream().findFirst().orElse(null);
     }
 
     private long completedRefundAmount(long paymentId) {
@@ -376,18 +395,6 @@ public class GuestBookingPayments {
     private static boolean approved(GuestPaymentGateway.Receipt receipt, Payment payment) {
         return matches(receipt, payment) && "DONE".equals(receipt.status())
                 && (receipt.method() == null || receipt.method().length() <= 30);
-    }
-
-    private static String refundKey(GuestPaymentGateway.Receipt receipt, Payment payment, Refund refund, String reason) {
-        if (!matches(receipt, payment) || receipt.cancels() == null
-                || !("CANCELED".equals(receipt.status()) || "PARTIAL_CANCELED".equals(receipt.status()))) {
-            return null;
-        }
-        return receipt.cancels().stream().filter(item -> item != null && "DONE".equals(item.cancelStatus())
-                        && reason.equals(item.cancelReason()) && item.cancelAmount() != null
-                        && item.cancelAmount() == refund.refundAmount()
-                        && validText(item.transactionKey(), 255))
-                .map(GuestPaymentGateway.Reversal::transactionKey).findFirst().orElse(null);
     }
 
     private static String cancellationKey(long id) {

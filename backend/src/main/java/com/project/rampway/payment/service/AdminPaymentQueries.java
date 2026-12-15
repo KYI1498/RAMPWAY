@@ -73,7 +73,7 @@ public class AdminPaymentQueries {
                     f.refund_details #>> '{review,decision}' as decision, f.refund_details #>> '{review,reason}' as "reviewReason",
                     (f.status in ('PROCESSING','REQUESTED')) as retryable,
                     case when f.status in ('PROCESSING','REQUESTED') then
-                        (select max(a.created_at) from admin_operation_audits a where a.target_type = 'REFUND'
+                        (select max(a.created_at) from admin_operation_audits_records a where a.target_type = 'REFUND'
                             and a.target_id = f.id and a.action = 'REFUND_PROVIDER_UNCONFIRMED') end as "lastUnconfirmedAt"
                 from refunds f join payments p on p.id = f.payment_id join reservations r on r.id = p.reservation_id
                 where f.id = :id

@@ -24,7 +24,7 @@ public class SiteAdminQueries {
             """;
     private static final String INQUIRY = """
             id, member_id as "memberId", title, created_at as "createdAt",
-            case when answered_at is null then 'UNANSWERED' else 'ANSWERED' end as status
+            case when answered_at is null then 'RECEIVED' else 'ANSWERED' end as status
             """;
     private final JdbcClient jdbc;
 
@@ -61,7 +61,8 @@ public class SiteAdminQueries {
                 select id, plate_number as "plateNumber", status from reservation_vehicles where reservation_id = :id order by id
                 """, id));
         result.put("payments", children("""
-                select id as "paymentId", amount, status, paid_at as "paidAt" from payments where reservation_id = :id order by id
+                select id as "paymentId", order_number as "paymentOrderNumber", amount, status, paid_at as "paidAt"
+                from payments where reservation_id = :id order by id
                 """, id));
         result.put("refunds", children("""
                 select f.id as "refundId", f.payment_id as "paymentId", f.refund_amount as "refundAmount",
@@ -77,15 +78,15 @@ public class SiteAdminQueries {
         params.put("memberId", memberId);
         params.put("keyword", pattern(keyword));
         return page(INQUIRY, """
-                from site_inquiries where title ilike :keyword escape '!'
+                from site_inquiries_records where title ilike :keyword escape '!'
                 and (cast(:memberId as bigint) is null or member_id = :memberId)
-                and (cast(:status as text) is null or (answered_at is null and :status = 'UNANSWERED')
+                and (cast(:status as text) is null or (answered_at is null and :status in ('RECEIVED', 'UNANSWERED'))
                     or (answered_at is not null and :status = 'ANSWERED'))
                 """, "created_at desc, id desc", params, page, size);
     }
 
     public Map<String, Object> inquiry(long id) {
-        var result = row("select " + INQUIRY + ", body, answer_body, answered_at, answered_by from site_inquiries where id = :id",
+        var result = row("select " + INQUIRY + ", body, answer_body, answered_at, answered_by from site_inquiries_records where id = :id",
                 Map.of("id", id));
         Object body = result.remove("answer_body");
         Object answeredAt = result.remove("answered_at");
@@ -115,7 +116,7 @@ public class SiteAdminQueries {
         return page("""
                 id, reservation_id as "reservationId", status, reason, requested_at as "requestedAt"
                 """, """
-                from site_cancellation_requests where status = :status
+                from site_cancellation_requests_records where status = :status
                 and exists (select 1 from reservations r where r.id = reservation_id
                     and r.status in ('PENDING', 'CONFIRMED', 'PARTIALLY_CANCELLED'))
                 """, "requested_at desc, id desc",

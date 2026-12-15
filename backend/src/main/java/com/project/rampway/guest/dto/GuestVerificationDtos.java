@@ -12,8 +12,6 @@ public final class GuestVerificationDtos {
     public record VerifyRequest(UUID challengeId, Object code) {}
 
     public record Challenge(UUID challengeId, int expiresIn) {}
-
     public record Verification(String guestToken, String purpose, int expiresIn, Long reservationId) {}
-
     public record SessionView(String purpose, Long reservationId, OffsetDateTime expiresAt) {}
 }

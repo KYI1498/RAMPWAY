@@ -26,7 +26,7 @@ public class SiteAdminDashboardService {
         var counts = new Counts(queries.reservations("", null, null, effectiveDate, null, 0, 1).totalElements(),
                 queries.cancellations("REQUESTED", 0, 1).totalElements(),
                 queries.refunds("REQUESTED", 0, 1).totalElements(),
-                queries.inquiries("UNANSWERED", null, "", 0, 1).totalElements());
+                queries.inquiries("RECEIVED", null, "", 0, 1).totalElements());
         return new Summary(MemberRole.ADMIN, effectiveDate, SiteAdminQueries.KOREA.getId(), counts,
                 queries.reservations("", null, null, null, null, 0, 5).content(),
                 queries.posts(SiteBoard.NOTICES, null, "", 0, 5).content(),

@@ -185,7 +185,7 @@ public class SiteContentController {
     @Transactional
     public ResponseEntity<Map<String, Object>> submitInquiry(@Valid @RequestBody InquiryWrite input, Principal actor) {
         long id = jdbc.sql("""
-                insert into site_inquiries(member_id, title, body) values (:actor, :title, :body) returning id
+                insert into site_inquiries_records(member_id, title, body) values (:actor, :title, :body) returning id
                 """).param("actor", Long.parseLong(actor.getName())).param("title", input.title())
                 .param("body", input.body()).query(Long.class).single();
         notifications.send(AdminNotifications.Event.INQUIRY_RECEIVED, id, null);
@@ -214,12 +214,11 @@ public class SiteContentController {
             throw new AdminRequestException(HttpStatus.CONFLICT, "RESERVATION_NOT_CANCELLABLE", "현재 예약 상태에서는 취소를 요청할 수 없습니다.");
         }
         var result = jdbc.sql("""
-                insert into site_cancellation_requests(reservation_id, reason) values (:id, :reason)
-                on conflict (reservation_id) where status = 'REQUESTED' do nothing
+                insert into site_cancellation_requests_records(reservation_id, reason) values (:id, :reason)
                 """).param("id", id).param("reason", input.reason()).update();
         var request = queries.row("""
                 select id, reservation_id as "reservationId", status, reason, requested_at as "requestedAt"
-                from site_cancellation_requests where reservation_id = :id and status = 'REQUESTED'
+                from site_cancellation_requests_records where reservation_id = :id and status = 'REQUESTED'
                 """, Map.of("id", id));
         if (result == 1) {
             notifications.send(AdminNotifications.Event.CANCELLATION_REQUESTED,
@@ -239,15 +238,34 @@ public class SiteContentController {
     @Transactional
     public ResponseEntity<Map<String, Object>> answer(@PathVariable @Positive long id, @Valid @RequestBody AnswerWrite input,
                                                        Principal actor) {
-        int changed = jdbc.sql("""
-                update site_inquiries set answer_body = :body, answered_at = clock_timestamp(), answered_by = :actor
+        var recipient = jdbc.sql("""
+                update site_inquiries_records set answer_body = :body, answered_at = clock_timestamp(), answered_by = :actor
                 where id = :id and answered_at is null
-                """).param("id", id).param("body", input.body()).param("actor", Long.parseLong(actor.getName())).update();
+                returning member_id
+                """).param("id", id).param("body", input.body()).param("actor", Long.parseLong(actor.getName()))
+                .query(Long.class).optional();
         var result = queries.inquiry(id);
-        if (changed == 0) {
+        if (recipient.isEmpty()) {
             throw new AdminRequestException(HttpStatus.CONFLICT, "INQUIRY_ALREADY_ANSWERED", "이미 답변한 문의입니다.");
         }
+        notifications.sendToMember(AdminNotifications.MemberEvent.INQUIRY_ANSWERED, id, recipient.get());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(result);
+    }
+
+    /** 첫 답변 정보와 상태는 보존하고 답변 본문을 수정합니다. */
+    @PatchMapping("/api/admin/inquiries/{id}/answer")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> editAnswer(@PathVariable @Positive long id,
+                                                           @Valid @RequestBody AnswerWrite input) {
+        int changed = jdbc.sql("""
+                update site_inquiries_records set answer_body = :body
+                where id = :id and answered_at is not null
+                """).param("id", id).param("body", input.body()).update();
+        var result = queries.inquiry(id);
+        if (changed == 0) {
+            throw new AdminRequestException(HttpStatus.CONFLICT, "INQUIRY_NOT_ANSWERED", "아직 답변이 등록되지 않은 문의입니다.");
+        }
+        return SiteAdminController.noStore(result);
     }
 
     private void requireChanged(int changed) {
@@ -262,7 +280,7 @@ public class SiteContentController {
     }
 
     enum PostStatus { DRAFT, PUBLISHED, HIDDEN }
-    enum InquiryStatus { ANSWERED, UNANSWERED }
+    enum InquiryStatus { RECEIVED, ANSWERED, UNANSWERED }
     public record PostWrite(@Size(min = 1, max = 200) String title, @Size(min = 1, max = 50000) String content,
                             @Size(min = 1, max = 255) String question, @Size(min = 1, max = 50000) String answer,
                             @Size(min = 1, max = 30) String category, PostStatus status) {}

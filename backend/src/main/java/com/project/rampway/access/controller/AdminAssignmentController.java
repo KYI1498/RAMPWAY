@@ -37,6 +37,7 @@ public class AdminAssignmentController {
         this.assignments = assignments;
     }
 
+    /** 역할에 맞게 배정된 선박 담당자의 현재·종료 기록을 조회합니다. */
     @GetMapping("/vessel-assignments")
     public ResponseEntity<AdminPage<AssignmentResponse>> vessels(
             @RequestParam(required = false) @Positive Long memberId,
@@ -48,18 +49,21 @@ public class AdminAssignmentController {
                 assignments.list(VESSEL, memberId, vesselId, null, active, PageRequest.of(page, size))));
     }
 
+    /** 활성 선박 관리자에게 선박을 배정합니다. */
     @PostMapping("/vessel-assignments")
     public ResponseEntity<AssignmentResponse> assignVessel(@Valid @RequestBody VesselRequest body, Principal actor) {
         var result = assignments.assign(VESSEL, Long.parseLong(actor.getName()), body.memberId(), body.vesselId());
         return ResponseEntity.created(URI.create("/api/admin/vessel-assignments/" + result.id())).body(result);
     }
 
+    /** 선박 배정의 종료 시각을 기록해 기존 이력을 보존합니다. */
     @DeleteMapping("/vessel-assignments/{id}")
     public ResponseEntity<Void> endVessel(@PathVariable @Positive long id, Principal actor) {
         assignments.end(VESSEL, Long.parseLong(actor.getName()), id);
         return ResponseEntity.noContent().build();
     }
 
+    /** 현장 관리자의 기항지 배정을 운항과 활성 여부로 조회합니다. */
     @GetMapping("/stop-assignments")
     public ResponseEntity<AdminPage<AssignmentResponse>> stops(
             @RequestParam(required = false) @Positive Long memberId,
@@ -72,18 +76,21 @@ public class AdminAssignmentController {
                 assignments.list(STOP, memberId, voyageStopId, voyageId, active, PageRequest.of(page, size))));
     }
 
+    /** 활성 현장 관리자에게 운항 기항지를 배정합니다. */
     @PostMapping("/stop-assignments")
     public ResponseEntity<AssignmentResponse> assignStop(@Valid @RequestBody StopRequest body, Principal actor) {
         var result = assignments.assign(STOP, Long.parseLong(actor.getName()), body.memberId(), body.voyageStopId());
         return ResponseEntity.created(URI.create("/api/admin/stop-assignments/" + result.id())).body(result);
     }
 
+    /** 기항지 배정을 종료해 이후 담당 범위에서 제외합니다. */
     @DeleteMapping("/stop-assignments/{id}")
     public ResponseEntity<Void> endStop(@PathVariable @Positive long id, Principal actor) {
         assignments.end(STOP, Long.parseLong(actor.getName()), id);
         return ResponseEntity.noContent().build();
     }
 
+    /** 회원 역할·상태·배정 변경 기록을 조회합니다. */
     @GetMapping("/access-audits")
     public ResponseEntity<AdminPage<AccessAuditResponse>> audits(
             @RequestParam(required = false) @Positive Long targetMemberId,

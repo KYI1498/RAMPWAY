@@ -3,6 +3,7 @@ package com.project.rampway.member.controller;
 import com.project.rampway.access.controller.AdminAssignmentController;
 import com.project.rampway.access.controller.SuperAdminController;
 import com.project.rampway.access.controller.AdminNotificationController;
+import com.project.rampway.access.controller.MemberNotificationController;
 import com.project.rampway.access.service.AdminRequestException;
 import com.project.rampway.member.controller.AuthProblemDetail.FieldError;
 import com.project.rampway.member.service.SignupException;
@@ -11,12 +12,15 @@ import com.project.rampway.operation.controller.FieldOperationController;
 import com.project.rampway.operation.controller.ShipOperationsController;
 import com.project.rampway.operation.controller.VoyageOperationController;
 import com.project.rampway.catalog.controller.AdminCatalogController;
+import com.project.rampway.catalog.controller.OperatingCatalogController;
 import com.project.rampway.catalog.controller.CameraSettingsController;
 import com.project.rampway.catalog.controller.VoyageControlController;
 import com.project.rampway.placement.controller.PlacementController;
 import com.project.rampway.dashboard.controller.AdminDashboardController;
 import com.project.rampway.siteadmin.controller.SiteAdminController;
 import com.project.rampway.siteadmin.controller.SiteContentController;
+import com.project.rampway.siteadmin.controller.RoundTripOrderController;
+import com.project.rampway.siteadmin.controller.IslandResidentReviewController;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -41,16 +45,20 @@ import java.util.List;
         AdminAssignmentController.class,
         SuperAdminController.class,
         AdminNotificationController.class,
+        MemberNotificationController.class,
         VehicleOperationController.class,
         FieldOperationController.class,
         ShipOperationsController.class,
         VoyageOperationController.class,
         AdminCatalogController.class,
+        OperatingCatalogController.class,
         CameraSettingsController.class,
         VoyageControlController.class,
         PlacementController.class,
         AdminDashboardController.class,
         SiteAdminController.class,
+        RoundTripOrderController.class,
+        IslandResidentReviewController.class,
         SiteContentController.class
 })
 class AuthErrorHandler {

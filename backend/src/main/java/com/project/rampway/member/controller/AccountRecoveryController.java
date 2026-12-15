@@ -28,18 +28,21 @@ public class AccountRecoveryController {
         this.mail = mail;
     }
 
+    /** 등록 이메일로 아이디 확인 안내를 요청합니다. */
     @PostMapping("/login-id")
     public ResponseEntity<Void> requestLoginId(@Valid @RequestBody EmailRequest request) {
         mail.requestLoginId(request.email());
         return ResponseEntity.accepted().build();
     }
 
+    /** 등록 이메일로 일회용 비밀번호 재설정 안내를 요청합니다. */
     @PostMapping("/password")
     public ResponseEntity<Void> requestPasswordReset(@Valid @RequestBody EmailRequest request) {
         mail.requestPasswordReset(request.email());
         return ResponseEntity.accepted().build();
     }
 
+    /** 유효한 재설정 토큰으로 비밀번호를 바꾸고 기존 세션을 무효화합니다. */
     @PostMapping("/password/reset")
     public ResponseEntity<?> resetPassword(@Valid @RequestBody PasswordResetRequest request) {
         if (!recovery.resetPassword(request.token(), request.newPassword())) {

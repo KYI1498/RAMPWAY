@@ -26,6 +26,7 @@ public class RampwayMemberRestController {
         this.memberService = memberService;
     }
 
+    /** 약관 동의와 회원 입력을 검증해 새 계정을 등록합니다. */
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     @ApiResponse(responseCode = "201", description = "회원 가입 완료",

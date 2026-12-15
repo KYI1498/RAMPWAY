@@ -21,7 +21,7 @@ public class AdminOperationAudit {
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(long actor, Target type, long target, String action, Object before, Object after) {
         jdbc.sql("""
-                insert into admin_operation_audits(actor_id, target_type, target_id, action, before_value, after_value)
+                insert into admin_operation_audits_records(actor_id, target_type, target_id, action, before_value, after_value)
                 values (:actor, :type, :target, :action, cast(:before as jsonb), cast(:after as jsonb))
                 """).param("actor", actor).param("type", type.name()).param("target", target)
                 .param("action", action).param("before", json.writeValueAsString(before))

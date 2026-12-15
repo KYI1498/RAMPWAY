@@ -42,7 +42,8 @@ public class RampwayApiSecurity {
                         "/api/placement-plans/**", "/api/placement-jobs/**", "/api/guest/**",
                         "/api/vehicle-models/**", "/api/fares/**", "/api/cameras/**", "/api/passengers/**", "/api/reservation-vehicles/**",
                         "/api/reservations/**", "/api/payments/**", "/api/refunds/**",
-                        "/api/notices/**", "/api/faqs/**", "/api/resources/**", "/api/attachments/**", "/api/inquiries")
+                        "/api/notices/**", "/api/faqs/**", "/api/resources/**", "/api/attachments/**", "/api/inquiries",
+                        "/api/notifications", "/api/notifications/**")
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -62,6 +63,8 @@ public class RampwayApiSecurity {
                                 "/api/auth/recovery/password",
                                 "/api/auth/recovery/password/reset",
                                 "/api/auth/signup").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/webhooks/toss").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/admin/refunds/{id}/process").hasRole("SUPER_ADMIN")
                         // These controllers authenticate the reservation-scoped guest token themselves.
                         .requestMatchers(HttpMethod.POST, "/api/auth/guest/challenges", "/api/auth/guest/challenges/resend",
                                 "/api/auth/guest/challenges/verify", "/api/guest/verification-challenges",
@@ -110,14 +113,18 @@ public class RampwayApiSecurity {
                         .requestMatchers(HttpMethod.PATCH, "/api/cameras/{cameraId}/settings").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/cameras/**").denyAll()
                         .requestMatchers(HttpMethod.GET, "/api/admin/members").hasAnyRole("ADMIN", "SUPER_ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/admin/reservations", "/api/admin/reservations/{id}")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/reservations", "/api/admin/reservations/{id}",
+                                "/api/admin/round-trip-orders/{orderNumber}")
                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/admin/members/{id}", "/api/admin/members/{id}/reservations",
                                 "/api/admin/members/{id}/inquiries", "/api/admin/refunds/pending",
                                 "/api/admin/cancellation-requests").hasRole("ADMIN")
                         .requestMatchers("/api/admin/inquiries", "/api/admin/inquiries/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/island-resident-applications",
+                                "/api/admin/island-resident-applications/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/admin/notifications", "/api/admin/notifications/**")
                                 .hasAnyRole("ADMIN", "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
+                        .requestMatchers("/api/notifications", "/api/notifications/**").hasRole("USER")
                         .requestMatchers(HttpMethod.POST, "/api/inquiries").hasRole("USER")
                         .requestMatchers(HttpMethod.GET, "/api/notices", "/api/notices/{id}", "/api/faqs", "/api/faqs/{id}",
                                 "/api/resources", "/api/resources/{id}", "/api/attachments/{id}/download").permitAll()

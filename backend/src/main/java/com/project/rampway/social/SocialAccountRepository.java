@@ -1,13 +1,36 @@
 package com.project.rampway.social;
 
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
-/** 공급자 식별값과 회원 ID로 연결된 소셜 계정을 조회합니다. */
-interface SocialAccountRepository extends JpaRepository<SocialAccount, Long> {
+/** 회원 행에 저장된 소셜 로그인 연결을 읽고 외부 계정의 중복 연결을 검증합니다. */
+@Repository
+class SocialAccountRepository {
+    private final JdbcClient jdbc;
 
-    Optional<SocialAccount> findByProviderAndProviderSubject(SocialProvider provider, String subject);
+    SocialAccountRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
 
-    boolean existsByMemberIdAndProvider(Long memberId, SocialProvider provider);
+    Optional<Long> findMemberId(SocialProvider provider, String subject) {
+        return jdbc.sql("""
+                select member_id from rampway_social_accounts_records
+                where provider = :provider and provider_subject = :subject
+                """).param("provider", provider.name()).param("subject", subject).query(Long.class).optional();
+    }
+
+    boolean existsByMemberIdAndProvider(Long memberId, SocialProvider provider) {
+        return jdbc.sql("""
+                select exists (select 1 from rampway_social_accounts_records where member_id = :id and provider = :provider)
+                """).param("id", memberId).param("provider", provider.name()).query(Boolean.class).single();
+    }
+
+    void insert(Long memberId, SocialProvider provider, String subject) {
+        jdbc.sql("""
+                insert into rampway_social_accounts_records (member_id, provider, provider_subject)
+                values (:id, :provider, :subject)
+                """).param("id", memberId).param("provider", provider.name()).param("subject", subject).update();
+    }
 }

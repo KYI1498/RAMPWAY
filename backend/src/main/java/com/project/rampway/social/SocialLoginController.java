@@ -27,6 +27,7 @@ class SocialLoginController {
         this.login = login;
     }
 
+    /** 비밀번호를 재확인하고 외부 계정 연결을 시작할 인증 URL을 반환합니다. */
     @PostMapping("/link")
     ResponseEntity<LinkResponse> link(@Valid @RequestBody LinkRequest body, Principal principal,
                                       HttpServletRequest request) {
@@ -40,6 +41,7 @@ class SocialLoginController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new LinkResponse(url));
     }
 
+    /** 일회용 소셜 로그인 교환 티켓을 RampWay 액세스 토큰으로 바꿉니다. */
     @PostMapping("/exchange")
     ResponseEntity<?> exchange(@Valid @RequestBody ExchangeRequest body, HttpServletRequest request) {
         var token = SocialLoginSession.useLogin(request.getSession(false), body.ticket())

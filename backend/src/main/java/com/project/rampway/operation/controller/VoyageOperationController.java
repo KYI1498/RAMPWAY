@@ -25,11 +25,13 @@ public class VoyageOperationController {
         this.voyages = voyages;
     }
 
+    /** 배정 선박 운항의 현재·다음 기항지와 적재 상태를 조회합니다. */
     @GetMapping
     public ResponseEntity<VoyageProgress> status(@PathVariable @Positive long id, Principal actor) {
         return ResponseEntity.ok(voyages.status(Long.parseLong(actor.getName()), id));
     }
 
+    /** 운항편을 잠그고 현재 기항지에 유효한 상태 변경을 적용합니다. */
     @PatchMapping
     public ResponseEntity<VoyageProgress> transition(@PathVariable @Positive long id,
             @Valid @RequestBody TransitionRequest request, Principal actor) {

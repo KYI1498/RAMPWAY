@@ -39,7 +39,7 @@ public class SuperAdminOverview {
                     before_value, after_value, created_at from access_audits
                 union all
                 select target_type, id, actor_id, target_id, action, before_value, after_value, created_at
-                from admin_operation_audits
+                from admin_operation_audits_records
             )
             """;
     private final JdbcClient jdbc;

@@ -35,12 +35,14 @@ public class GuestBookingController {
         this.sms = sms;
     }
 
+    /** 예약 생성용 토큰으로 운임과 예약 가능 조건을 조회합니다. */
     @PostMapping("/reservations/quote")
     ResponseEntity<Quote> quote(@RequestHeader(value = AUTHORIZATION, required = false) String auth,
                                                  @RequestBody Booking input) {
         return response(HttpStatus.OK, reservations.quote(auth, input));
     }
 
+    /** 최신 운임과 수용량을 확인해 비회원 예약을 생성합니다. */
     @PostMapping("/reservations")
     ResponseEntity<Created> create(@RequestHeader(value = AUTHORIZATION, required = false) String auth,
                                                      @RequestBody Booking input) {
@@ -50,23 +52,27 @@ public class GuestBookingController {
         return response(HttpStatus.CREATED, result);
     }
 
+    /** 비회원 예약 전용 토큰으로 예약 상세를 조회합니다. */
     @GetMapping("/reservations/{id}")
     ResponseEntity<Detail> detail(@RequestHeader(value = AUTHORIZATION, required = false) String auth,
                                                    @PathVariable("id") long id) {
         return response(HttpStatus.OK, reservations.detail(auth, id));
     }
 
+    /** 현재 비회원 예약 토큰과 연결된 예약을 조회합니다. */
     @GetMapping("/guest/reservations/me")
     ResponseEntity<Detail> currentReservation(@RequestHeader(value = AUTHORIZATION, required = false) String auth) {
         return response(HttpStatus.OK, reservations.currentReservation(auth));
     }
 
+    /** 예약 전용 토큰으로 해당 예약의 여객을 조회합니다. */
     @GetMapping("/reservations/{id}/passengers")
     ResponseEntity<List<Passenger>> passengers(
             @RequestHeader(value = AUTHORIZATION, required = false) String auth, @PathVariable("id") long id) {
         return response(HttpStatus.OK, reservations.passengers(auth, id));
     }
 
+    /** 예약 전용 토큰으로 해당 예약의 차량을 조회합니다. */
     @GetMapping("/reservations/{id}/vehicles")
     ResponseEntity<List<Vehicle>> vehicles(
             @RequestHeader(value = AUTHORIZATION, required = false) String auth, @PathVariable("id") long id) {
