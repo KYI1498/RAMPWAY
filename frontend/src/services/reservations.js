@@ -1,0 +1,60 @@
+import { http } from './http'
+
+const auth = token => ({ Authorization: `Bearer ${token}` })
+const idPath = id => '/reservations/' + encodeURIComponent(id)
+async function read(url, token, params, signal) {
+  const { data } = await http.get(url, { params, signal, headers: auth(token) })
+  return data
+}
+
+export const listMyReservations = (token, page, signal) => read('/reservations', token, { page, size: 10 }, signal)
+export const getReservation = (token, id, signal) => read(idPath(id), token, undefined, signal)
+export const listReservationPassengers = (token, id, page, signal) => read(idPath(id) + '/passengers', token, { page, size: 10 }, signal)
+export const listReservationVehicles = (token, id, page, signal) => read(idPath(id) + '/vehicles', token, { page, size: 10 }, signal)
+export const getGuestSession = (token, signal) => read('/auth/guest/session', token, undefined, signal)
+export const getGuestReservation = (token, signal) => read('/guest/reservations/me', token, undefined, signal)
+export async function lookupGuestReservation(reservationNumber, email) {
+  const { data } = await http.post('/guest/reservations/lookup', { reservationNumber, email })
+  return data
+}
+export const getReservationOrder = (token, number, signal) => read('/reservations/orders/' + encodeURIComponent(number), token, undefined, signal)
+export const getPayment = (token, id, signal) => read('/payments/' + encodeURIComponent(id), token, undefined, signal)
+export const listPaymentRefunds = (token, id, page, signal) => read('/payments/' + encodeURIComponent(id) + '/refunds', token, { page, size: 10 }, signal)
+export const getRefund = (token, id, signal) => read('/refunds/' + encodeURIComponent(id), token, undefined, signal)
+
+async function requestGuestLookupCode(identifier, email, challengeId) {
+  const { data } = challengeId
+    ? await http.post('/auth/guest/challenges/resend', { challengeId })
+    : await http.post('/auth/guest/challenges', { purpose: 'MANAGE', ...identifier, email })
+  return data
+}
+
+export const requestGuestOrderCode = (orderNumber, email, challengeId) =>
+  requestGuestLookupCode({ orderNumber }, email, challengeId)
+
+export const requestGuestReservationCode = (reservationNumber, email, challengeId) =>
+  requestGuestLookupCode({ reservationNumber }, email, challengeId)
+
+export async function endGuestSession(token) {
+  await http.delete('/auth/guest/session', { headers: auth(token) })
+}
+
+export async function cancelReservation(token, id, reason) {
+  const { data } = await http.post(idPath(id) + '/cancel', reason ? { reason } : {}, { headers: auth(token) })
+  return data
+}
+
+export async function cancelReservationOrder(token, orderNumber, key) {
+  const path = '/reservations/orders/' + encodeURIComponent(orderNumber) + '/cancel'
+  const { data } = await http.post(path, {}, {
+    headers: { ...auth(token), 'Idempotency-Key': key },
+  })
+  return data
+}
+
+export async function requestRefund(token, id, body, idempotencyKey) {
+  const { data } = await http.post('/payments/' + encodeURIComponent(id) + '/refunds', body, {
+    headers: { ...auth(token), 'Idempotency-Key': idempotencyKey },
+  })
+  return data
+}
