@@ -1,0 +1,58 @@
+package com.project.rampway.admin.reservations.controller;
+
+import static com.project.rampway.admin.common.web.HttpResponses.noStore;
+
+import com.project.rampway.admin.common.dto.AdminPage;
+import com.project.rampway.admin.reservations.service.AdminReservationQueries;
+
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
+import java.util.Map;
+
+// 현장 예약·차량 운영 요청을 받아 입력을 검사하고 서비스 처리 결과를 HTTP 응답으로 반환한다.
+@RestController
+@RequestMapping("/api/admin")
+@org.springframework.transaction.annotation.Transactional(
+        readOnly = true,
+        isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+public class AdminReservationController {
+    private final AdminReservationQueries reservations;
+
+    public AdminReservationController(AdminReservationQueries reservations) {
+        this.reservations = reservations;
+    }
+
+    // 관리자가 회원·예약자 구분·상태·생성일로 운영 예약을 조회한다.
+    @GetMapping("/reservations")
+    public ResponseEntity<AdminPage<Map<String, Object>>> reservations(
+            @RequestParam(defaultValue = "") @Size(max = 255) String keyword,
+            @RequestParam(required = false) String bookerType,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate createdDate,
+            @RequestParam(required = false) @Positive Long memberId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return noStore(
+                reservations.reservations(
+                        keyword, bookerType, status, createdDate, memberId, page, size));
+    }
+
+    // 관리자가 예약과 연결 승객·차량·결제 정보를 함께 조회한다.
+    @GetMapping("/reservations/{id}")
+    public ResponseEntity<Map<String, Object>> reservation(@PathVariable @Positive long id) {
+        return noStore(reservations.reservation(id));
+    }
+}

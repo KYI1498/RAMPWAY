@@ -1,0 +1,142 @@
+package com.project.rampway.admin.placement.service;
+
+import com.project.rampway.admin.common.json.JpaJson;
+import com.project.rampway.admin.members.repository.VesselAssignmentRepository;
+import com.project.rampway.admin.reservations.repository.ReservationRepository;
+import com.project.rampway.admin.reservations.repository.ReservationVehicleRepository;
+import com.project.rampway.admin.vessels.repository.VesselDeckRepository;
+import com.project.rampway.admin.vessels.repository.VesselRepository;
+import com.project.rampway.admin.voyages.repository.VoyageRepository;
+import com.project.rampway.admin.voyages.repository.VoyageStopRepository;
+
+import org.springframework.stereotype.Service;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+import java.util.Optional;
+
+// 담당 선박의 제원·갑판·유효 예약 차량을 모아 AI 추천과 배치 검증에 사용할 입력을 구성한다.
+@Service
+public class PlacementInputService {
+    private final VoyageStopRepository stops;
+    private final VoyageRepository voyages;
+    private final VesselRepository vessels;
+    private final VesselDeckRepository decks;
+    private final VesselAssignmentRepository assignments;
+    private final ReservationRepository reservations;
+    private final ReservationVehicleRepository vehicles;
+    private final JpaJson json;
+    private final ObjectMapper mapper;
+
+    public PlacementInputService(
+            VoyageStopRepository stops,
+            VoyageRepository voyages,
+            VesselRepository vessels,
+            VesselDeckRepository decks,
+            VesselAssignmentRepository assignments,
+            ReservationRepository reservations,
+            ReservationVehicleRepository vehicles,
+            JpaJson json,
+            ObjectMapper mapper) {
+        this.stops = stops;
+        this.voyages = voyages;
+        this.vessels = vessels;
+        this.decks = decks;
+        this.assignments = assignments;
+        this.reservations = reservations;
+        this.vehicles = vehicles;
+        this.json = json;
+        this.mapper = mapper;
+    }
+
+    // 활성 선박 배정에 속한 기항지와 배치 변경 가능 상태를 조회한다.
+    public Optional<StopScope> findAssignedStop(long actor, long stop, boolean lock) {
+        return stops.findById(stop)
+                .flatMap(
+                        s ->
+                                (lock
+                                                ? voyages.findByIdForUpdate(s.getVoyageId())
+                                                : voyages.findById(s.getVoyageId()))
+                                        .filter(
+                                                v ->
+                                                        assignments
+                                                                .existsByMemberIdAndVesselIdAndEndedAtIsNull(
+                                                                        actor, v.getVesselId()))
+                                        .map(
+                                                v ->
+                                                        new StopScope(
+                                                                s.getId(),
+                                                                v.getId(),
+                                                                v.getVesselId(),
+                                                                s.getStopOrder(),
+                                                                !List.of(
+                                                                                        "DEPARTED",
+                                                                                        "COMPLETED",
+                                                                                        "CANCELLED")
+                                                                                .contains(
+                                                                                        s
+                                                                                                .getStatus())
+                                                                        && !List.of(
+                                                                                        "COMPLETED",
+                                                                                        "CANCELLED")
+                                                                                .contains(
+                                                                                        v
+                                                                                                .getStatus()))));
+    }
+
+    // 배치 입력에 사용할 선박 제원을 조회한다.
+    public JsonNode findVessel(long id) {
+        return json.view(vessels.findById(id).orElseThrow());
+    }
+
+    // 선박·갑판 구성이 배치 저장 중 바뀌지 않도록 관련 행을 잠근다.
+    public void lockLayout(long id) {
+        vessels.findByIdForUpdate(id).orElseThrow();
+        decks.findByVesselId(id).forEach(d -> decks.findByIdForUpdate(d.getId()).orElseThrow());
+    }
+
+    // 기항지 이후 유효한 예약 차량에 구간 순서·실측 우선 중량을 연결한다.
+    public List<JsonNode> findVehicles(long voyage, int order) {
+        var bookings =
+                reservations.findByVoyageId(voyage).stream()
+                        .filter(
+                                r ->
+                                        List.of("CONFIRMED", "PARTIALLY_CANCELLED")
+                                                        .contains(r.getStatus())
+                                                && r.getAlightingStopOrder() >= order)
+                        .collect(java.util.stream.Collectors.toMap(r -> r.getId(), r -> r));
+        return vehicles.findByVoyageId(voyage).stream()
+                .filter(
+                        v ->
+                                bookings.containsKey(v.getReservationId())
+                                        && List.of("RESERVED", "CHECKED_IN", "LOADED")
+                                                .contains(v.getStatus()))
+                .map(
+                        v -> {
+                            var result = (tools.jackson.databind.node.ObjectNode) json.view(v);
+                            var booking = bookings.get(v.getReservationId());
+                            result.put("boardingStopOrder", booking.getBoardingStopOrder());
+                            result.put("alightingStopOrder", booking.getAlightingStopOrder());
+                            result.set(
+                                    "weightKg",
+                                    mapper.valueToTree(
+                                            v.getActualWeightKg() == null
+                                                    ? v.getWeightKg()
+                                                    : v.getActualWeightKg()));
+                            return (JsonNode) result;
+                        })
+                .toList();
+    }
+
+    // 배치 대상 선박에서 ACTIVE인 갑판만 조회한다.
+    public List<JsonNode> findActiveDecks(long id) {
+        return decks.findByVesselId(id).stream()
+                .filter(d -> "ACTIVE".equals(d.getStatus()))
+                .map(json::view)
+                .toList();
+    }
+
+    public record StopScope(long id, long voyage, long vessel, int order, boolean writable) {}
+}
