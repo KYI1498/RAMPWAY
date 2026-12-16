@@ -1,0 +1,155 @@
+.fare-page {
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-ink));
+}
+
+.fare-shell {
+  padding-block: 24px 64px;
+}
+
+.fare-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: rgb(var(--v-theme-muted));
+  font-size: 14px;
+}
+
+.fare-shell h1 {
+  margin: 24px 0 8px;
+  font-size: clamp(32px, 4vw, 48px);
+}
+
+.fare-intro,
+.fare-rule {
+  margin: 0;
+  color: rgb(var(--v-theme-muted));
+}
+
+.fare-directions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+  border-bottom: 1px solid rgb(var(--v-theme-border));
+}
+
+.fare-directions button {
+  min-height: 48px;
+  padding: 8px 24px;
+  border-bottom: 2px solid transparent;
+  color: inherit;
+}
+
+.fare-directions button:hover,
+.fare-directions button[aria-pressed='true'] {
+  color: rgb(var(--v-theme-secondary));
+}
+
+.fare-directions button[aria-pressed='true'] {
+  border-bottom-color: var(--color-secondary);
+  font-weight: 700;
+}
+
+.fare-island-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.fare-island-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fare-island-picker .ui-dropdown {
+  min-inline-size: 104px;
+}
+
+.fare-island-picker .ui-dropdown__trigger {
+  min-height: 40px;
+  gap: 8px;
+}
+
+.fare-path {
+  margin: 16px 0 8px;
+}
+
+.fare-rule {
+  font-size: 14px;
+}
+
+.fare-section {
+  margin-top: 32px;
+}
+
+.fare-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.fare-section-heading h2 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.fare-section-heading span {
+  color: rgb(var(--v-theme-muted));
+  font-size: 14px;
+}
+
+.fare-page .ui-table thead th {
+  color: rgb(var(--v-theme-ink));
+}
+
+.fare-page .fare-passenger-table :is(th, td),
+.fare-page .fare-vehicle-table .ui-table :is(th, td) {
+  text-align: center;
+}
+
+.fare-passenger-table .fare-column-group,
+.fare-vehicle-table .ui-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(5)) {
+  border-inline-start: 1px solid rgb(var(--v-theme-border));
+}
+
+.fare-page .ui-table tbody th {
+  background: rgb(var(--v-theme-surface));
+  color: inherit;
+}
+
+.fare-page .is-numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.fare-section > .fare-rule {
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .fare-directions button {
+    padding-inline: 8px;
+  }
+}
+
+.fare-notes {
+  display: grid;
+  gap: 5px;
+  margin-top: 16px;
+  padding-inline-start: 20px;
+  list-style: disc;
+  color: rgb(var(--v-theme-muted));
+}
+
+.fare-page .fare-passenger-table .fare-vehicle-name {
+  min-width: 240px;
+  max-width: 400px;
+  text-align: start;
+  white-space: normal;
+}

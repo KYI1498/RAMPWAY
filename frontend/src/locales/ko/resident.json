@@ -1,0 +1,22 @@
+{
+  "resident": {
+    "application": "최근 신청",
+    "eligibility": "도서민 자격",
+    "rejectionReason": "반려 사유",
+    "noApplication": "신청 내역이 없어요.",
+    "noEligibility": "확인된 도서민 자격이 없어요.",
+    "validUntil": "유효기간",
+    "port": "거주지 항구",
+    "noPorts": "신청 가능한 항구가 없어요.",
+    "apply": "인증 신청",
+    "renew": "갱신 신청",
+    "retry": "다시 조회",
+    "states": {
+      "PENDING": "심사 중",
+      "APPROVED": "승인",
+      "REJECTED": "반려",
+      "ACTIVE": "유효",
+      "EXPIRED": "만료"
+    }
+  }
+}
