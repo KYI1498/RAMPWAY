@@ -248,7 +248,7 @@ public class VehicleOperationQueries {
                                             p == null ? null : p.getVesselDeckId(),
                                             p == null ? null : p.getXMm(),
                                             p == null ? null : p.getYMm(),
-                                            p == null ? null : p.getRotationDeg());
+                                            0);
                                 })
                         .toList();
         return new PageImpl<>(rows, page, all.size());

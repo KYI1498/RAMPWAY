@@ -44,7 +44,9 @@ public class NoticeService {
     public PageResponse<NoticeDtos.NoticeItem> list(Integer page, String category, String keyword, SearchField field) {
         boolean searchTitle = field != SearchField.CONTENT;
         boolean searchBody = field != SearchField.TITLE;
-        return PageResponse.from(notices.searchPublished(blankToNull(category), blankToNull(keyword),
+        // 빈 검색어도 문자열로 전달해 PostgreSQL이 lower()의 인자 타입을 올바르게 처리하게 한다.
+        String searchKeyword = keyword == null ? "" : keyword.strip();
+        return PageResponse.from(notices.searchPublished(blankToNull(category), searchKeyword,
                 searchTitle, searchBody, Instant.now(), ListPaging.request(page))
                 .map(notice -> new NoticeDtos.NoticeItem(notice.getId(), notice.getCategory(), notice.getTitle(),
                         Boolean.TRUE.equals(notice.getIsPinned()), notice.getPublishedAt(), notice.getViewCount())));

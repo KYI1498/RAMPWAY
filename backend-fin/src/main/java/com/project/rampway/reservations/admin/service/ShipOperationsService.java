@@ -243,7 +243,7 @@ public class ShipOperationsService {
                         .put("deckId", request.deckId())
                         .put("xMm", request.xMm())
                         .put("yMm", request.yMm())
-                        .put("rotationDeg", request.rotationDeg());
+                        .put("rotationDeg", 0);
         var previous = vehicleEvents.findByIdempotencyKey(key);
         if (previous.isPresent()) {
             var e = previous.get();
@@ -251,7 +251,7 @@ public class ShipOperationsService {
                     && e.getActorId() == actor
                     && e.getVoyageStopId().equals(request.voyageStopId())
                     && "POSITION".equals(e.getEventType())
-                    && e.getDetails().path("position").equals(json.persist(position)))
+                    && ReservationVehicle.fixPositionRotation(e.getDetails().path("position")).equals(json.persist(position)))
                 return event(e);
             throw conflict("IDEMPOTENCY_KEY_CONFLICT", "다른 작업에 사용한 요청 키입니다.");
         }
@@ -332,7 +332,20 @@ public class ShipOperationsService {
                 e.getActorId(),
                 e.getEventType(),
                 time(e.getOccurredAt()),
-                json.view(e.getDetails()));
+                json.view(positionDetails(e)));
+    }
+
+    // 과거 위치 변경 이력에서도 반환 각도를 현재 계약으로 맞춘다.
+    private com.fasterxml.jackson.databind.JsonNode positionDetails(VehicleEvent event) {
+        var details = event.getDetails();
+        if (!"POSITION".equals(event.getEventType())
+                || !(details instanceof com.fasterxml.jackson.databind.node.ObjectNode object)) {
+            return details;
+        }
+        var result = object.deepCopy();
+        if (object.has("position")) result.set("position", ReservationVehicle.fixPositionRotation(object.get("position")));
+        if (object.has("previousPosition")) result.set("previousPosition", ReservationVehicle.fixPositionRotation(object.get("previousPosition")));
+        return result;
     }
 
     private static OffsetDateTime time(Instant at) {
@@ -382,7 +395,7 @@ public class ShipOperationsService {
             @NotNull @Positive Long deckId,
             @NotNull @PositiveOrZero Integer xMm,
             @NotNull @PositiveOrZero Integer yMm,
-            @NotNull @Min(0) @Max(359) Integer rotationDeg) {}
+            Integer rotationDeg) {}
 
     public record CurrentPosition(long reservationVehicleId, JsonNode actualPosition) {}
 

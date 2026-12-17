@@ -191,13 +191,12 @@ public class PlacementPlanService {
                         && !"TEMP_EXIT".equals(v.getYardState()));
     }
 
-    private boolean at(ReservationVehicle v, long deck, int x, int y, int rotation) {
+    private boolean at(ReservationVehicle v, long deck, int x, int y) {
         var p = v.getActualPosition();
         return p != null
                 && p.path("deckId").asLong() == deck
                 && p.path("xMm").asInt(Integer.MIN_VALUE) == x
-                && p.path("yMm").asInt(Integer.MIN_VALUE) == y
-                && p.path("rotationDeg").asInt(Integer.MIN_VALUE) == rotation;
+                && p.path("yMm").asInt(Integer.MIN_VALUE) == y;
     }
 
     // 예약 구간·차량·갑판·계근과 이미 선적한 차량의 고정 좌표를 검사하여 계획 좌표를 저장한다.
@@ -210,7 +209,6 @@ public class PlacementPlanService {
             long deckId,
             int x,
             int y,
-            int rotation,
             Integer load,
             Integer unload,
             boolean fixed,
@@ -222,7 +220,7 @@ public class PlacementPlanService {
                 || !"ACTIVE".equals(d.getStatus())
                 || !eligible(v, order)
                 || (!"VIRTUAL".equals(require(id).getExecutionMode()) && !ready(v, order))
-                || ("LOADED".equals(v.getStatus()) && (!fixed || !at(v, deckId, x, y, rotation))))
+                || ("LOADED".equals(v.getStatus()) && (!fixed || !at(v, deckId, x, y))))
             return 0;
         var p = VehiclePlacement.createForAdmin();
         p.setPlacementPlanId(id);
@@ -230,7 +228,6 @@ public class PlacementPlanService {
         p.setVesselDeckId(deckId);
         p.setXMm(x);
         p.setYMm(y);
-        p.setRotationDeg(rotation);
         p.setLengthMm(v.getLengthMm());
         p.setWidthMm(v.getWidthMm());
         p.setHeightMm(v.getHeightMm());
@@ -335,8 +332,7 @@ public class PlacementPlanService {
                                                     v,
                                                     p.getVesselDeckId(),
                                                     p.getXMm(),
-                                                    p.getYMm(),
-                                                    p.getRotationDeg()))) return true;
+                                                    p.getYMm()))) return true;
         }
         return false;
     }

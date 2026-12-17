@@ -355,8 +355,26 @@ public class ReservationVehicle {
         this.scaleCode = scaleCode;
     }
 
+    // 기존 좌표의 각도도 응답에 노출할 때 0으로 통일한다.
+    public JsonNode getActualPosition() {
+        return fixPositionRotation(actualPosition);
+    }
+
     public void setActualPosition(JsonNode actualPosition) {
-        this.actualPosition = actualPosition;
+        this.actualPosition = fixPositionRotation(actualPosition);
+    }
+
+    @PrePersist
+    @PreUpdate
+    private void fixStoredPositionRotation() {
+        actualPosition = fixPositionRotation(actualPosition);
+    }
+
+    public static JsonNode fixPositionRotation(JsonNode position) {
+        if (!(position instanceof com.fasterxml.jackson.databind.node.ObjectNode object)) return position;
+        JsonNode rotation = object.get("rotationDeg");
+        if (rotation != null && rotation.isIntegralNumber() && rotation.bigIntegerValue().signum() == 0) return position;
+        return object.deepCopy().put("rotationDeg", 0);
     }
 
     public void setAllocatedSpacePool(String allocatedSpacePool) {

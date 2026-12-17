@@ -9,8 +9,6 @@ import com.project.rampway.security.AdminRole;
 
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -81,7 +79,7 @@ public class PlacementService {
             @NotNull @Positive Long deckId,
             @NotNull @PositiveOrZero Integer xMm,
             @NotNull @PositiveOrZero Integer yMm,
-            @NotNull @Min(0) @Max(359) Integer rotationDeg,
+            Integer rotationDeg,
             boolean isFixed,
             @Positive Integer loadingOrder,
             @Positive Integer unloadingOrder) {}
@@ -119,7 +117,7 @@ public class PlacementService {
                 .put("lengthUnit", "mm")
                 .put("rotationUnit", "deg")
                 .put("minRotationDeg", 0)
-                .put("maxRotationDeg", 359);
+                .put("maxRotationDeg", 0);
 
         Long selected =
                 planId == null ? placementPlans.findApprovedId(stopId).orElse(null) : planId;
@@ -145,7 +143,7 @@ public class PlacementService {
                 position.set("deckId", placement.get("vesselDeckId"));
                 position.set("xMm", placement.get("xMm"));
                 position.set("yMm", placement.get("yMm"));
-                position.set("rotationDeg", placement.get("rotationDeg"));
+                position.put("rotationDeg", 0);
                 positions.put(placement.path("reservationVehicleId").asLong(), position);
             }
         } else {
@@ -513,7 +511,6 @@ public class PlacementService {
                     || move.deckId == null
                     || move.xMm == null
                     || move.yMm == null
-                    || move.rotationDeg == null
                     || !seen.add(move.reservationVehicleId)) {
                 throw conflict(
                         "INVALID_PLACEMENT",
@@ -529,7 +526,6 @@ public class PlacementService {
                             move.deckId,
                             move.xMm,
                             move.yMm,
-                            move.rotationDeg,
                             move.loadingOrder,
                             move.unloadingOrder,
                             move.isFixed,

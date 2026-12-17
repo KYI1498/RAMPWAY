@@ -70,7 +70,22 @@ public class VehiclePlacement {
 
     // rotation_deg 컬럼에 매핑한다.
     @Column(name = "rotation_deg")
-    private Integer rotationDeg;
+    private Integer rotationDeg = 0;
+
+    // 기존에 다른 값으로 저장된 배치도 응답에서는 고정 각도를 사용한다.
+    public Integer getRotationDeg() {
+        return 0;
+    }
+
+    public void setRotationDeg(Integer ignored) {
+        rotationDeg = 0;
+    }
+
+    @PrePersist
+    @PreUpdate
+    private void fixRotation() {
+        rotationDeg = 0;
+    }
 
     // length_mm 컬럼에 매핑한다.
     @Column(name = "length_mm", nullable = false)

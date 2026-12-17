@@ -31,17 +31,17 @@ public interface NoticeRepository extends JpaRepository<Notice, Long>, JpaSpecif
     Optional<Notice> findByIdAndDeletedAtIsNullAndStatusAndPublishedAtLessThanEqual(
             Long id, String status, Instant now);
 
-    // 공개 범위를 먼저 적용하고 선택된 제목·본문 영역만 부분 문자열로 검색한다.
+    // 공개 범위를 먼저 적용한다. NULL 검색어도 PostgreSQL lower(bytea) 오류 없이 문자열로 처리한다.
     @org.springframework.data.jpa.repository.Query("""
             select b from Notice b where b.deletedAt is null and b.status = 'PUBLISHED' and b.publishedAt <= :now
               and (:category is null or b.category = :category)
-              and (:keyword is null
-                or (:searchTitle = true and locate(lower(:keyword), lower(b.title)) > 0)
-                or (:searchBody = true and locate(lower(:keyword), lower(b.content)) > 0))
+              and (cast(:keyword as string) is null
+                or (:searchTitle = true and locate(lower(cast(:keyword as string)), lower(b.title)) > 0)
+                or (:searchBody = true and locate(lower(cast(:keyword as string)), lower(b.content)) > 0))
             order by b.isPinned desc, b.publishedAt desc, b.id desc
             """)
     org.springframework.data.domain.Page<Notice> searchPublished(String category, String keyword,
-            boolean searchTitle, boolean searchBody, java.time.Instant now, org.springframework.data.domain.Pageable pageable);
+                                                                 boolean searchTitle, boolean searchBody, java.time.Instant now, org.springframework.data.domain.Pageable pageable);
 
     // 관리자 업무에서 쓰던 검색과 잠금을 공용 저장소로 제공한다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
