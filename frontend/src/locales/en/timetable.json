@@ -1,0 +1,10 @@
+{
+  "timetable": {
+    "description": "Shows sailings registered for the selected date. All times are in Korea Standard Time.",
+    "trip": "Sailing",
+    "tripNumber": "Sailing {number}",
+    "departure": "{port} departure",
+    "stop": "{port} arrival / departure",
+    "arrival": "{port} arrival"
+  }
+}

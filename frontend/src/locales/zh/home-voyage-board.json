@@ -1,0 +1,20 @@
+{
+  "homeVoyageBoard": {
+    "more": "查看更多",
+    "intro": "按出发港查看各航班的运行状态。",
+    "sailingDate": "航行日期",
+    "search": "查询",
+    "results": "{date} · {count} 班",
+    "scheduleOnly": "常规时刻表 · 暂未接入实时状态",
+    "title": "航班信息板",
+    "date": "日期",
+    "origin": "出发港",
+    "departure": "出发时间",
+    "vessel": "船名",
+    "stops": "停靠港",
+    "status": "航班状态",
+    "planned": "根据今天的常规时刻表显示。实时状态尚未确认。",
+    "unconfirmed": "待确认",
+    "pending": "状态未确认"
+  }
+}

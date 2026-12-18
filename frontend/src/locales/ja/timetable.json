@@ -1,0 +1,10 @@
+{
+  "timetable": {
+    "description": "選択した日に登録されている運航便を表示します。時刻はすべて韓国標準時です。",
+    "trip": "便",
+    "tripNumber": "第{number}便",
+    "departure": "{port} 出発",
+    "stop": "{port} 到着 / 出発",
+    "arrival": "{port} 到着"
+  }
+}

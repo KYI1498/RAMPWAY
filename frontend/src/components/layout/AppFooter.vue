@@ -1,0 +1,19 @@
+<script setup>
+import { useI18n } from 'vue-i18n'
+import { faqRoute } from '../../constants/navigation'
+const { t } = useI18n()
+</script>
+
+<template>
+  <footer class="app-footer">
+    <div class="shell footer-inner">
+      <strong>RAMPWAY</strong>
+      <nav :aria-label="t('footer.label')">
+        <a href="#">{{ t('footer.terms') }}</a>
+        <a href="#">{{ t('footer.privacy') }}</a>
+        <RouterLink :to="faqRoute">{{ t('footer.faq') }}</RouterLink>
+      </nav>
+      <p>{{ t('footer.copyright') }}</p>
+    </div>
+  </footer>
+</template>

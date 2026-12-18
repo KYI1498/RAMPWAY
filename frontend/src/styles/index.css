@@ -1,0 +1,41 @@
+@import './base/index.css';
+@import './components/index.css';
+@import './layouts/index.css';
+@import './pages/home.css';
+@import './pages/voyage-details.css';
+@import './pages/voyage-fares.css';
+@import './pages/island-details.css';
+@import './pages/auth.css';
+@import './pages/mypage.css';
+@import './pages/notices.css';
+@import './pages/support.css';
+@import './pages/booking.css';
+@import './pages/voyage-status.css';
+@import './pages/resources.css';
+
+.ui-field-error {
+  display: block;
+  margin-block: 4px 2px;
+  color: #a92331;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+:is(.v-theme--rampwayDark, .admin-dark) .ui-field-error {
+  color: #ffb2bc;
+}
+
+#app [data-rampway-invalid]:not([type='checkbox'], [type='radio']) {
+  border-color: #c33443;
+}
+
+#app [data-rampway-invalid]:focus-visible {
+  outline: 2px solid #c33443;
+  outline-offset: 2px;
+}
+
+#app :is(.v-theme--rampwayDark, .admin-dark) [data-rampway-invalid] {
+  border-color: #ffb2bc;
+  outline-color: #ffb2bc;
+}

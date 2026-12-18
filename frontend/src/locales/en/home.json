@@ -1,0 +1,44 @@
+{
+  "hero": {
+    "previous": "Previous banner",
+    "next": "Next banner",
+    "vehicleTitle": "Take your car on an island getaway",
+    "vehicleDescription": "Bring your car aboard and explore the island at your own pace.",
+    "play": "Play banners",
+    "pause": "Pause banners",
+    "show": "Show banner {number}",
+    "title": "People and vehicles,\ntoward a new route.",
+    "description": "From booking to boarding,\ntravel with RAMPWAY."
+  },
+  "action": {
+    "booking": "Book Tickets",
+    "bookingDesc": "Choose a route and date to book your ferry tickets.",
+    "lookup": "Find Reservations",
+    "lookupDesc": "View or change your ferry reservation.",
+    "label": "Ferry ticket services"
+  },
+  "island": {
+    "title": "Explore Islands",
+    "description": "Discover Incheon and its nearby islands.",
+    "incheon": "Incheon",
+    "jawol": "Jawol",
+    "seungbong": "Seungbong",
+    "daeijak": "Daeijak",
+    "soijak": "Soijak"
+  },
+  "notice": {
+    "title": "Notices",
+    "more": "View all",
+    "schedule": "Sailing schedule update",
+    "system": "System maintenance",
+    "usage": "Travel guidelines",
+    "sample": "Sample notices"
+  },
+  "support": {
+    "label": "Customer Support",
+    "title": "Help and Travel Information",
+    "description": "Find answers to common questions.",
+    "faq": "Frequently Asked Questions",
+    "inquiry": "Contact Us"
+  }
+}

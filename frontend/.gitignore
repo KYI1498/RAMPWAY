@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.*
+*.[eE][nN][vV]
+*.[mM][dD]
+*.[mM][aA][rR][kK][dD][oO][wW][nN]
+*.local

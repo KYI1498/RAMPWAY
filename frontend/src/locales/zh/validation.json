@@ -1,0 +1,13 @@
+{
+  "validation": {
+    "required": "请填写此项。",
+    "choose": "请选择一项。",
+    "check": "请勾选此项。",
+    "email": "请输入有效的电子邮件地址。",
+    "minLength": "请输入至少 {count} 个字符。",
+    "maxLength": "请输入不超过 {count} 个字符。",
+    "minimum": "请输入大于或等于 {value} 的值。",
+    "maximum": "请输入小于或等于 {value} 的值。",
+    "format": "请检查输入格式。"
+  }
+}
