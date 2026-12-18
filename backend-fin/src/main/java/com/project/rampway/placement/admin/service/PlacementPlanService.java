@@ -226,8 +226,8 @@ public class PlacementPlanService {
         p.setPlacementPlanId(id);
         p.setReservationVehicleId(vehicle);
         p.setVesselDeckId(deckId);
-        p.setXMm(x);
-        p.setYMm(y);
+        p.setXMm(BigDecimal.valueOf(x));
+        p.setYMm(BigDecimal.valueOf(y));
         p.setLengthMm(v.getLengthMm());
         p.setWidthMm(v.getWidthMm());
         p.setHeightMm(v.getHeightMm());
@@ -331,8 +331,8 @@ public class PlacementPlanService {
                                             && at(
                                                     v,
                                                     p.getVesselDeckId(),
-                                                    p.getXMm(),
-                                                    p.getYMm()))) return true;
+                                                    p.getXMm().intValue(),
+                                                    p.getYMm().intValue()))) return true;
         }
         return false;
     }

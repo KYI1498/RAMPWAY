@@ -1,8 +1,5 @@
 package com.project.rampway.placement.entity;
 
-import static java.time.temporal.ChronoUnit.MICROS;
-import org.hibernate.annotations.DynamicUpdate;
-
 import com.project.rampway.reservations.entity.ReservationVehicle;
 import com.project.rampway.vessels.entity.VesselDeck;
 import jakarta.persistence.*;
@@ -61,12 +58,12 @@ public class VehiclePlacement {
     private Long vesselDeckId;
 
     // x_mm 컬럼에 매핑한다.
-    @Column(name = "x_mm", nullable = false)
-    private Integer xMm;
+    @Column(name = "x_mm")
+    private BigDecimal xMm;
 
     // y_mm 컬럼에 매핑한다.
-    @Column(name = "y_mm", nullable = false)
-    private Integer yMm;
+    @Column(name = "y_mm")
+    private BigDecimal yMm;
 
     // rotation_deg 컬럼에 매핑한다.
     @Column(name = "rotation_deg")

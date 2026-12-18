@@ -22,6 +22,6 @@ public record VehicleProgress(
         Integer loadingOrder,
         Integer unloadingOrder,
         Long vesselDeckId,
-        Integer xMm,
-        Integer yMm,
+        BigDecimal xMm,
+        BigDecimal yMm,
         Integer rotationDeg) {}
