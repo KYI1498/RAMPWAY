@@ -1,0 +1,2 @@
+PASS LOCK fixtures=62 visits=310 reservations=1954 fixed=1492
+PASS independent serialized evidence fixtures=62 events=3908

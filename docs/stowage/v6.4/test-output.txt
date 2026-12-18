@@ -1,0 +1,102 @@
+PASS threshold and formula checks
+PASS baseline matching, fixed set and budget
+PASS scenario=MIXED15 profile=LEGACY ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_0 profile=LEGACY ratio=0.80 selected=HYBRID rows=4
+PASS scenario=DEMAND_1 profile=LEGACY ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=DEMAND_2 profile=LEGACY ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_3 profile=LEGACY ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_4 profile=LEGACY ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_5 profile=LEGACY ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_6 profile=LEGACY ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=CAP_SMALL_35 profile=LEGACY ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_SMALL_36 profile=LEGACY ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_MEDIUM_30 profile=LEGACY ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_MEDIUM_31 profile=LEGACY ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_LARGE_20 profile=LEGACY ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_LARGE_21 profile=LEGACY ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=FIXED_SEARCH profile=LEGACY ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=FIXED_BASELINE profile=LEGACY ratio=0.80 selected=null rows=4
+PASS scenario=MIXED15 profile=LEGACY ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_0 profile=LEGACY ratio=1.00 selected=HYBRID rows=4
+PASS scenario=DEMAND_1 profile=LEGACY ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=DEMAND_2 profile=LEGACY ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_3 profile=LEGACY ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_4 profile=LEGACY ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_5 profile=LEGACY ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_6 profile=LEGACY ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=CAP_SMALL_35 profile=LEGACY ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_SMALL_36 profile=LEGACY ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_MEDIUM_30 profile=LEGACY ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_MEDIUM_31 profile=LEGACY ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_LARGE_20 profile=LEGACY ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_LARGE_21 profile=LEGACY ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=FIXED_SEARCH profile=LEGACY ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=FIXED_BASELINE profile=LEGACY ratio=1.00 selected=null rows=4
+PASS scenario=MIXED15 profile=PDF_REFERENCE ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_0 profile=PDF_REFERENCE ratio=0.80 selected=HYBRID rows=4
+PASS scenario=DEMAND_1 profile=PDF_REFERENCE ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=DEMAND_2 profile=PDF_REFERENCE ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_3 profile=PDF_REFERENCE ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_4 profile=PDF_REFERENCE ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_5 profile=PDF_REFERENCE ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_6 profile=PDF_REFERENCE ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=CAP_SMALL_35 profile=PDF_REFERENCE ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_SMALL_36 profile=PDF_REFERENCE ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_MEDIUM_30 profile=PDF_REFERENCE ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_MEDIUM_31 profile=PDF_REFERENCE ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_LARGE_20 profile=PDF_REFERENCE ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_LARGE_21 profile=PDF_REFERENCE ratio=0.80 selected=CAPACITY_FIRST rows=4
+PASS scenario=FIXED_SEARCH profile=PDF_REFERENCE ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=FIXED_BASELINE profile=PDF_REFERENCE ratio=0.80 selected=BALANCE_FIRST rows=4
+PASS scenario=MIXED15 profile=PDF_REFERENCE ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_0 profile=PDF_REFERENCE ratio=1.00 selected=HYBRID rows=4
+PASS scenario=DEMAND_1 profile=PDF_REFERENCE ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=DEMAND_2 profile=PDF_REFERENCE ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_3 profile=PDF_REFERENCE ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_4 profile=PDF_REFERENCE ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_5 profile=PDF_REFERENCE ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=DEMAND_6 profile=PDF_REFERENCE ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=CAP_SMALL_35 profile=PDF_REFERENCE ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_SMALL_36 profile=PDF_REFERENCE ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_MEDIUM_30 profile=PDF_REFERENCE ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_MEDIUM_31 profile=PDF_REFERENCE ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_LARGE_20 profile=PDF_REFERENCE ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=CAP_LARGE_21 profile=PDF_REFERENCE ratio=1.00 selected=CAPACITY_FIRST rows=4
+PASS scenario=FIXED_SEARCH profile=PDF_REFERENCE ratio=1.00 selected=BALANCE_FIRST rows=4
+PASS scenario=FIXED_BASELINE profile=PDF_REFERENCE ratio=1.00 selected=BALANCE_FIRST rows=4
+TOTAL scenario_rows=256 assertion_checks=579
+
+# V63 boundary
+PASS weight equal, below, above and single overweight SYNTHETIC
+PASS clearance exactly 600 accepted, 599 rejected
+PASS width height length and maneuver boundaries
+PASS exact maximum length, width and height accepted
+PASS duplicate IDs rejected
+PASS unloading order violation rejected
+PASS fixed position moved rejected
+PASS deterministic fixed9
+PASS wide lane not independently penalized
+BOUNDARY_TOTAL pass=9 fail=0
+
+# V64 formula
+PASS hand-computed segment max/mean, empty, AUTO repeat and fixed-set failure reason
+
+# V64 stops
+PASS stop results=24 fixed-position validation
+
+# V63 original performance regression (expected exit 1)
+REFERENCE_REFINED LEGACY maxE=0.07967775
+FAIL fixed9 LEGACY baseline=0.07967775 current=0.08790613 change=10.33%
+REFERENCE_REFINED PDF_REFERENCE maxE=0.07828879
+PASS fixed9 PDF_REFERENCE baseline=0.23145545 current=0.07178279 change=-68.99%
+REGRESSION_TOTAL pass=1 fail=1
+
+# Repeated execution timings
+CAPACITY_FIRST repeats=3 median_ms=727.937 max_ms=1271.258
+HYBRID repeats=3 median_ms=1973.514 max_ms=3146.598
+BALANCE_FIRST repeats=3 median_ms=1112.579 max_ms=1164.150
+AUTO repeats=3 median_ms=2649.476 max_ms=3032.415
+# Additional scenarios
+passengers20_truck25t2 total_kg=109940 cargo_ratio=0.709296 max_vehicle_ratio=0.354648 preferred=BALANCE_FIRST selected=CAPACITY_FIRST placed=21 score=0.56667667
+equal_weight_concentrated total_kg=10000 cargo_ratio=0.500000 max_vehicle_ratio=0.500000 preferred=BALANCE_FIRST selected=BALANCE_FIRST placed=3 score=0.00000000
+equal_weight_spread total_kg=10000 cargo_ratio=0.500000 max_vehicle_ratio=0.250000 preferred=BALANCE_FIRST selected=BALANCE_FIRST placed=4 score=0.00000000

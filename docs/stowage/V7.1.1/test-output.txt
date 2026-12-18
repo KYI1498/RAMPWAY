@@ -1,0 +1,180 @@
+javac 21.0.12
+Compilation PASS
+PASS experiments validated=126 fixed_not_found=4
+PASS S1 REACTIVE invariants and terminal zero accepted=45/49
+PASS S1 LOOKAHEAD_1 invariants and terminal zero accepted=47/49
+PASS S1 FULL_VOYAGE invariants and terminal zero accepted=48/49
+PASS S2 REACTIVE invariants and terminal zero accepted=31/33
+PASS S2 LOOKAHEAD_1 invariants and terminal zero accepted=33/33
+PASS S2 FULL_VOYAGE invariants and terminal zero accepted=33/33
+PASS S1 REACTIVE invariants and terminal zero accepted=45/49
+PASS S1 LOOKAHEAD_1 invariants and terminal zero accepted=48/49
+PASS S1 FULL_VOYAGE invariants and terminal zero accepted=48/49
+PASS S2 REACTIVE invariants and terminal zero accepted=33/33
+PASS S2 LOOKAHEAD_1 invariants and terminal zero accepted=33/33
+PASS S2 FULL_VOYAGE invariants and terminal zero accepted=33/33
+PASS S3 weight arithmetic
+PASS S3 pending weight occupied
+PASS S3 pending rejected UNCONFIRMED_UNLOAD
+PASS S3 actual load after event
+PASS S4 exact footprint reuse
+PASS S5 fragmented accessible lanes
+PASS S6 tall BUS
+PASS S6 tall PUMP
+PASS S6 tall TRAILER
+PASS S6 mixers 2
+PASS S6 mixers 4
+PASS S6 two mixers same lane
+PASS S6 height 2999 25100
+PASS S6 height 2999 25101
+PASS S6 height 3000 25100
+PASS S6 height 3000 25101
+PASS S6 height 3001 25100
+PASS S6 height 3001 25101 rejected HEIGHT_LIMIT: COVERED_STERN
+PASS S7 exit inversion rejected Exit order
+PASS S7 alternate lane
+PASS S7 blocked actual unload rejected BLOCKED_UNLOAD
+PASS S7 failed unload retained
+PASS S8 heavy limit restored
+PASS S9 bias fixed and alternatives
+PASS S10 confirmed set held
+PASS Events pending blocks advance rejected UNCONFIRMED_UNLOAD
+PASS Events no release on failure rejected HOLD
+PASS Events discharge preserved after failure
+PASS Events return to same port
+PASS Events ID reuse rejected Reused ID
+PASS Events unknown rejected Unknown unload
+PASS Events wrong stop rejected Wrong visit
+PASS Events OD rejected Invalid vehicle
+PASS Events unknown board rejected Unplanned load
+PASS Events load idempotent
+PASS Events moved rejected FIXED_CONFLICT or ledger mismatch
+PASS Events missing rejected FIXED_CONFLICT or ledger mismatch
+PASS Events duplicate rejected FIXED_CONFLICT or ledger mismatch
+PASS Events exact cap
+PASS Events cap+1 rejected Weight or moment
+PASS Events revisit empty add cancel
+PASS V681 B CAP_SMALL_60 count=48
+PASS V681 B CAP_MEDIUM_45 count=38
+PASS V681 B CAP_LARGE_40 count=26
+PASS V681 B DEMAND_0 count=27
+PASS V681 B DEMAND_1 count=24
+PASS V681 B DEMAND_2 count=16
+PASS V681 B fixed 12/12
+PASS S1 LEGACY INPUT V7 0 necessary bounds for simultaneous set
+PASS S1 LEGACY REACTIVE V7 0 validated admission including diagnostics 45/49 missing [33, 34, 35, 45]
+PASS S1 LEGACY LOOKAHEAD_1 V7 0 validated admission including diagnostics 47/49 missing [41, 45]
+PASS S1 LEGACY FULL_VOYAGE V7 0 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE FIXED 8 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE FIXED 16 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE FIXED 32 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE SCALED 8 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE SCALED 16 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE SCALED 32 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE INPUT V7 0 necessary bounds for simultaneous set
+PASS S1 PDF_REFERENCE REACTIVE V7 0 validated admission including diagnostics 45/49 missing [33, 34, 35, 45]
+PASS S1 PDF_REFERENCE LOOKAHEAD_1 V7 0 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE FULL_VOYAGE V7 0 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 8 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 16 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 32 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 8 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 16 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 32 validated admission including diagnostics 48/49 missing [45]
+PASS S2 LEGACY REACTIVE V7 0 validated admission including diagnostics 31/33 missing [31, 32]
+PASS S2 LEGACY LOOKAHEAD_1 V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY FULL_VOYAGE V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE FIXED 8 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE FIXED 16 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE FIXED 32 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE SCALED 8 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE SCALED 16 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE SCALED 32 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE REACTIVE V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE LOOKAHEAD_1 V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE FULL_VOYAGE V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 8 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 16 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 32 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 8 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 16 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 32 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 32 60 original regressions confirmed in baseline/test-results.csv
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 pruning seed retained
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 replan requests []
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 replan requests [Vehicle[id=2, type=SMALL, priority=GENERAL, length=3595, width=1595, height=1460, kg=2000.0, board=1, exit=2]]
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 replan requests [Vehicle[id=2, type=SMALL, priority=GENERAL, length=3595, width=1595, height=1460, kg=1003.0, board=1, exit=2], Vehicle[id=3, type=SMALL, priority=GENERAL, length=3595, width=1595, height=1460, kg=1003.0, board=1, exit=2]]
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 unconfirmed retained
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 duplicate events and revisit
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 invalid OD
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 equal score distinct states
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 no same-visit loaded input
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 prediction isolated
+PASS V71 tests=49 selected fixed checks=5979
+NORMAL=62 UNKNOWN=0 EXCEPTION=2
+PASS S2 681 LEGACY completed=7/8
+PASS S2 681 PDF_REFERENCE completed=8/8
+PASS NORMAL_01 71101 LEGACY completed=8/8
+PASS NORMAL_01 71101 PDF_REFERENCE completed=8/8
+PASS NORMAL_01 71102 LEGACY completed=8/8
+PASS NORMAL_01 71102 PDF_REFERENCE completed=8/8
+PASS NORMAL_01 91704 LEGACY completed=8/8
+PASS NORMAL_01 91704 PDF_REFERENCE completed=8/8
+PASS NORMAL_02 71101 LEGACY completed=8/8
+PASS NORMAL_02 71101 PDF_REFERENCE completed=8/8
+PASS NORMAL_02 71102 LEGACY completed=8/8
+PASS NORMAL_02 71102 PDF_REFERENCE completed=8/8
+PASS NORMAL_02 91704 LEGACY completed=8/8
+PASS NORMAL_02 91704 PDF_REFERENCE completed=8/8
+PASS NORMAL_03 71101 LEGACY completed=8/8
+PASS NORMAL_03 71101 PDF_REFERENCE completed=8/8
+PASS NORMAL_03 71102 LEGACY completed=8/8
+PASS NORMAL_03 71102 PDF_REFERENCE completed=8/8
+PASS NORMAL_03 91704 LEGACY completed=8/8
+PASS NORMAL_03 91704 PDF_REFERENCE completed=8/8
+PASS NORMAL_04 71101 LEGACY completed=7/8
+PASS NORMAL_04 71101 PDF_REFERENCE completed=7/8
+PASS NORMAL_04 71102 LEGACY completed=7/8
+PASS NORMAL_04 71102 PDF_REFERENCE completed=8/8
+PASS NORMAL_04 91704 LEGACY completed=7/8
+PASS NORMAL_04 91704 PDF_REFERENCE completed=7/8
+PASS NORMAL_05 71101 LEGACY completed=8/8
+PASS NORMAL_05 71101 PDF_REFERENCE completed=8/8
+PASS NORMAL_05 71102 LEGACY completed=8/8
+PASS NORMAL_05 71102 PDF_REFERENCE completed=8/8
+PASS NORMAL_05 91704 LEGACY completed=7/8
+PASS NORMAL_05 91704 PDF_REFERENCE completed=6/8
+PASS NORMAL_06 71101 LEGACY completed=8/8
+PASS NORMAL_06 71101 PDF_REFERENCE completed=8/8
+PASS NORMAL_06 71102 LEGACY completed=7/8
+PASS NORMAL_06 71102 PDF_REFERENCE completed=8/8
+PASS NORMAL_06 91704 LEGACY completed=7/8
+PASS NORMAL_06 91704 PDF_REFERENCE completed=7/8
+PASS NORMAL_07 71101 LEGACY completed=8/8
+PASS NORMAL_07 71101 PDF_REFERENCE completed=8/8
+PASS NORMAL_07 71102 LEGACY completed=6/8
+PASS NORMAL_07 71102 PDF_REFERENCE completed=8/8
+PASS NORMAL_07 91704 LEGACY completed=7/8
+PASS NORMAL_07 91704 PDF_REFERENCE completed=8/8
+PASS NORMAL_08 71101 LEGACY completed=7/8
+PASS NORMAL_08 71101 PDF_REFERENCE completed=7/8
+PASS NORMAL_08 71102 LEGACY completed=7/8
+PASS NORMAL_08 71102 PDF_REFERENCE completed=7/8
+PASS NORMAL_08 91704 LEGACY completed=7/8
+PASS NORMAL_08 91704 PDF_REFERENCE completed=7/8
+PASS NORMAL_09 71101 LEGACY completed=8/8
+PASS NORMAL_09 71101 PDF_REFERENCE completed=8/8
+PASS NORMAL_09 71102 LEGACY completed=8/8
+PASS NORMAL_09 71102 PDF_REFERENCE completed=8/8
+PASS NORMAL_09 91704 LEGACY completed=8/8
+PASS NORMAL_09 91704 PDF_REFERENCE completed=8/8
+PASS NORMAL_10 71101 LEGACY completed=8/8
+PASS NORMAL_10 71101 PDF_REFERENCE completed=8/8
+PASS NORMAL_10 71102 LEGACY completed=8/8
+PASS NORMAL_10 71102 PDF_REFERENCE completed=7/8
+PASS NORMAL_10 91704 LEGACY completed=8/8
+PASS NORMAL_10 91704 PDF_REFERENCE completed=8/8
+PASS V711 checks=565 certified=62 evaluated=496
+PASS LOCK fixtures=62 visits=310 reservations=1954 fixed=1492
+PASS export checks normal=62 runs=496 fixed=13130 legs=2714 maxEwError=0
+PASS negative archive test Z+1 mm rejected PROOF_HASH

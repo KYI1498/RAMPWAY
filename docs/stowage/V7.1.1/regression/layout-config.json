@@ -1,0 +1,74 @@
+{
+  "layout": "V681Layout B",
+  "width": 12800,
+  "length": 50200,
+  "unit": "mm/kg",
+  "maneuver": 6000,
+  "gap": 600,
+  "wall": 600,
+  "usableX": [
+    -5800,
+    5800
+  ],
+  "usableZ": [
+    6600,
+    49600
+  ],
+  "casing": [
+    -800,
+    800,
+    42900,
+    49900
+  ],
+  "excluded": [
+    -1400,
+    1400,
+    41900,
+    50200
+  ],
+  "sternStart": 25100,
+  "sternHeight": 3000,
+  "maxKg": 175277,
+  "target": [
+    0,
+    28100
+  ],
+  "yaw": 0,
+  "y": 0,
+  "groupPolicy": "LoadingGroupPolicy.DEFAULT",
+  "profiles": [
+    "LEGACY",
+    "PDF_REFERENCE"
+  ],
+  "regressionBudgets": [
+    450,
+    1000,
+    3000,
+    10000
+  ],
+  "seed": 681,
+  "clusterTrials": 100,
+  "variants": 12,
+  "forecastVariants": 2,
+  "candidateComparisonLimitPerStop": "V7 only 10000",
+  "confirmation": "all required",
+  "scope": "static simulation only",
+  "strategy": "BEAM_FULL_VOYAGE",
+  "K": [
+    8,
+    16,
+    32
+  ],
+  "totalFixed": 2500,
+  "totalScaled": [
+    4000,
+    8000,
+    16000
+  ],
+  "perStop": "total/5; rolling search, layer quota; seed validation outside expansion count",
+  "seedSource": "V7 FULL and prior width plus fixed-budget plan at matching width",
+  "mean": "4 legs excluding terminal",
+  "revision": "SHA-256 of ordered stops and manifest",
+  "forecasts": "overlapping rolling forecasts; sums count repeated failures",
+  "beamVariants": 12
+}

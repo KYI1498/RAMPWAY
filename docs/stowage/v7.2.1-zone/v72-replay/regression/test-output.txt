@@ -1,0 +1,50 @@
+PASS S1 LEGACY INPUT V7 0 necessary bounds for simultaneous set
+PASS S1 LEGACY REACTIVE V7 0 validated admission including diagnostics 45/49 missing [33, 34, 35, 45]
+PASS S1 LEGACY LOOKAHEAD_1 V7 0 validated admission including diagnostics 47/49 missing [41, 45]
+PASS S1 LEGACY FULL_VOYAGE V7 0 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE FIXED 8 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE FIXED 16 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE FIXED 32 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE SCALED 8 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE SCALED 16 validated admission including diagnostics 48/49 missing [45]
+PASS S1 LEGACY BEAM_FULL_VOYAGE SCALED 32 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE INPUT V7 0 necessary bounds for simultaneous set
+PASS S1 PDF_REFERENCE REACTIVE V7 0 validated admission including diagnostics 45/49 missing [33, 34, 35, 45]
+PASS S1 PDF_REFERENCE LOOKAHEAD_1 V7 0 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE FULL_VOYAGE V7 0 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 8 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 16 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 32 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 8 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 16 validated admission including diagnostics 48/49 missing [45]
+PASS S1 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 32 validated admission including diagnostics 48/49 missing [45]
+PASS S2 LEGACY REACTIVE V7 0 validated admission including diagnostics 31/33 missing [31, 32]
+PASS S2 LEGACY LOOKAHEAD_1 V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY FULL_VOYAGE V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE FIXED 8 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE FIXED 16 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE FIXED 32 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE SCALED 8 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE SCALED 16 validated admission including diagnostics 33/33 missing []
+PASS S2 LEGACY BEAM_FULL_VOYAGE SCALED 32 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE REACTIVE V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE LOOKAHEAD_1 V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE FULL_VOYAGE V7 0 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 8 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 16 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE FIXED 32 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 8 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 16 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 32 validated admission including diagnostics 33/33 missing []
+PASS S2 PDF_REFERENCE BEAM_FULL_VOYAGE SCALED 32 60 original regressions confirmed in baseline/test-results.csv
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 pruning seed retained
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 replan requests []
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 replan requests [Vehicle[id=2, type=SMALL, priority=GENERAL, length=3595, width=1595, height=1460, kg=2000.0, board=1, exit=2]]
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 replan requests [Vehicle[id=2, type=SMALL, priority=GENERAL, length=3595, width=1595, height=1460, kg=1003.0, board=1, exit=2], Vehicle[id=3, type=SMALL, priority=GENERAL, length=3595, width=1595, height=1460, kg=1003.0, board=1, exit=2]]
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 unconfirmed retained
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 duplicate events and revisit
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 invalid OD
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 equal score distinct states
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 no same-visit loaded input
+PASS Boundary PDF_REFERENCE BEAM_FULL_VOYAGE TEST 8 prediction isolated
+PASS V71 tests=49 selected fixed checks=5979

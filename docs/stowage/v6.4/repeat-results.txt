@@ -1,0 +1,4 @@
+CAPACITY_FIRST repeats=3 median_ms=727.937 max_ms=1271.258
+HYBRID repeats=3 median_ms=1973.514 max_ms=3146.598
+BALANCE_FIRST repeats=3 median_ms=1112.579 max_ms=1164.150
+AUTO repeats=3 median_ms=2649.476 max_ms=3032.415

@@ -1,0 +1,14 @@
+Java 21 stowage source and tests: javac PASS
+V671Experiment: PASS comparison cases=108 validated_final=240; 288 budget rows
+V671Boundary: PASS assertions=52; boundary rows=27; manual33=PASS; historical seed rejection=PASS; existing height=PASS
+V671StopTest: PASS fixed coordinates, group limit, casing and stop transition
+V671Fixed9: PASS validated=12 not_found=0
+V671Repeat: PASS deterministic resume=6
+V65Formula: PASS assertions=35
+Independent Python: PASS summaries=240 placements=4350 legs=690; walls, height, obstacle, vehicle gap, exit order, cap, E/Ew and moments
+V63Tests: PASS tests=57; 76 result rows match V6.4 historical excluding time
+V64Tests: PASS rows=256 assertions=579; historical results match excluding time
+V65Experiment: PASS experiments=40 rows=120 assertions=200; historical results match excluding time; 1632 placements match
+Known V63Regression: LEGACY fixed9 fails before this version (E 0.08790613 vs baseline 0.07967775); PDF_REFERENCE passes.
+Final project-source recompilation and V671Boundary, V671StopTest, V671Repeat: PASS
+Final full project-source replay: PASS; 240 summaries, 288 budget rows, 4350 placements, 935 lanes, 690 legs and 23084 clearance rows match excluding timing and postprocessing metadata.

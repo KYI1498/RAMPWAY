@@ -1,0 +1,5 @@
+PASS budget cases=12
+PASS budget cases=24
+PASS budget cases=36
+PASS budget cases=48
+PASS staged cases=48 assertions=150

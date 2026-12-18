@@ -1,0 +1,92 @@
+{
+  "version": "V6.7.1",
+  "units": "mm,kg",
+  "deck": {
+    "width": 12175,
+    "length": 38670,
+    "height": 4500,
+    "maneuver_z": [
+      0,
+      6000
+    ],
+    "reference_center_x": 0,
+    "reference_center_z": 22335,
+    "reference_weight_kg": 175277,
+    "nominal_area_m2": 397.75725
+  },
+  "policy": {
+    "vehicle_gap_mm": 600,
+    "wall_gap_mm": 600,
+    "wall_applies_to": [
+      "left",
+      "right",
+      "maneuver_boundary",
+      "stern"
+    ],
+    "casing_side_mm": 600,
+    "casing_rear_mm": 600,
+    "stair_entrance_mm": 1000,
+    "fire_and_designated_route_mm": 1000,
+    "bulkhead_mm": 600,
+    "height_zones_enabled": false,
+    "existing_deck_height_check_enabled": true
+  },
+  "default_layout": "CASING_L7000",
+  "layouts": {
+    "OPEN": {
+      "geometric_area_m2": 345.38325
+    },
+    "CASING_L5000": {
+      "physical_x": [
+        -800,
+        800
+      ],
+      "physical_z": [
+        33370,
+        38370
+      ],
+      "no_parking_x": [
+        -1400,
+        1400
+      ],
+      "no_parking_z": [
+        32370,
+        38670
+      ],
+      "geometric_area_m2": 329.42325
+    },
+    "CASING_L7000": {
+      "physical_x": [
+        -800,
+        800
+      ],
+      "physical_z": [
+        31370,
+        38370
+      ],
+      "no_parking_x": [
+        -1400,
+        1400
+      ],
+      "no_parking_z": [
+        30370,
+        38670
+      ],
+      "no_parking_area_m2": 23.24,
+      "nominal_excluding_casing_m2": 374.51725,
+      "geometric_area_m2": 323.82325
+    }
+  },
+  "budgets": {
+    "unit": "StowageEngine.plan calls",
+    "cumulative": [
+      450,
+      1000,
+      3000,
+      10000
+    ],
+    "time_limit": null
+  },
+  "unconfirmed_facilities_created": false,
+  "straight_lane_only": true
+}

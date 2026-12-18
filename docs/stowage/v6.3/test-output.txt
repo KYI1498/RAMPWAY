@@ -1,0 +1,1799 @@
+# Baseline before new tests: javac -encoding UTF-8; java ...Demo
+PASS: 중형차 30대, 중간 기항지 26대, 기존 위치 유지
+PASS: 그룹 합산 제한, 믹서/탱크로리 예외, 하선 후 한도 복원
+
+중량 상한 비율 80%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+
+중량 상한 비율 85%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+
+중량 상한 비율 90%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+
+중량 상한 비율 95%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+
+중량 상한 비율 100%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+PASS: 중량 제한 및 정적 배치 검증
+
+# Baseline: java ...BalanceCheck
+refined worst=0.07397767 mean=0.06403232
+V6.1 count=9 worst=0.08881862 mean=0.07142156
+candidate count=9 worst=0.07397768 mean=0.06403230 time_ms=1722 lanes=[2495, 3340, 3340]
+old stop=0 n=9 kg=95975 Gx_m=-0.38130 Gz_m=21.86984 E=0.06880621
+refined stop=0 n=9 kg=95975 Gx_m=-0.38130 Gz_m=22.00375 E=0.06583769
+old stop=1 n=7 kg=91870 Gx_m=-0.44998 Gz_m=22.24305 E=0.07413346
+refined stop=1 n=7 kg=91870 Gx_m=-0.44998 Gz_m=22.38294 E=0.07397767
+old stop=2 n=4 kg=63800 Gx_m=0.14222 Gz_m=21.54104 E=0.05392794
+refined stop=2 n=4 kg=63800 Gx_m=0.14222 Gz_m=21.74249 E=0.04314505
+old stop=3 n=3 kg=61800 Gx_m=0.27433 Gz_m=21.08477 E=0.08881862
+refined stop=3 n=3 kg=61800 Gx_m=0.27433 Gz_m=21.39338 E=0.07316885
+
+# New scenarios: java ...V63Tests <test-results.csv>
+PASS fixtures ms=52
+PASS group policy ms=11
+PASS empty ms=55
+SCENARIO MIXED15 profile=LEGACY seed=N/A ratio=0.80 cap=140221.60 input=15 placed=9 rejected=6 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.07967775 meanE=0.06767991 time_ms=3189 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960019 Mx=38032.700 Mz=-35988.767 Ex=0.06509686 Ez=-0.02295566 E=0.06902582
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337258 Mx=44560.400 Mz=207.400 Ex=0.07967763 Ez=0.00013820 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+PASS mixed LEGACY 80 ms=3272
+SCENARIO MIXED15 profile=LEGACY seed=N/A ratio=0.85 cap=148985.45 input=15 placed=9 rejected=6 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.07967775 meanE=0.06767991 time_ms=2071 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960019 Mx=38032.700 Mz=-35988.767 Ex=0.06509686 Ez=-0.02295566 E=0.06902582
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337258 Mx=44560.400 Mz=207.400 Ex=0.07967763 Ez=0.00013820 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+PASS mixed LEGACY 85 ms=2083
+SCENARIO MIXED15 profile=LEGACY seed=N/A ratio=0.90 cap=157749.30 input=15 placed=9 rejected=6 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.07967775 meanE=0.06767991 time_ms=1982 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960019 Mx=38032.700 Mz=-35988.767 Ex=0.06509686 Ez=-0.02295566 E=0.06902582
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337258 Mx=44560.400 Mz=207.400 Ex=0.07967763 Ez=0.00013820 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+PASS mixed LEGACY 90 ms=1991
+SCENARIO MIXED15 profile=LEGACY seed=N/A ratio=0.95 cap=166513.15 input=15 placed=9 rejected=6 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.07967775 meanE=0.06767991 time_ms=1701 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960019 Mx=38032.700 Mz=-35988.767 Ex=0.06509686 Ez=-0.02295566 E=0.06902582
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337258 Mx=44560.400 Mz=207.400 Ex=0.07967763 Ez=0.00013820 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+PASS mixed LEGACY 95 ms=1706
+SCENARIO MIXED15 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=15 placed=9 rejected=6 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.07967775 meanE=0.06767991 time_ms=1450 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960019 Mx=38032.700 Mz=-35988.767 Ex=0.06509686 Ez=-0.02295566 E=0.06902582
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337258 Mx=44560.400 Mz=207.400 Ex=0.07967763 Ez=0.00013820 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+PASS mixed LEGACY 100 ms=1456
+SCENARIO MIXED15 profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=15 placed=9 rejected=6 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[1900, 2490, 2495, 2495] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.12347785 meanE=0.06959142 time_ms=1368 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=2 x=1247.5 z=23545.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-1845.0 z=22355.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=1247.5 z=13130.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4640.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=3 x=4342.5 z=25009.6 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=1 x=-1845.0 z=13002.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4640.0 z=29887.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-4640.0 z=24297.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4640.0 z=16597.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.570474 Gz_m=22.335531 Mx=68205.340 Mz=63.520 Ex=0.09371242 Ez=0.00003252 E=0.09371242
+SEGMENT stop=1 W=115541.00 Gx_m=0.751671 Gz_m=22.334146 Mx=86848.860 Mz=-98.705 Ex=0.12347784 Ez=-0.00005230 E=0.12347785
+SEGMENT stop=2 W=81373.00 Gx_m=-0.083924 Gz_m=22.077009 Mx=-6829.145 Mz=-20993.510 Ex=-0.01378628 Ez=-0.01579376 E=0.02096436
+SEGMENT stop=3 W=79115.00 Gx_m=0.046110 Gz_m=21.689911 Mx=3647.975 Mz=-51036.200 Ex=0.00757450 Ez=-0.03949120 E=0.04021105
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.527917 weighted_m=2.233664 sign_kg=45129/0/74430 maxXnormalized=0.12347784 maxZ_m=0.645089
+PASS mixed PDF_REFERENCE 80 ms=1372
+SCENARIO MIXED15 profile=PDF_REFERENCE seed=N/A ratio=0.85 cap=148985.45 input=15 placed=9 rejected=6 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[1900, 2490, 2495, 2495] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.12347785 meanE=0.06959142 time_ms=1424 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=2 x=1247.5 z=23545.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-1845.0 z=22355.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=1247.5 z=13130.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4640.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=3 x=4342.5 z=25009.6 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=1 x=-1845.0 z=13002.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4640.0 z=29887.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-4640.0 z=24297.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4640.0 z=16597.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.570474 Gz_m=22.335531 Mx=68205.340 Mz=63.520 Ex=0.09371242 Ez=0.00003252 E=0.09371242
+SEGMENT stop=1 W=115541.00 Gx_m=0.751671 Gz_m=22.334146 Mx=86848.860 Mz=-98.705 Ex=0.12347784 Ez=-0.00005230 E=0.12347785
+SEGMENT stop=2 W=81373.00 Gx_m=-0.083924 Gz_m=22.077009 Mx=-6829.145 Mz=-20993.510 Ex=-0.01378628 Ez=-0.01579376 E=0.02096436
+SEGMENT stop=3 W=79115.00 Gx_m=0.046110 Gz_m=21.689911 Mx=3647.975 Mz=-51036.200 Ex=0.00757450 Ez=-0.03949120 E=0.04021105
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.527917 weighted_m=2.233664 sign_kg=45129/0/74430 maxXnormalized=0.12347784 maxZ_m=0.645089
+PASS mixed PDF_REFERENCE 85 ms=1428
+SCENARIO MIXED15 profile=PDF_REFERENCE seed=N/A ratio=0.90 cap=157749.30 input=15 placed=9 rejected=6 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[1900, 2490, 2495, 2495] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.12347785 meanE=0.06959142 time_ms=1369 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=2 x=1247.5 z=23545.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-1845.0 z=22355.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=1247.5 z=13130.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4640.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=3 x=4342.5 z=25009.6 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=1 x=-1845.0 z=13002.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4640.0 z=29887.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-4640.0 z=24297.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4640.0 z=16597.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.570474 Gz_m=22.335531 Mx=68205.340 Mz=63.520 Ex=0.09371242 Ez=0.00003252 E=0.09371242
+SEGMENT stop=1 W=115541.00 Gx_m=0.751671 Gz_m=22.334146 Mx=86848.860 Mz=-98.705 Ex=0.12347784 Ez=-0.00005230 E=0.12347785
+SEGMENT stop=2 W=81373.00 Gx_m=-0.083924 Gz_m=22.077009 Mx=-6829.145 Mz=-20993.510 Ex=-0.01378628 Ez=-0.01579376 E=0.02096436
+SEGMENT stop=3 W=79115.00 Gx_m=0.046110 Gz_m=21.689911 Mx=3647.975 Mz=-51036.200 Ex=0.00757450 Ez=-0.03949120 E=0.04021105
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.527917 weighted_m=2.233664 sign_kg=45129/0/74430 maxXnormalized=0.12347784 maxZ_m=0.645089
+PASS mixed PDF_REFERENCE 90 ms=1374
+SCENARIO MIXED15 profile=PDF_REFERENCE seed=N/A ratio=0.95 cap=166513.15 input=15 placed=9 rejected=6 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[1900, 2490, 2495, 2495] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.12347785 meanE=0.06959142 time_ms=1415 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=2 x=1247.5 z=23545.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-1845.0 z=22355.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=1247.5 z=13130.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4640.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=3 x=4342.5 z=25009.6 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=1 x=-1845.0 z=13002.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4640.0 z=29887.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-4640.0 z=24297.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4640.0 z=16597.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.570474 Gz_m=22.335531 Mx=68205.340 Mz=63.520 Ex=0.09371242 Ez=0.00003252 E=0.09371242
+SEGMENT stop=1 W=115541.00 Gx_m=0.751671 Gz_m=22.334146 Mx=86848.860 Mz=-98.705 Ex=0.12347784 Ez=-0.00005230 E=0.12347785
+SEGMENT stop=2 W=81373.00 Gx_m=-0.083924 Gz_m=22.077009 Mx=-6829.145 Mz=-20993.510 Ex=-0.01378628 Ez=-0.01579376 E=0.02096436
+SEGMENT stop=3 W=79115.00 Gx_m=0.046110 Gz_m=21.689911 Mx=3647.975 Mz=-51036.200 Ex=0.00757450 Ez=-0.03949120 E=0.04021105
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.527917 weighted_m=2.233664 sign_kg=45129/0/74430 maxXnormalized=0.12347784 maxZ_m=0.645089
+PASS mixed PDF_REFERENCE 95 ms=1419
+SCENARIO MIXED15 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=15 placed=9 rejected=6 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[1900, 2490, 2495, 2495] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]] maxE=0.12347785 meanE=0.06959142 time_ms=1390 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=2 x=1247.5 z=23545.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-1845.0 z=22355.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=1247.5 z=13130.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4640.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=3 x=4342.5 z=25009.6 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=1 x=-1845.0 z=13002.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4640.0 z=29887.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-4640.0 z=24297.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4640.0 z=16597.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.570474 Gz_m=22.335531 Mx=68205.340 Mz=63.520 Ex=0.09371242 Ez=0.00003252 E=0.09371242
+SEGMENT stop=1 W=115541.00 Gx_m=0.751671 Gz_m=22.334146 Mx=86848.860 Mz=-98.705 Ex=0.12347784 Ez=-0.00005230 E=0.12347785
+SEGMENT stop=2 W=81373.00 Gx_m=-0.083924 Gz_m=22.077009 Mx=-6829.145 Mz=-20993.510 Ex=-0.01378628 Ez=-0.01579376 E=0.02096436
+SEGMENT stop=3 W=79115.00 Gx_m=0.046110 Gz_m=21.689911 Mx=3647.975 Mz=-51036.200 Ex=0.00757450 Ez=-0.03949120 E=0.04021105
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.527917 weighted_m=2.233664 sign_kg=45129/0/74430 maxXnormalized=0.12347784 maxZ_m=0.645089
+PASS mixed PDF_REFERENCE 100 ms=1393
+SCENARIO CAP_SMALL_35 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=35 placed=35 rejected=0 kg=45500.00 utilization=0.259589 area=0.504556 lanes=[1835, 1835, 1835, 1835, 1835] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034] rejections=[] maxE=0.00014430 meanE=0.00014430 time_ms=317 states=N/A
+LANES 0:-4870.0 1:-2435.0 2:0.0 3:2435.0 4:4870.0 
+VEHICLE id=1000 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=36572.5 order=1
+VEHICLE id=1001 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=32377.5 order=2
+VEHICLE id=1002 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=28182.5 order=3
+VEHICLE id=1003 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=20847.5 order=4
+VEHICLE id=1004 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=16597.5 order=5
+VEHICLE id=1005 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=12347.5 order=6
+VEHICLE id=1006 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=8097.5 order=7
+VEHICLE id=1007 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=36572.5 order=8
+VEHICLE id=1008 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=36572.5 order=9
+VEHICLE id=1009 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=32377.5 order=10
+VEHICLE id=1010 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=32377.5 order=11
+VEHICLE id=1011 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=28182.5 order=12
+VEHICLE id=1012 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=28182.5 order=13
+VEHICLE id=1013 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=20847.5 order=14
+VEHICLE id=1014 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=21097.5 order=15
+VEHICLE id=1015 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=16597.5 order=16
+VEHICLE id=1016 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=16597.5 order=17
+VEHICLE id=1017 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=12347.5 order=18
+VEHICLE id=1018 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=12347.5 order=19
+VEHICLE id=1019 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=8097.5 order=20
+VEHICLE id=1020 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=8097.5 order=21
+VEHICLE id=1021 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=36572.5 order=22
+VEHICLE id=1022 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=36572.5 order=23
+VEHICLE id=1023 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=32377.5 order=24
+VEHICLE id=1024 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=32377.5 order=25
+VEHICLE id=1025 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=28182.5 order=26
+VEHICLE id=1026 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=28182.5 order=27
+VEHICLE id=1027 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=23987.5 order=28
+VEHICLE id=1028 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=23987.5 order=29
+VEHICLE id=1029 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=16597.5 order=30
+VEHICLE id=1030 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=16597.5 order=31
+VEHICLE id=1031 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=12347.5 order=32
+VEHICLE id=1032 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=12347.5 order=33
+VEHICLE id=1033 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=8097.5 order=34
+VEHICLE id=1034 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=8097.5 order=35
+SEGMENT stop=0 W=45500.00 Gx_m=0.000000 Gz_m=22.332643 Mx=0.000 Mz=-107.250 Ex=0.00000000 Ez=-0.00014430 E=0.00014430
+CENTER_LANE_KG 9100
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=18200/9100/18200 maxXnormalized=0.00000000 maxZ_m=0.002357
+PASS capacity LEGACY type=0 n=35 ms=326
+SCENARIO CAP_SMALL_36 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=36 placed=35 rejected=1 kg=45500.00 utilization=0.259589 area=0.504556 lanes=[1835, 1835, 1835, 1835, 1835] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034] rejections=[Rejection[id=1035, reason=NO_FEASIBLE_LANE]] maxE=0.00014430 meanE=0.00014430 time_ms=345 states=N/A
+LANES 0:-4870.0 1:-2435.0 2:0.0 3:2435.0 4:4870.0 
+VEHICLE id=1000 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=36572.5 order=1
+VEHICLE id=1001 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=32377.5 order=2
+VEHICLE id=1002 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=28182.5 order=3
+VEHICLE id=1003 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=20847.5 order=4
+VEHICLE id=1004 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=16597.5 order=5
+VEHICLE id=1005 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=12347.5 order=6
+VEHICLE id=1006 type=SMALL kg=1300 board=0 exit=4 lane=2 x=0.0 z=8097.5 order=7
+VEHICLE id=1007 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=36572.5 order=8
+VEHICLE id=1008 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=36572.5 order=9
+VEHICLE id=1009 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=32377.5 order=10
+VEHICLE id=1010 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=32377.5 order=11
+VEHICLE id=1011 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=28182.5 order=12
+VEHICLE id=1012 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=28182.5 order=13
+VEHICLE id=1013 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=20847.5 order=14
+VEHICLE id=1014 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=21097.5 order=15
+VEHICLE id=1015 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=16597.5 order=16
+VEHICLE id=1016 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=16597.5 order=17
+VEHICLE id=1017 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=12347.5 order=18
+VEHICLE id=1018 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=12347.5 order=19
+VEHICLE id=1019 type=SMALL kg=1300 board=0 exit=4 lane=1 x=-2435.0 z=8097.5 order=20
+VEHICLE id=1020 type=SMALL kg=1300 board=0 exit=4 lane=3 x=2435.0 z=8097.5 order=21
+VEHICLE id=1021 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=36572.5 order=22
+VEHICLE id=1022 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=36572.5 order=23
+VEHICLE id=1023 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=32377.5 order=24
+VEHICLE id=1024 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=32377.5 order=25
+VEHICLE id=1025 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=28182.5 order=26
+VEHICLE id=1026 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=28182.5 order=27
+VEHICLE id=1027 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=23987.5 order=28
+VEHICLE id=1028 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=23987.5 order=29
+VEHICLE id=1029 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=16597.5 order=30
+VEHICLE id=1030 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=16597.5 order=31
+VEHICLE id=1031 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=12347.5 order=32
+VEHICLE id=1032 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=12347.5 order=33
+VEHICLE id=1033 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4870.0 z=8097.5 order=34
+VEHICLE id=1034 type=SMALL kg=1300 board=0 exit=4 lane=4 x=4870.0 z=8097.5 order=35
+SEGMENT stop=0 W=45500.00 Gx_m=0.000000 Gz_m=22.332643 Mx=0.000 Mz=-107.250 Ex=0.00000000 Ez=-0.00014430 E=0.00014430
+CENTER_LANE_KG 9100
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=18200/9100/18200 maxXnormalized=0.00000000 maxZ_m=0.002357
+PASS capacity LEGACY type=0 n=36 ms=351
+SCENARIO CAP_MEDIUM_30 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=30 placed=30 rejected=0 kg=46500.00 utilization=0.265294 area=0.670553 lanes=[1835, 1835, 1835, 1835, 1835] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029] rejections=[] maxE=0.00000000 meanE=0.00000000 time_ms=39 states=N/A
+LANES 0:-4870.0 1:-2435.0 2:0.0 3:2435.0 4:4870.0 
+VEHICLE id=1000 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=35947.5 order=1
+VEHICLE id=1001 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=30502.5 order=2
+VEHICLE id=1002 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=25057.5 order=3
+VEHICLE id=1003 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=19612.5 order=4
+VEHICLE id=1004 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=14167.5 order=5
+VEHICLE id=1005 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=8722.5 order=6
+VEHICLE id=1006 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=35947.5 order=7
+VEHICLE id=1007 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=35947.5 order=8
+VEHICLE id=1008 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=30502.5 order=9
+VEHICLE id=1009 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=30502.5 order=10
+VEHICLE id=1010 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=25057.5 order=11
+VEHICLE id=1011 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=25057.5 order=12
+VEHICLE id=1012 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=19612.5 order=13
+VEHICLE id=1013 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=19612.5 order=14
+VEHICLE id=1014 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=14167.5 order=15
+VEHICLE id=1015 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=14167.5 order=16
+VEHICLE id=1016 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=8722.5 order=17
+VEHICLE id=1017 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=8722.5 order=18
+VEHICLE id=1018 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=35947.5 order=19
+VEHICLE id=1019 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=35947.5 order=20
+VEHICLE id=1020 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=30502.5 order=21
+VEHICLE id=1021 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=30502.5 order=22
+VEHICLE id=1022 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=25057.5 order=23
+VEHICLE id=1023 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=25057.5 order=24
+VEHICLE id=1024 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=19612.5 order=25
+VEHICLE id=1025 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=19612.5 order=26
+VEHICLE id=1026 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=14167.5 order=27
+VEHICLE id=1027 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=14167.5 order=28
+VEHICLE id=1028 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=8722.5 order=29
+VEHICLE id=1029 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=8722.5 order=30
+SEGMENT stop=0 W=46500.00 Gx_m=0.000000 Gz_m=22.335000 Mx=0.000 Mz=0.000 Ex=0.00000000 Ez=0.00000000 E=0.00000000
+CENTER_LANE_KG 9300
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=18600/9300/18600 maxXnormalized=0.00000000 maxZ_m=0.000000
+PASS capacity LEGACY type=1 n=30 ms=44
+SCENARIO CAP_MEDIUM_31 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=31 placed=30 rejected=1 kg=46500.00 utilization=0.265294 area=0.670553 lanes=[1835, 1835, 1835, 1835, 1835] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029] rejections=[Rejection[id=1030, reason=NO_FEASIBLE_LANE]] maxE=0.00000000 meanE=0.00000000 time_ms=43 states=N/A
+LANES 0:-4870.0 1:-2435.0 2:0.0 3:2435.0 4:4870.0 
+VEHICLE id=1000 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=35947.5 order=1
+VEHICLE id=1001 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=30502.5 order=2
+VEHICLE id=1002 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=25057.5 order=3
+VEHICLE id=1003 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=19612.5 order=4
+VEHICLE id=1004 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=14167.5 order=5
+VEHICLE id=1005 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=0.0 z=8722.5 order=6
+VEHICLE id=1006 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=35947.5 order=7
+VEHICLE id=1007 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=35947.5 order=8
+VEHICLE id=1008 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=30502.5 order=9
+VEHICLE id=1009 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=30502.5 order=10
+VEHICLE id=1010 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=25057.5 order=11
+VEHICLE id=1011 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=25057.5 order=12
+VEHICLE id=1012 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=19612.5 order=13
+VEHICLE id=1013 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=19612.5 order=14
+VEHICLE id=1014 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=14167.5 order=15
+VEHICLE id=1015 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=14167.5 order=16
+VEHICLE id=1016 type=MEDIUM kg=1550 board=0 exit=4 lane=1 x=-2435.0 z=8722.5 order=17
+VEHICLE id=1017 type=MEDIUM kg=1550 board=0 exit=4 lane=3 x=2435.0 z=8722.5 order=18
+VEHICLE id=1018 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=35947.5 order=19
+VEHICLE id=1019 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=35947.5 order=20
+VEHICLE id=1020 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=30502.5 order=21
+VEHICLE id=1021 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=30502.5 order=22
+VEHICLE id=1022 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=25057.5 order=23
+VEHICLE id=1023 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=25057.5 order=24
+VEHICLE id=1024 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=19612.5 order=25
+VEHICLE id=1025 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=19612.5 order=26
+VEHICLE id=1026 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=14167.5 order=27
+VEHICLE id=1027 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=14167.5 order=28
+VEHICLE id=1028 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4870.0 z=8722.5 order=29
+VEHICLE id=1029 type=MEDIUM kg=1550 board=0 exit=4 lane=4 x=4870.0 z=8722.5 order=30
+SEGMENT stop=0 W=46500.00 Gx_m=0.000000 Gz_m=22.335000 Mx=0.000 Mz=0.000 Ex=0.00000000 Ez=0.00000000 E=0.00000000
+CENTER_LANE_KG 9300
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=18600/9300/18600 maxXnormalized=0.00000000 maxZ_m=0.000000
+PASS capacity LEGACY type=1 n=31 ms=49
+SCENARIO CAP_LARGE_20 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=20 placed=20 rejected=0 kg=40000.00 utilization=0.228210 area=0.521625 lanes=[1900, 1900, 1900, 1900] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019] rejections=[] maxE=0.00006122 meanE=0.00006122 time_ms=93 states=N/A
+LANES 0:-3750.0 1:-1250.0 2:1250.0 3:3750.0 
+VEHICLE id=1000 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=35640.0 order=1
+VEHICLE id=1001 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=35640.0 order=2
+VEHICLE id=1002 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=29530.0 order=3
+VEHICLE id=1003 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=29580.0 order=4
+VEHICLE id=1004 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=21530.0 order=5
+VEHICLE id=1005 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=21530.0 order=6
+VEHICLE id=1006 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=15280.0 order=7
+VEHICLE id=1007 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=15280.0 order=8
+VEHICLE id=1008 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=9030.0 order=9
+VEHICLE id=1009 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=9030.0 order=10
+VEHICLE id=1010 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=35640.0 order=11
+VEHICLE id=1011 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=35640.0 order=12
+VEHICLE id=1012 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=29580.0 order=13
+VEHICLE id=1013 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=29580.0 order=14
+VEHICLE id=1014 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=22030.0 order=15
+VEHICLE id=1015 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=23520.0 order=16
+VEHICLE id=1016 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=15280.0 order=17
+VEHICLE id=1017 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=15280.0 order=18
+VEHICLE id=1018 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=9030.0 order=19
+VEHICLE id=1019 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=9030.0 order=20
+SEGMENT stop=0 W=40000.00 Gx_m=0.000000 Gz_m=22.334000 Mx=0.000 Mz=-40.000 Ex=0.00000000 Ez=-0.00006122 E=0.00006122
+CENTER_LANE_KG N/A
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=20000/0/20000 maxXnormalized=0.00000000 maxZ_m=0.001000
+PASS capacity LEGACY type=2 n=20 ms=97
+SCENARIO CAP_LARGE_21 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=21 placed=20 rejected=1 kg=40000.00 utilization=0.228210 area=0.521625 lanes=[1900, 1900, 1900, 1900] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019] rejections=[Rejection[id=1020, reason=NO_FEASIBLE_LANE]] maxE=0.00006122 meanE=0.00006122 time_ms=86 states=N/A
+LANES 0:-3750.0 1:-1250.0 2:1250.0 3:3750.0 
+VEHICLE id=1000 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=35640.0 order=1
+VEHICLE id=1001 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=35640.0 order=2
+VEHICLE id=1002 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=29530.0 order=3
+VEHICLE id=1003 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=29580.0 order=4
+VEHICLE id=1004 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=21530.0 order=5
+VEHICLE id=1005 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=21530.0 order=6
+VEHICLE id=1006 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=15280.0 order=7
+VEHICLE id=1007 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=15280.0 order=8
+VEHICLE id=1008 type=LARGE kg=2000 board=0 exit=4 lane=1 x=-1250.0 z=9030.0 order=9
+VEHICLE id=1009 type=LARGE kg=2000 board=0 exit=4 lane=2 x=1250.0 z=9030.0 order=10
+VEHICLE id=1010 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=35640.0 order=11
+VEHICLE id=1011 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=35640.0 order=12
+VEHICLE id=1012 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=29580.0 order=13
+VEHICLE id=1013 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=29580.0 order=14
+VEHICLE id=1014 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=22030.0 order=15
+VEHICLE id=1015 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=23520.0 order=16
+VEHICLE id=1016 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=15280.0 order=17
+VEHICLE id=1017 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=15280.0 order=18
+VEHICLE id=1018 type=LARGE kg=2000 board=0 exit=4 lane=0 x=-3750.0 z=9030.0 order=19
+VEHICLE id=1019 type=LARGE kg=2000 board=0 exit=4 lane=3 x=3750.0 z=9030.0 order=20
+SEGMENT stop=0 W=40000.00 Gx_m=0.000000 Gz_m=22.334000 Mx=0.000 Mz=-40.000 Ex=0.00000000 Ez=-0.00006122 E=0.00006122
+CENTER_LANE_KG N/A
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=20000/0/20000 maxXnormalized=0.00000000 maxZ_m=0.001000
+PASS capacity LEGACY type=2 n=21 ms=92
+SCENARIO CAP_SMALL_35 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=35 placed=35 rejected=0 kg=35105.00 utilization=0.200283 area=0.504556 lanes=[1835, 1835, 1835, 1835, 1835] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034] rejections=[] maxE=0.00014430 meanE=0.00014430 time_ms=354 states=N/A
+LANES 0:-4870.0 1:-2435.0 2:0.0 3:2435.0 4:4870.0 
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=36572.5 order=1
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=32377.5 order=2
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=28182.5 order=3
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=20847.5 order=4
+VEHICLE id=1004 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=16597.5 order=5
+VEHICLE id=1005 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=12347.5 order=6
+VEHICLE id=1006 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=8097.5 order=7
+VEHICLE id=1007 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=36572.5 order=8
+VEHICLE id=1008 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=36572.5 order=9
+VEHICLE id=1009 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=32377.5 order=10
+VEHICLE id=1010 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=32377.5 order=11
+VEHICLE id=1011 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=28182.5 order=12
+VEHICLE id=1012 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=28182.5 order=13
+VEHICLE id=1013 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=20847.5 order=14
+VEHICLE id=1014 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=21097.5 order=15
+VEHICLE id=1015 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=16597.5 order=16
+VEHICLE id=1016 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=16597.5 order=17
+VEHICLE id=1017 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=12347.5 order=18
+VEHICLE id=1018 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=12347.5 order=19
+VEHICLE id=1019 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=8097.5 order=20
+VEHICLE id=1020 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=8097.5 order=21
+VEHICLE id=1021 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=36572.5 order=22
+VEHICLE id=1022 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=36572.5 order=23
+VEHICLE id=1023 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=32377.5 order=24
+VEHICLE id=1024 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=32377.5 order=25
+VEHICLE id=1025 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=28182.5 order=26
+VEHICLE id=1026 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=28182.5 order=27
+VEHICLE id=1027 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=23987.5 order=28
+VEHICLE id=1028 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=23987.5 order=29
+VEHICLE id=1029 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=16597.5 order=30
+VEHICLE id=1030 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=16597.5 order=31
+VEHICLE id=1031 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=12347.5 order=32
+VEHICLE id=1032 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=12347.5 order=33
+VEHICLE id=1033 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=8097.5 order=34
+VEHICLE id=1034 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=8097.5 order=35
+SEGMENT stop=0 W=35105.00 Gx_m=0.000000 Gz_m=22.332643 Mx=0.000 Mz=-82.748 Ex=0.00000000 Ez=-0.00014430 E=0.00014430
+CENTER_LANE_KG 7021
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=14042/7021/14042 maxXnormalized=0.00000000 maxZ_m=0.002357
+PASS capacity PDF_REFERENCE type=0 n=35 ms=359
+SCENARIO CAP_SMALL_36 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=36 placed=35 rejected=1 kg=35105.00 utilization=0.200283 area=0.504556 lanes=[1835, 1835, 1835, 1835, 1835] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034] rejections=[Rejection[id=1035, reason=NO_FEASIBLE_LANE]] maxE=0.00014430 meanE=0.00014430 time_ms=292 states=N/A
+LANES 0:-4870.0 1:-2435.0 2:0.0 3:2435.0 4:4870.0 
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=36572.5 order=1
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=32377.5 order=2
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=28182.5 order=3
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=20847.5 order=4
+VEHICLE id=1004 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=16597.5 order=5
+VEHICLE id=1005 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=12347.5 order=6
+VEHICLE id=1006 type=SMALL kg=1003 board=0 exit=4 lane=2 x=0.0 z=8097.5 order=7
+VEHICLE id=1007 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=36572.5 order=8
+VEHICLE id=1008 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=36572.5 order=9
+VEHICLE id=1009 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=32377.5 order=10
+VEHICLE id=1010 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=32377.5 order=11
+VEHICLE id=1011 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=28182.5 order=12
+VEHICLE id=1012 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=28182.5 order=13
+VEHICLE id=1013 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=20847.5 order=14
+VEHICLE id=1014 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=21097.5 order=15
+VEHICLE id=1015 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=16597.5 order=16
+VEHICLE id=1016 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=16597.5 order=17
+VEHICLE id=1017 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=12347.5 order=18
+VEHICLE id=1018 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=12347.5 order=19
+VEHICLE id=1019 type=SMALL kg=1003 board=0 exit=4 lane=1 x=-2435.0 z=8097.5 order=20
+VEHICLE id=1020 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2435.0 z=8097.5 order=21
+VEHICLE id=1021 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=36572.5 order=22
+VEHICLE id=1022 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=36572.5 order=23
+VEHICLE id=1023 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=32377.5 order=24
+VEHICLE id=1024 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=32377.5 order=25
+VEHICLE id=1025 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=28182.5 order=26
+VEHICLE id=1026 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=28182.5 order=27
+VEHICLE id=1027 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=23987.5 order=28
+VEHICLE id=1028 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=23987.5 order=29
+VEHICLE id=1029 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=16597.5 order=30
+VEHICLE id=1030 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=16597.5 order=31
+VEHICLE id=1031 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=12347.5 order=32
+VEHICLE id=1032 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=12347.5 order=33
+VEHICLE id=1033 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4870.0 z=8097.5 order=34
+VEHICLE id=1034 type=SMALL kg=1003 board=0 exit=4 lane=4 x=4870.0 z=8097.5 order=35
+SEGMENT stop=0 W=35105.00 Gx_m=0.000000 Gz_m=22.332643 Mx=0.000 Mz=-82.748 Ex=0.00000000 Ez=-0.00014430 E=0.00014430
+CENTER_LANE_KG 7021
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=14042/7021/14042 maxXnormalized=0.00000000 maxZ_m=0.002357
+PASS capacity PDF_REFERENCE type=0 n=36 ms=296
+SCENARIO CAP_MEDIUM_30 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=30 placed=30 rejected=0 kg=47940.00 utilization=0.273510 area=0.670553 lanes=[1835, 1835, 1835, 1835, 1835] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029] rejections=[] maxE=0.00000000 meanE=0.00000000 time_ms=29 states=N/A
+LANES 0:-4870.0 1:-2435.0 2:0.0 3:2435.0 4:4870.0 
+VEHICLE id=1000 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=35947.5 order=1
+VEHICLE id=1001 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=35947.5 order=2
+VEHICLE id=1002 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=30502.5 order=3
+VEHICLE id=1003 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=30502.5 order=4
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=25057.5 order=5
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=25057.5 order=6
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=19612.5 order=7
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=19612.5 order=8
+VEHICLE id=1008 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=14167.5 order=9
+VEHICLE id=1009 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=14167.5 order=10
+VEHICLE id=1010 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=8722.5 order=11
+VEHICLE id=1011 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=8722.5 order=12
+VEHICLE id=1012 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=35947.5 order=13
+VEHICLE id=1013 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=35947.5 order=14
+VEHICLE id=1014 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=30502.5 order=15
+VEHICLE id=1015 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=30502.5 order=16
+VEHICLE id=1016 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=25057.5 order=17
+VEHICLE id=1017 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=25057.5 order=18
+VEHICLE id=1018 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=19612.5 order=19
+VEHICLE id=1019 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=19612.5 order=20
+VEHICLE id=1020 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=14167.5 order=21
+VEHICLE id=1021 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=14167.5 order=22
+VEHICLE id=1022 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=8722.5 order=23
+VEHICLE id=1023 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=8722.5 order=24
+VEHICLE id=1024 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=35947.5 order=25
+VEHICLE id=1025 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=30502.5 order=26
+VEHICLE id=1026 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=25057.5 order=27
+VEHICLE id=1027 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=19612.5 order=28
+VEHICLE id=1028 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=14167.5 order=29
+VEHICLE id=1029 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=8722.5 order=30
+SEGMENT stop=0 W=47940.00 Gx_m=0.000000 Gz_m=22.335000 Mx=0.000 Mz=0.000 Ex=0.00000000 Ez=0.00000000 E=0.00000000
+CENTER_LANE_KG 9588
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=19176/9588/19176 maxXnormalized=0.00000000 maxZ_m=0.000000
+PASS capacity PDF_REFERENCE type=1 n=30 ms=32
+SCENARIO CAP_MEDIUM_31 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=31 placed=30 rejected=1 kg=47940.00 utilization=0.273510 area=0.670553 lanes=[1835, 1835, 1835, 1835, 1835] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029] rejections=[Rejection[id=1030, reason=NO_FEASIBLE_LANE]] maxE=0.00000000 meanE=0.00000000 time_ms=28 states=N/A
+LANES 0:-4870.0 1:-2435.0 2:0.0 3:2435.0 4:4870.0 
+VEHICLE id=1000 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=35947.5 order=1
+VEHICLE id=1001 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=35947.5 order=2
+VEHICLE id=1002 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=30502.5 order=3
+VEHICLE id=1003 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=30502.5 order=4
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=25057.5 order=5
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=25057.5 order=6
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=19612.5 order=7
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=19612.5 order=8
+VEHICLE id=1008 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=14167.5 order=9
+VEHICLE id=1009 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=14167.5 order=10
+VEHICLE id=1010 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4870.0 z=8722.5 order=11
+VEHICLE id=1011 type=MEDIUM kg=1598 board=0 exit=4 lane=4 x=4870.0 z=8722.5 order=12
+VEHICLE id=1012 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=35947.5 order=13
+VEHICLE id=1013 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=35947.5 order=14
+VEHICLE id=1014 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=30502.5 order=15
+VEHICLE id=1015 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=30502.5 order=16
+VEHICLE id=1016 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=25057.5 order=17
+VEHICLE id=1017 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=25057.5 order=18
+VEHICLE id=1018 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=19612.5 order=19
+VEHICLE id=1019 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=19612.5 order=20
+VEHICLE id=1020 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=14167.5 order=21
+VEHICLE id=1021 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=14167.5 order=22
+VEHICLE id=1022 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-2435.0 z=8722.5 order=23
+VEHICLE id=1023 type=MEDIUM kg=1598 board=0 exit=4 lane=3 x=2435.0 z=8722.5 order=24
+VEHICLE id=1024 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=35947.5 order=25
+VEHICLE id=1025 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=30502.5 order=26
+VEHICLE id=1026 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=25057.5 order=27
+VEHICLE id=1027 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=19612.5 order=28
+VEHICLE id=1028 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=14167.5 order=29
+VEHICLE id=1029 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=0.0 z=8722.5 order=30
+SEGMENT stop=0 W=47940.00 Gx_m=0.000000 Gz_m=22.335000 Mx=0.000 Mz=0.000 Ex=0.00000000 Ez=0.00000000 E=0.00000000
+CENTER_LANE_KG 9588
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=19176/9588/19176 maxXnormalized=0.00000000 maxZ_m=0.000000
+PASS capacity PDF_REFERENCE type=1 n=31 ms=32
+SCENARIO CAP_LARGE_20 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=20 placed=20 rejected=0 kg=45160.00 utilization=0.257649 area=0.521625 lanes=[1900, 1900, 1900, 1900] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019] rejections=[] maxE=0.00006122 meanE=0.00006122 time_ms=72 states=N/A
+LANES 0:-3750.0 1:-1250.0 2:1250.0 3:3750.0 
+VEHICLE id=1000 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=35640.0 order=1
+VEHICLE id=1001 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=35640.0 order=2
+VEHICLE id=1002 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=29530.0 order=3
+VEHICLE id=1003 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=29580.0 order=4
+VEHICLE id=1004 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=21530.0 order=5
+VEHICLE id=1005 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=21530.0 order=6
+VEHICLE id=1006 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=15280.0 order=7
+VEHICLE id=1007 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=15280.0 order=8
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=9030.0 order=9
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=9030.0 order=10
+VEHICLE id=1010 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=35640.0 order=11
+VEHICLE id=1011 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=35640.0 order=12
+VEHICLE id=1012 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=29580.0 order=13
+VEHICLE id=1013 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=29580.0 order=14
+VEHICLE id=1014 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=22030.0 order=15
+VEHICLE id=1015 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=23520.0 order=16
+VEHICLE id=1016 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=15280.0 order=17
+VEHICLE id=1017 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=15280.0 order=18
+VEHICLE id=1018 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=9030.0 order=19
+VEHICLE id=1019 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=9030.0 order=20
+SEGMENT stop=0 W=45160.00 Gx_m=0.000000 Gz_m=22.334000 Mx=0.000 Mz=-45.160 Ex=0.00000000 Ez=-0.00006122 E=0.00006122
+CENTER_LANE_KG N/A
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=22580/0/22580 maxXnormalized=0.00000000 maxZ_m=0.001000
+PASS capacity PDF_REFERENCE type=2 n=20 ms=76
+SCENARIO CAP_LARGE_21 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=21 placed=20 rejected=1 kg=45160.00 utilization=0.257649 area=0.521625 lanes=[1900, 1900, 1900, 1900] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019] rejections=[Rejection[id=1020, reason=NO_FEASIBLE_LANE]] maxE=0.00006122 meanE=0.00006122 time_ms=64 states=N/A
+LANES 0:-3750.0 1:-1250.0 2:1250.0 3:3750.0 
+VEHICLE id=1000 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=35640.0 order=1
+VEHICLE id=1001 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=35640.0 order=2
+VEHICLE id=1002 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=29530.0 order=3
+VEHICLE id=1003 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=29580.0 order=4
+VEHICLE id=1004 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=21530.0 order=5
+VEHICLE id=1005 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=21530.0 order=6
+VEHICLE id=1006 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=15280.0 order=7
+VEHICLE id=1007 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=15280.0 order=8
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=4 lane=1 x=-1250.0 z=9030.0 order=9
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1250.0 z=9030.0 order=10
+VEHICLE id=1010 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=35640.0 order=11
+VEHICLE id=1011 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=35640.0 order=12
+VEHICLE id=1012 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=29580.0 order=13
+VEHICLE id=1013 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=29580.0 order=14
+VEHICLE id=1014 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=22030.0 order=15
+VEHICLE id=1015 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=23520.0 order=16
+VEHICLE id=1016 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=15280.0 order=17
+VEHICLE id=1017 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=15280.0 order=18
+VEHICLE id=1018 type=LARGE kg=2258 board=0 exit=4 lane=0 x=-3750.0 z=9030.0 order=19
+VEHICLE id=1019 type=LARGE kg=2258 board=0 exit=4 lane=3 x=3750.0 z=9030.0 order=20
+SEGMENT stop=0 W=45160.00 Gx_m=0.000000 Gz_m=22.334000 Mx=0.000 Mz=-45.160 Ex=0.00000000 Ez=-0.00006122 E=0.00006122
+CENTER_LANE_KG N/A
+HEAVY mean_m=0.000000 weighted_m=0.000000 sign_kg=22580/0/22580 maxXnormalized=0.00000000 maxZ_m=0.001000
+PASS capacity PDF_REFERENCE type=2 n=21 ms=68
+SCENARIO FIXED_V61 profile=LEGACY seed=N/A ratio=0.80 cap=140221.60 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08881862 meanE=0.07142156 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=-0.381302 Gz_m=21.869837 Mx=-36595.488 Mz=-44644.040 Ex=-0.06263693 Ez=-0.02847648 E=0.06880621
+SEGMENT stop=1 W=91870.00 Gx_m=-0.449984 Gz_m=22.243046 Mx=-41340.075 Mz=-8447.850 Ex=-0.07391942 Ez=-0.00562929 E=0.07413346
+SEGMENT stop=2 W=63800.00 Gx_m=0.142221 Gz_m=21.541045 Mx=9073.700 Mz=-50654.350 Ex=0.02336279 Ez=-0.04860455 E=0.05392794
+SEGMENT stop=3 W=61800.00 Gx_m=0.274332 Gz_m=21.084768 Mx=16953.700 Mz=-77264.350 Ex=0.04506476 Ez=-0.07653702 E=0.08881862
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.556250 weighted_m=1.882464 sign_kg=74170/0/21805 maxXnormalized=0.07391942 maxZ_m=1.250232
+SCENARIO FIXED_LATEST profile=LEGACY seed=N/A ratio=0.80 cap=140221.60 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07967775 meanE=0.06767993 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960015 Mx=38032.700 Mz=-35989.140 Ex=0.06509686 Ez=-0.02295589 E=0.06902590
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337254 Mx=44560.400 Mz=207.050 Ex=0.07967763 Ez=0.00013797 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+SCENARIO FIXED_NEW profile=LEGACY seed=N/A ratio=0.80 cap=140221.60 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 1595, 2490, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08790613 meanE=0.06303797 time_ms=1226 states=N/A
+LANES 0:-4187.5 1:-1580.0 2:1062.5 3:4152.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=2 x=1062.5 z=23105.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=2 x=1062.5 z=10795.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=0 x=-4187.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-4187.5 z=26380.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=3 x=4152.5 z=25793.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-4187.5 z=20622.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-4187.5 z=15172.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-4187.5 z=9582.5 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-1580.0 z=36572.5 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.368449 Gz_m=22.160585 Mx=35361.938 Mz=-16739.488 Ex=0.06052558 Ez=-0.01067738 E=0.06146017
+SEGMENT stop=1 W=91870.00 Gx_m=0.535124 Gz_m=22.340688 Mx=49161.875 Mz=522.525 Ex=0.08790544 Ez=0.00034819 E=0.08790613
+SEGMENT stop=2 W=63800.00 Gx_m=-0.001489 Gz_m=21.607971 Mx=-95.000 Mz=-46384.450 Ex=-0.00024460 Ez=-0.04450744 E=0.04450811
+SEGMENT stop=3 W=61800.00 Gx_m=0.133981 Gz_m=21.453536 Mx=8280.000 Mz=-54474.450 Ex=0.02200913 Ez=-0.05396165 E=0.05827746
+CENTER_LANE_KG N/A
+HEAVY mean_m=3.140000 weighted_m=2.435305 sign_kg=25105/0/70870 maxXnormalized=0.08790544 maxZ_m=0.881464
+PASS fixed9 LEGACY 80 ms=1234
+SCENARIO FIXED_V61 profile=LEGACY seed=N/A ratio=0.85 cap=148985.45 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08881862 meanE=0.07142156 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=-0.381302 Gz_m=21.869837 Mx=-36595.488 Mz=-44644.040 Ex=-0.06263693 Ez=-0.02847648 E=0.06880621
+SEGMENT stop=1 W=91870.00 Gx_m=-0.449984 Gz_m=22.243046 Mx=-41340.075 Mz=-8447.850 Ex=-0.07391942 Ez=-0.00562929 E=0.07413346
+SEGMENT stop=2 W=63800.00 Gx_m=0.142221 Gz_m=21.541045 Mx=9073.700 Mz=-50654.350 Ex=0.02336279 Ez=-0.04860455 E=0.05392794
+SEGMENT stop=3 W=61800.00 Gx_m=0.274332 Gz_m=21.084768 Mx=16953.700 Mz=-77264.350 Ex=0.04506476 Ez=-0.07653702 E=0.08881862
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.556250 weighted_m=1.882464 sign_kg=74170/0/21805 maxXnormalized=0.07391942 maxZ_m=1.250232
+SCENARIO FIXED_LATEST profile=LEGACY seed=N/A ratio=0.85 cap=148985.45 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07967775 meanE=0.06767993 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960015 Mx=38032.700 Mz=-35989.140 Ex=0.06509686 Ez=-0.02295589 E=0.06902590
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337254 Mx=44560.400 Mz=207.050 Ex=0.07967763 Ez=0.00013797 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+SCENARIO FIXED_NEW profile=LEGACY seed=N/A ratio=0.85 cap=148985.45 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 1595, 2490, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08790613 meanE=0.06303797 time_ms=1089 states=N/A
+LANES 0:-4187.5 1:-1580.0 2:1062.5 3:4152.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=2 x=1062.5 z=23105.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=2 x=1062.5 z=10795.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=0 x=-4187.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-4187.5 z=26380.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=3 x=4152.5 z=25793.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-4187.5 z=20622.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-4187.5 z=15172.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-4187.5 z=9582.5 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-1580.0 z=36572.5 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.368449 Gz_m=22.160585 Mx=35361.938 Mz=-16739.488 Ex=0.06052558 Ez=-0.01067738 E=0.06146017
+SEGMENT stop=1 W=91870.00 Gx_m=0.535124 Gz_m=22.340688 Mx=49161.875 Mz=522.525 Ex=0.08790544 Ez=0.00034819 E=0.08790613
+SEGMENT stop=2 W=63800.00 Gx_m=-0.001489 Gz_m=21.607971 Mx=-95.000 Mz=-46384.450 Ex=-0.00024460 Ez=-0.04450744 E=0.04450811
+SEGMENT stop=3 W=61800.00 Gx_m=0.133981 Gz_m=21.453536 Mx=8280.000 Mz=-54474.450 Ex=0.02200913 Ez=-0.05396165 E=0.05827746
+CENTER_LANE_KG N/A
+HEAVY mean_m=3.140000 weighted_m=2.435305 sign_kg=25105/0/70870 maxXnormalized=0.08790544 maxZ_m=0.881464
+PASS fixed9 LEGACY 85 ms=1093
+SCENARIO FIXED_V61 profile=LEGACY seed=N/A ratio=0.90 cap=157749.30 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08881862 meanE=0.07142156 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=-0.381302 Gz_m=21.869837 Mx=-36595.488 Mz=-44644.040 Ex=-0.06263693 Ez=-0.02847648 E=0.06880621
+SEGMENT stop=1 W=91870.00 Gx_m=-0.449984 Gz_m=22.243046 Mx=-41340.075 Mz=-8447.850 Ex=-0.07391942 Ez=-0.00562929 E=0.07413346
+SEGMENT stop=2 W=63800.00 Gx_m=0.142221 Gz_m=21.541045 Mx=9073.700 Mz=-50654.350 Ex=0.02336279 Ez=-0.04860455 E=0.05392794
+SEGMENT stop=3 W=61800.00 Gx_m=0.274332 Gz_m=21.084768 Mx=16953.700 Mz=-77264.350 Ex=0.04506476 Ez=-0.07653702 E=0.08881862
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.556250 weighted_m=1.882464 sign_kg=74170/0/21805 maxXnormalized=0.07391942 maxZ_m=1.250232
+SCENARIO FIXED_LATEST profile=LEGACY seed=N/A ratio=0.90 cap=157749.30 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07967775 meanE=0.06767993 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960015 Mx=38032.700 Mz=-35989.140 Ex=0.06509686 Ez=-0.02295589 E=0.06902590
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337254 Mx=44560.400 Mz=207.050 Ex=0.07967763 Ez=0.00013797 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+SCENARIO FIXED_NEW profile=LEGACY seed=N/A ratio=0.90 cap=157749.30 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 1595, 2490, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08790613 meanE=0.06303797 time_ms=1044 states=N/A
+LANES 0:-4187.5 1:-1580.0 2:1062.5 3:4152.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=2 x=1062.5 z=23105.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=2 x=1062.5 z=10795.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=0 x=-4187.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-4187.5 z=26380.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=3 x=4152.5 z=25793.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-4187.5 z=20622.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-4187.5 z=15172.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-4187.5 z=9582.5 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-1580.0 z=36572.5 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.368449 Gz_m=22.160585 Mx=35361.938 Mz=-16739.488 Ex=0.06052558 Ez=-0.01067738 E=0.06146017
+SEGMENT stop=1 W=91870.00 Gx_m=0.535124 Gz_m=22.340688 Mx=49161.875 Mz=522.525 Ex=0.08790544 Ez=0.00034819 E=0.08790613
+SEGMENT stop=2 W=63800.00 Gx_m=-0.001489 Gz_m=21.607971 Mx=-95.000 Mz=-46384.450 Ex=-0.00024460 Ez=-0.04450744 E=0.04450811
+SEGMENT stop=3 W=61800.00 Gx_m=0.133981 Gz_m=21.453536 Mx=8280.000 Mz=-54474.450 Ex=0.02200913 Ez=-0.05396165 E=0.05827746
+CENTER_LANE_KG N/A
+HEAVY mean_m=3.140000 weighted_m=2.435305 sign_kg=25105/0/70870 maxXnormalized=0.08790544 maxZ_m=0.881464
+PASS fixed9 LEGACY 90 ms=1048
+SCENARIO FIXED_V61 profile=LEGACY seed=N/A ratio=0.95 cap=166513.15 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08881862 meanE=0.07142156 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=-0.381302 Gz_m=21.869837 Mx=-36595.488 Mz=-44644.040 Ex=-0.06263693 Ez=-0.02847648 E=0.06880621
+SEGMENT stop=1 W=91870.00 Gx_m=-0.449984 Gz_m=22.243046 Mx=-41340.075 Mz=-8447.850 Ex=-0.07391942 Ez=-0.00562929 E=0.07413346
+SEGMENT stop=2 W=63800.00 Gx_m=0.142221 Gz_m=21.541045 Mx=9073.700 Mz=-50654.350 Ex=0.02336279 Ez=-0.04860455 E=0.05392794
+SEGMENT stop=3 W=61800.00 Gx_m=0.274332 Gz_m=21.084768 Mx=16953.700 Mz=-77264.350 Ex=0.04506476 Ez=-0.07653702 E=0.08881862
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.556250 weighted_m=1.882464 sign_kg=74170/0/21805 maxXnormalized=0.07391942 maxZ_m=1.250232
+SCENARIO FIXED_LATEST profile=LEGACY seed=N/A ratio=0.95 cap=166513.15 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07967775 meanE=0.06767993 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960015 Mx=38032.700 Mz=-35989.140 Ex=0.06509686 Ez=-0.02295589 E=0.06902590
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337254 Mx=44560.400 Mz=207.050 Ex=0.07967763 Ez=0.00013797 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+SCENARIO FIXED_NEW profile=LEGACY seed=N/A ratio=0.95 cap=166513.15 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 1595, 2490, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08790613 meanE=0.06303797 time_ms=1082 states=N/A
+LANES 0:-4187.5 1:-1580.0 2:1062.5 3:4152.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=2 x=1062.5 z=23105.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=2 x=1062.5 z=10795.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=0 x=-4187.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-4187.5 z=26380.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=3 x=4152.5 z=25793.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-4187.5 z=20622.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-4187.5 z=15172.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-4187.5 z=9582.5 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-1580.0 z=36572.5 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.368449 Gz_m=22.160585 Mx=35361.938 Mz=-16739.488 Ex=0.06052558 Ez=-0.01067738 E=0.06146017
+SEGMENT stop=1 W=91870.00 Gx_m=0.535124 Gz_m=22.340688 Mx=49161.875 Mz=522.525 Ex=0.08790544 Ez=0.00034819 E=0.08790613
+SEGMENT stop=2 W=63800.00 Gx_m=-0.001489 Gz_m=21.607971 Mx=-95.000 Mz=-46384.450 Ex=-0.00024460 Ez=-0.04450744 E=0.04450811
+SEGMENT stop=3 W=61800.00 Gx_m=0.133981 Gz_m=21.453536 Mx=8280.000 Mz=-54474.450 Ex=0.02200913 Ez=-0.05396165 E=0.05827746
+CENTER_LANE_KG N/A
+HEAVY mean_m=3.140000 weighted_m=2.435305 sign_kg=25105/0/70870 maxXnormalized=0.08790544 maxZ_m=0.881464
+PASS fixed9 LEGACY 95 ms=1087
+SCENARIO FIXED_V61 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08881862 meanE=0.07142156 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=-0.381302 Gz_m=21.869837 Mx=-36595.488 Mz=-44644.040 Ex=-0.06263693 Ez=-0.02847648 E=0.06880621
+SEGMENT stop=1 W=91870.00 Gx_m=-0.449984 Gz_m=22.243046 Mx=-41340.075 Mz=-8447.850 Ex=-0.07391942 Ez=-0.00562929 E=0.07413346
+SEGMENT stop=2 W=63800.00 Gx_m=0.142221 Gz_m=21.541045 Mx=9073.700 Mz=-50654.350 Ex=0.02336279 Ez=-0.04860455 E=0.05392794
+SEGMENT stop=3 W=61800.00 Gx_m=0.274332 Gz_m=21.084768 Mx=16953.700 Mz=-77264.350 Ex=0.04506476 Ez=-0.07653702 E=0.08881862
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.556250 weighted_m=1.882464 sign_kg=74170/0/21805 maxXnormalized=0.07391942 maxZ_m=1.250232
+SCENARIO FIXED_LATEST profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07967775 meanE=0.06767993 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960015 Mx=38032.700 Mz=-35989.140 Ex=0.06509686 Ez=-0.02295589 E=0.06902590
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337254 Mx=44560.400 Mz=207.050 Ex=0.07967763 Ez=0.00013797 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+SCENARIO FIXED_NEW profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=9 placed=9 rejected=0 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 1595, 2490, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.08790613 meanE=0.06303797 time_ms=1010 states=N/A
+LANES 0:-4187.5 1:-1580.0 2:1062.5 3:4152.5 
+VEHICLE id=107 type=TRUCK_18T kg=32870 board=0 exit=4 lane=2 x=1062.5 z=23105.0 order=1
+VEHICLE id=111 type=DUMP kg=18000 board=0 exit=4 lane=2 x=1062.5 z=10795.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10930 board=0 exit=4 lane=0 x=-4187.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-4187.5 z=26380.0 order=4
+VEHICLE id=109 type=MIXER kg=20000 board=0 exit=2 lane=3 x=4152.5 z=25793.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-4187.5 z=20622.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-4187.5 z=15172.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-4187.5 z=9582.5 order=8
+VEHICLE id=100 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-1580.0 z=36572.5 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.368449 Gz_m=22.160585 Mx=35361.938 Mz=-16739.488 Ex=0.06052558 Ez=-0.01067738 E=0.06146017
+SEGMENT stop=1 W=91870.00 Gx_m=0.535124 Gz_m=22.340688 Mx=49161.875 Mz=522.525 Ex=0.08790544 Ez=0.00034819 E=0.08790613
+SEGMENT stop=2 W=63800.00 Gx_m=-0.001489 Gz_m=21.607971 Mx=-95.000 Mz=-46384.450 Ex=-0.00024460 Ez=-0.04450744 E=0.04450811
+SEGMENT stop=3 W=61800.00 Gx_m=0.133981 Gz_m=21.453536 Mx=8280.000 Mz=-54474.450 Ex=0.02200913 Ez=-0.05396165 E=0.05827746
+CENTER_LANE_KG N/A
+HEAVY mean_m=3.140000 weighted_m=2.435305 sign_kg=25105/0/70870 maxXnormalized=0.08790544 maxZ_m=0.881464
+PASS fixed9 LEGACY 100 ms=1015
+SCENARIO FIXED_V61 profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23823371 meanE=0.19143922 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=-0.569308 Gz_m=20.184676 Mx=-68065.900 Mz=-257090.642 Ex=-0.09352083 Ez=-0.13163909 E=0.16147753
+SEGMENT stop=1 W=115541.00 Gx_m=-0.646691 Gz_m=20.432899 Mx=-74719.343 Mz=-219770.675 Ex=-0.10623263 Ez=-0.11644329 E=0.15762111
+SEGMENT stop=2 W=81373.00 Gx_m=-0.007833 Gz_m=18.930450 Mx=-637.407 Mz=-277038.410 Ex=-0.00128676 Ez=-0.20842054 E=0.20842451
+SEGMENT stop=3 W=79115.00 Gx_m=0.104394 Gz_m=18.453548 Mx=8259.113 Mz=-307081.100 Ex=0.01714887 Ez=-0.23761569 E=0.23823371
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.556250 weighted_m=1.764146 sign_kg=97846/0/21713 maxXnormalized=0.10623263 maxZ_m=3.881452
+SCENARIO FIXED_LATEST profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23145545 meanE=0.17837052 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.390403 Gz_m=20.252007 Mx=46676.200 Mz=-249040.572 Ex=0.06413192 Ez=-0.12751718 E=0.14273589
+SEGMENT stop=1 W=115541.00 Gx_m=0.476583 Gz_m=20.502572 Mx=55064.860 Mz=-211720.605 Ex=0.07828877 Ez=-0.11217804 E=0.13679563
+SEGMENT stop=2 W=81373.00 Gx_m=-0.044293 Gz_m=19.029378 Mx=-3604.220 Mz=-268988.340 Ex=-0.00727599 Ez=-0.20236434 E=0.20249510
+SEGMENT stop=3 W=79115.00 Gx_m=0.066894 Gz_m=18.558439 Mx=5292.300 Mz=-298782.650 Ex=0.01098871 Ez=-0.23119445 E=0.23145545
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.626667 weighted_m=1.713744 sign_kg=81926/0/37633 maxXnormalized=0.07828877 maxZ_m=3.776561
+SCENARIO FIXED_NEW profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 2490, 2310, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07178279 meanE=0.06410737 time_ms=1053 states=N/A
+LANES 0:-4545.0 1:-1490.0 2:1510.0 3:4510.0 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-1490.0 z=22795.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=3 x=4510.0 z=22105.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=0 x=-4545.0 z=22630.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4545.0 z=14780.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=1 x=-1490.0 z=13457.5 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=1510.0 z=35942.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=1510.0 z=30492.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=1510.0 z=24902.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=1510.0 z=19937.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.028898 Gz_m=21.266196 Mx=3455.000 Mz=-127785.110 Ex=0.00474708 Ez=-0.06543029 E=0.06560227
+SEGMENT stop=1 W=115541.00 Gx_m=-0.022608 Gz_m=21.182842 Mx=-2612.180 Mz=-133121.430 Ex=-0.00371388 Ez=-0.07053306 E=0.07063077
+SEGMENT stop=2 W=81373.00 Gx_m=0.294252 Gz_m=22.290524 Mx=23944.140 Mz=-3619.140 Ex=0.04833703 Ez=-0.00272274 E=0.04841365
+SEGMENT stop=3 W=79115.00 Gx_m=0.432367 Gz_m=22.504880 Mx=34206.750 Mz=13440.050 Ex=0.07102545 Ez=0.01039975 E=0.07178279
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.509167 weighted_m=2.582697 sign_kg=76688/0/42871 maxXnormalized=0.07102545 maxZ_m=1.152158
+PASS fixed9 PDF_REFERENCE 80 ms=1058
+SCENARIO FIXED_V61 profile=PDF_REFERENCE seed=N/A ratio=0.85 cap=148985.45 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23823371 meanE=0.19143922 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=-0.569308 Gz_m=20.184676 Mx=-68065.900 Mz=-257090.642 Ex=-0.09352083 Ez=-0.13163909 E=0.16147753
+SEGMENT stop=1 W=115541.00 Gx_m=-0.646691 Gz_m=20.432899 Mx=-74719.343 Mz=-219770.675 Ex=-0.10623263 Ez=-0.11644329 E=0.15762111
+SEGMENT stop=2 W=81373.00 Gx_m=-0.007833 Gz_m=18.930450 Mx=-637.407 Mz=-277038.410 Ex=-0.00128676 Ez=-0.20842054 E=0.20842451
+SEGMENT stop=3 W=79115.00 Gx_m=0.104394 Gz_m=18.453548 Mx=8259.113 Mz=-307081.100 Ex=0.01714887 Ez=-0.23761569 E=0.23823371
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.556250 weighted_m=1.764146 sign_kg=97846/0/21713 maxXnormalized=0.10623263 maxZ_m=3.881452
+SCENARIO FIXED_LATEST profile=PDF_REFERENCE seed=N/A ratio=0.85 cap=148985.45 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23145545 meanE=0.17837052 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.390403 Gz_m=20.252007 Mx=46676.200 Mz=-249040.572 Ex=0.06413192 Ez=-0.12751718 E=0.14273589
+SEGMENT stop=1 W=115541.00 Gx_m=0.476583 Gz_m=20.502572 Mx=55064.860 Mz=-211720.605 Ex=0.07828877 Ez=-0.11217804 E=0.13679563
+SEGMENT stop=2 W=81373.00 Gx_m=-0.044293 Gz_m=19.029378 Mx=-3604.220 Mz=-268988.340 Ex=-0.00727599 Ez=-0.20236434 E=0.20249510
+SEGMENT stop=3 W=79115.00 Gx_m=0.066894 Gz_m=18.558439 Mx=5292.300 Mz=-298782.650 Ex=0.01098871 Ez=-0.23119445 E=0.23145545
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.626667 weighted_m=1.713744 sign_kg=81926/0/37633 maxXnormalized=0.07828877 maxZ_m=3.776561
+SCENARIO FIXED_NEW profile=PDF_REFERENCE seed=N/A ratio=0.85 cap=148985.45 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 2490, 2310, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07178279 meanE=0.06410737 time_ms=980 states=N/A
+LANES 0:-4545.0 1:-1490.0 2:1510.0 3:4510.0 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-1490.0 z=22795.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=3 x=4510.0 z=22105.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=0 x=-4545.0 z=22630.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4545.0 z=14780.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=1 x=-1490.0 z=13457.5 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=1510.0 z=35942.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=1510.0 z=30492.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=1510.0 z=24902.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=1510.0 z=19937.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.028898 Gz_m=21.266196 Mx=3455.000 Mz=-127785.110 Ex=0.00474708 Ez=-0.06543029 E=0.06560227
+SEGMENT stop=1 W=115541.00 Gx_m=-0.022608 Gz_m=21.182842 Mx=-2612.180 Mz=-133121.430 Ex=-0.00371388 Ez=-0.07053306 E=0.07063077
+SEGMENT stop=2 W=81373.00 Gx_m=0.294252 Gz_m=22.290524 Mx=23944.140 Mz=-3619.140 Ex=0.04833703 Ez=-0.00272274 E=0.04841365
+SEGMENT stop=3 W=79115.00 Gx_m=0.432367 Gz_m=22.504880 Mx=34206.750 Mz=13440.050 Ex=0.07102545 Ez=0.01039975 E=0.07178279
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.509167 weighted_m=2.582697 sign_kg=76688/0/42871 maxXnormalized=0.07102545 maxZ_m=1.152158
+PASS fixed9 PDF_REFERENCE 85 ms=983
+SCENARIO FIXED_V61 profile=PDF_REFERENCE seed=N/A ratio=0.90 cap=157749.30 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23823371 meanE=0.19143922 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=-0.569308 Gz_m=20.184676 Mx=-68065.900 Mz=-257090.642 Ex=-0.09352083 Ez=-0.13163909 E=0.16147753
+SEGMENT stop=1 W=115541.00 Gx_m=-0.646691 Gz_m=20.432899 Mx=-74719.343 Mz=-219770.675 Ex=-0.10623263 Ez=-0.11644329 E=0.15762111
+SEGMENT stop=2 W=81373.00 Gx_m=-0.007833 Gz_m=18.930450 Mx=-637.407 Mz=-277038.410 Ex=-0.00128676 Ez=-0.20842054 E=0.20842451
+SEGMENT stop=3 W=79115.00 Gx_m=0.104394 Gz_m=18.453548 Mx=8259.113 Mz=-307081.100 Ex=0.01714887 Ez=-0.23761569 E=0.23823371
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.556250 weighted_m=1.764146 sign_kg=97846/0/21713 maxXnormalized=0.10623263 maxZ_m=3.881452
+SCENARIO FIXED_LATEST profile=PDF_REFERENCE seed=N/A ratio=0.90 cap=157749.30 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23145545 meanE=0.17837052 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.390403 Gz_m=20.252007 Mx=46676.200 Mz=-249040.572 Ex=0.06413192 Ez=-0.12751718 E=0.14273589
+SEGMENT stop=1 W=115541.00 Gx_m=0.476583 Gz_m=20.502572 Mx=55064.860 Mz=-211720.605 Ex=0.07828877 Ez=-0.11217804 E=0.13679563
+SEGMENT stop=2 W=81373.00 Gx_m=-0.044293 Gz_m=19.029378 Mx=-3604.220 Mz=-268988.340 Ex=-0.00727599 Ez=-0.20236434 E=0.20249510
+SEGMENT stop=3 W=79115.00 Gx_m=0.066894 Gz_m=18.558439 Mx=5292.300 Mz=-298782.650 Ex=0.01098871 Ez=-0.23119445 E=0.23145545
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.626667 weighted_m=1.713744 sign_kg=81926/0/37633 maxXnormalized=0.07828877 maxZ_m=3.776561
+SCENARIO FIXED_NEW profile=PDF_REFERENCE seed=N/A ratio=0.90 cap=157749.30 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 2490, 2310, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07178279 meanE=0.06410737 time_ms=1016 states=N/A
+LANES 0:-4545.0 1:-1490.0 2:1510.0 3:4510.0 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-1490.0 z=22795.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=3 x=4510.0 z=22105.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=0 x=-4545.0 z=22630.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4545.0 z=14780.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=1 x=-1490.0 z=13457.5 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=1510.0 z=35942.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=1510.0 z=30492.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=1510.0 z=24902.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=1510.0 z=19937.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.028898 Gz_m=21.266196 Mx=3455.000 Mz=-127785.110 Ex=0.00474708 Ez=-0.06543029 E=0.06560227
+SEGMENT stop=1 W=115541.00 Gx_m=-0.022608 Gz_m=21.182842 Mx=-2612.180 Mz=-133121.430 Ex=-0.00371388 Ez=-0.07053306 E=0.07063077
+SEGMENT stop=2 W=81373.00 Gx_m=0.294252 Gz_m=22.290524 Mx=23944.140 Mz=-3619.140 Ex=0.04833703 Ez=-0.00272274 E=0.04841365
+SEGMENT stop=3 W=79115.00 Gx_m=0.432367 Gz_m=22.504880 Mx=34206.750 Mz=13440.050 Ex=0.07102545 Ez=0.01039975 E=0.07178279
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.509167 weighted_m=2.582697 sign_kg=76688/0/42871 maxXnormalized=0.07102545 maxZ_m=1.152158
+PASS fixed9 PDF_REFERENCE 90 ms=1020
+SCENARIO FIXED_V61 profile=PDF_REFERENCE seed=N/A ratio=0.95 cap=166513.15 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23823371 meanE=0.19143922 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=-0.569308 Gz_m=20.184676 Mx=-68065.900 Mz=-257090.642 Ex=-0.09352083 Ez=-0.13163909 E=0.16147753
+SEGMENT stop=1 W=115541.00 Gx_m=-0.646691 Gz_m=20.432899 Mx=-74719.343 Mz=-219770.675 Ex=-0.10623263 Ez=-0.11644329 E=0.15762111
+SEGMENT stop=2 W=81373.00 Gx_m=-0.007833 Gz_m=18.930450 Mx=-637.407 Mz=-277038.410 Ex=-0.00128676 Ez=-0.20842054 E=0.20842451
+SEGMENT stop=3 W=79115.00 Gx_m=0.104394 Gz_m=18.453548 Mx=8259.113 Mz=-307081.100 Ex=0.01714887 Ez=-0.23761569 E=0.23823371
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.556250 weighted_m=1.764146 sign_kg=97846/0/21713 maxXnormalized=0.10623263 maxZ_m=3.881452
+SCENARIO FIXED_LATEST profile=PDF_REFERENCE seed=N/A ratio=0.95 cap=166513.15 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23145545 meanE=0.17837052 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.390403 Gz_m=20.252007 Mx=46676.200 Mz=-249040.572 Ex=0.06413192 Ez=-0.12751718 E=0.14273589
+SEGMENT stop=1 W=115541.00 Gx_m=0.476583 Gz_m=20.502572 Mx=55064.860 Mz=-211720.605 Ex=0.07828877 Ez=-0.11217804 E=0.13679563
+SEGMENT stop=2 W=81373.00 Gx_m=-0.044293 Gz_m=19.029378 Mx=-3604.220 Mz=-268988.340 Ex=-0.00727599 Ez=-0.20236434 E=0.20249510
+SEGMENT stop=3 W=79115.00 Gx_m=0.066894 Gz_m=18.558439 Mx=5292.300 Mz=-298782.650 Ex=0.01098871 Ez=-0.23119445 E=0.23145545
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.626667 weighted_m=1.713744 sign_kg=81926/0/37633 maxXnormalized=0.07828877 maxZ_m=3.776561
+SCENARIO FIXED_NEW profile=PDF_REFERENCE seed=N/A ratio=0.95 cap=166513.15 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 2490, 2310, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07178279 meanE=0.06410737 time_ms=1264 states=N/A
+LANES 0:-4545.0 1:-1490.0 2:1510.0 3:4510.0 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-1490.0 z=22795.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=3 x=4510.0 z=22105.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=0 x=-4545.0 z=22630.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4545.0 z=14780.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=1 x=-1490.0 z=13457.5 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=1510.0 z=35942.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=1510.0 z=30492.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=1510.0 z=24902.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=1510.0 z=19937.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.028898 Gz_m=21.266196 Mx=3455.000 Mz=-127785.110 Ex=0.00474708 Ez=-0.06543029 E=0.06560227
+SEGMENT stop=1 W=115541.00 Gx_m=-0.022608 Gz_m=21.182842 Mx=-2612.180 Mz=-133121.430 Ex=-0.00371388 Ez=-0.07053306 E=0.07063077
+SEGMENT stop=2 W=81373.00 Gx_m=0.294252 Gz_m=22.290524 Mx=23944.140 Mz=-3619.140 Ex=0.04833703 Ez=-0.00272274 E=0.04841365
+SEGMENT stop=3 W=79115.00 Gx_m=0.432367 Gz_m=22.504880 Mx=34206.750 Mz=13440.050 Ex=0.07102545 Ez=0.01039975 E=0.07178279
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.509167 weighted_m=2.582697 sign_kg=76688/0/42871 maxXnormalized=0.07102545 maxZ_m=1.152158
+PASS fixed9 PDF_REFERENCE 95 ms=1267
+SCENARIO FIXED_V61 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2495, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23823371 meanE=0.19143922 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-422.5 2:3517.5 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-422.5 z=22335.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-422.5 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3517.5 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35640.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=0 x=-3940.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=3517.5 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=3517.5 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=3517.5 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-3940.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=-0.569308 Gz_m=20.184676 Mx=-68065.900 Mz=-257090.642 Ex=-0.09352083 Ez=-0.13163909 E=0.16147753
+SEGMENT stop=1 W=115541.00 Gx_m=-0.646691 Gz_m=20.432899 Mx=-74719.343 Mz=-219770.675 Ex=-0.10623263 Ez=-0.11644329 E=0.15762111
+SEGMENT stop=2 W=81373.00 Gx_m=-0.007833 Gz_m=18.930450 Mx=-637.407 Mz=-277038.410 Ex=-0.00128676 Ez=-0.20842054 E=0.20842451
+SEGMENT stop=3 W=79115.00 Gx_m=0.104394 Gz_m=18.453548 Mx=8259.113 Mz=-307081.100 Ex=0.01714887 Ez=-0.23761569 E=0.23823371
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.556250 weighted_m=1.764146 sign_kg=97846/0/21713 maxXnormalized=0.10623263 maxZ_m=3.881452
+SCENARIO FIXED_LATEST profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 3340, 3340] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.23145545 meanE=0.17837052 time_ms=0 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.390403 Gz_m=20.252007 Mx=46676.200 Mz=-249040.572 Ex=0.06413192 Ez=-0.12751718 E=0.14273589
+SEGMENT stop=1 W=115541.00 Gx_m=0.476583 Gz_m=20.502572 Mx=55064.860 Mz=-211720.605 Ex=0.07828877 Ez=-0.11217804 E=0.13679563
+SEGMENT stop=2 W=81373.00 Gx_m=-0.044293 Gz_m=19.029378 Mx=-3604.220 Mz=-268988.340 Ex=-0.00727599 Ez=-0.20236434 E=0.20249510
+SEGMENT stop=3 W=79115.00 Gx_m=0.066894 Gz_m=18.558439 Mx=5292.300 Mz=-298782.650 Ex=0.01098871 Ez=-0.23119445 E=0.23145545
+CENTER_LANE_KG 68535
+HEAVY mean_m=2.626667 weighted_m=1.713744 sign_kg=81926/0/37633 maxXnormalized=0.07828877 maxZ_m=3.776561
+SCENARIO FIXED_NEW profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=9 placed=9 rejected=0 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[2420, 2490, 2310, 2490] ids=[100, 101, 102, 103, 104, 105, 107, 109, 111] rejections=[] maxE=0.07178279 meanE=0.06410737 time_ms=1654 states=N/A
+LANES 0:-4545.0 1:-1490.0 2:1510.0 3:4510.0 
+VEHICLE id=111 type=DUMP kg=37800 board=0 exit=4 lane=1 x=-1490.0 z=22795.0 order=1
+VEHICLE id=107 type=TRUCK_18T kg=30735 board=0 exit=4 lane=3 x=4510.0 z=22105.0 order=2
+VEHICLE id=103 type=TRUCK_5T kg=10580 board=0 exit=4 lane=0 x=-4545.0 z=22630.0 order=3
+VEHICLE id=102 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4545.0 z=14780.0 order=4
+VEHICLE id=109 type=MIXER kg=26050 board=0 exit=2 lane=1 x=-1490.0 z=13457.5 order=5
+VEHICLE id=105 type=TRACK kg=6520 board=0 exit=2 lane=2 x=1510.0 z=35942.5 order=6
+VEHICLE id=101 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=1510.0 z=30492.5 order=7
+VEHICLE id=104 type=TRUCK_1T kg=3015 board=0 exit=1 lane=2 x=1510.0 z=24902.5 order=8
+VEHICLE id=100 type=SMALL kg=1003 board=0 exit=1 lane=2 x=1510.0 z=19937.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.028898 Gz_m=21.266196 Mx=3455.000 Mz=-127785.110 Ex=0.00474708 Ez=-0.06543029 E=0.06560227
+SEGMENT stop=1 W=115541.00 Gx_m=-0.022608 Gz_m=21.182842 Mx=-2612.180 Mz=-133121.430 Ex=-0.00371388 Ez=-0.07053306 E=0.07063077
+SEGMENT stop=2 W=81373.00 Gx_m=0.294252 Gz_m=22.290524 Mx=23944.140 Mz=-3619.140 Ex=0.04833703 Ez=-0.00272274 E=0.04841365
+SEGMENT stop=3 W=79115.00 Gx_m=0.432367 Gz_m=22.504880 Mx=34206.750 Mz=13440.050 Ex=0.07102545 Ez=0.01039975 E=0.07178279
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.509167 weighted_m=2.582697 sign_kg=76688/0/42871 maxXnormalized=0.07102545 maxZ_m=1.152158
+PASS fixed9 PDF_REFERENCE 100 ms=1661
+SCENARIO DEMAND_0 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=27 placed=26 rejected=1 kg=40405.00 utilization=0.230521 area=0.513087 lanes=[1900, 1595, 1900, 1835, 1900] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1026] rejections=[Rejection[id=1025, reason=NO_FEASIBLE_LANE]] maxE=0.18883031 meanE=0.09798398 time_ms=2865 states=N/A
+LANES 0:-4815.0 1:-2467.5 2:-120.0 3:2347.5 4:4815.0 
+VEHICLE id=1023 type=LARGE kg=2000 board=0 exit=4 lane=2 x=-120.0 z=35640.0 order=1
+VEHICLE id=1011 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=-120.0 z=28222.5 order=2
+VEHICLE id=1015 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=-120.0 z=22722.5 order=3
+VEHICLE id=1019 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=-120.0 z=17222.5 order=4
+VEHICLE id=1003 type=SMALL kg=1300 board=0 exit=4 lane=2 x=-120.0 z=12347.5 order=5
+VEHICLE id=1007 type=SMALL kg=1300 board=0 exit=4 lane=2 x=-120.0 z=8097.5 order=6
+VEHICLE id=1026 type=TRUCK_1T kg=2805 board=0 exit=3 lane=3 x=2347.5 z=35802.5 order=7
+VEHICLE id=1022 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-4815.0 z=35640.0 order=8
+VEHICLE id=1010 type=MEDIUM kg=1550 board=0 exit=3 lane=3 x=2347.5 z=28222.5 order=9
+VEHICLE id=1014 type=MEDIUM kg=1550 board=0 exit=3 lane=3 x=2347.5 z=22722.5 order=10
+VEHICLE id=1018 type=MEDIUM kg=1550 board=0 exit=3 lane=0 x=-4815.0 z=29887.5 order=11
+VEHICLE id=1002 type=SMALL kg=1300 board=0 exit=3 lane=3 x=2347.5 z=17847.5 order=12
+VEHICLE id=1006 type=SMALL kg=1300 board=0 exit=3 lane=3 x=2347.5 z=13597.5 order=13
+VEHICLE id=1013 type=MEDIUM kg=1550 board=0 exit=2 lane=3 x=2347.5 z=8722.5 order=14
+VEHICLE id=1017 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-4815.0 z=24442.5 order=15
+VEHICLE id=1021 type=MEDIUM kg=1550 board=0 exit=2 lane=4 x=4815.0 z=30722.5 order=16
+VEHICLE id=1001 type=SMALL kg=1300 board=0 exit=2 lane=0 x=-4815.0 z=19622.5 order=17
+VEHICLE id=1005 type=SMALL kg=1300 board=0 exit=2 lane=1 x=-2467.5 z=16597.5 order=18
+VEHICLE id=1009 type=SMALL kg=1300 board=0 exit=2 lane=4 x=4815.0 z=25847.5 order=19
+VEHICLE id=1024 type=LARGE kg=2000 board=0 exit=1 lane=0 x=-4815.0 z=14495.0 order=20
+VEHICLE id=1012 type=MEDIUM kg=1550 board=0 exit=1 lane=4 x=4815.0 z=11222.5 order=21
+VEHICLE id=1016 type=MEDIUM kg=1550 board=0 exit=1 lane=0 x=-4815.0 z=8722.5 order=22
+VEHICLE id=1020 type=MEDIUM kg=1550 board=0 exit=1 lane=4 x=4815.0 z=20972.5 order=23
+VEHICLE id=1000 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-2467.5 z=8097.5 order=24
+VEHICLE id=1004 type=SMALL kg=1300 board=0 exit=1 lane=4 x=4815.0 z=16097.5 order=25
+VEHICLE id=1008 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-2467.5 z=12347.5 order=26
+SEGMENT stop=0 W=40405.00 Gx_m=-0.003208 Gz_m=21.309832 Mx=-129.637 Mz=-41421.913 Ex=-0.00052706 Ez=-0.06275898 E=0.06276120
+SEGMENT stop=1 W=29855.00 Gx_m=0.073459 Gz_m=24.153622 Mx=2193.113 Mz=54294.962 Ex=0.01206715 Ez=0.11133285 E=0.11198491
+SEGMENT stop=2 W=21305.00 Gx_m=0.082715 Gz_m=25.411547 Mx=1762.238 Mz=65545.838 Ex=0.01358764 Ez=0.18834081 E=0.18883031
+SEGMENT stop=3 W=9250.00 Gx_m=-0.120000 Gz_m=22.001959 Mx=-1110.000 Mz=-3080.625 Ex=-0.01971253 Ez=-0.02038816 E=0.02835949
+CENTER_LANE_KG 9250
+HEAVY mean_m=2.347500 weighted_m=2.347500 sign_kg=23100/0/17305 maxXnormalized=0.01971253 maxZ_m=3.076547
+PASS demand 0 LEGACY 100 ms=2869
+SCENARIO DEMAND_0 profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=27 placed=26 rejected=1 kg=38995.00 utilization=0.222476 area=0.513087 lanes=[1595, 1835, 1900, 1900, 1900] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1026] rejections=[Rejection[id=1025, reason=NO_FEASIBLE_LANE]] maxE=0.30355075 meanE=0.13964993 time_ms=1960 states=N/A
+LANES 0:-4967.5 1:-2652.5 2:-185.0 3:2315.0 4:4815.0 
+VEHICLE id=1023 type=LARGE kg=2258 board=0 exit=4 lane=2 x=-185.0 z=35640.0 order=1
+VEHICLE id=1011 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=-185.0 z=29722.5 order=2
+VEHICLE id=1015 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=-185.0 z=24222.5 order=3
+VEHICLE id=1019 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=-185.0 z=18722.5 order=4
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2315.0 z=36572.5 order=5
+VEHICLE id=1007 type=SMALL kg=1003 board=0 exit=4 lane=2 x=-185.0 z=13847.5 order=6
+VEHICLE id=1026 type=TRUCK_1T kg=3015 board=0 exit=3 lane=2 x=-185.0 z=8867.5 order=7
+VEHICLE id=1022 type=LARGE kg=2258 board=0 exit=3 lane=3 x=2315.0 z=29780.0 order=8
+VEHICLE id=1010 type=MEDIUM kg=1598 board=0 exit=3 lane=1 x=-2652.5 z=35947.5 order=9
+VEHICLE id=1014 type=MEDIUM kg=1598 board=0 exit=3 lane=1 x=-2652.5 z=26972.5 order=10
+VEHICLE id=1018 type=MEDIUM kg=1598 board=0 exit=3 lane=3 x=2315.0 z=23972.5 order=11
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=1 x=-2652.5 z=22097.5 order=12
+VEHICLE id=1006 type=SMALL kg=1003 board=0 exit=3 lane=3 x=2315.0 z=19097.5 order=13
+VEHICLE id=1013 type=MEDIUM kg=1598 board=0 exit=2 lane=1 x=-2652.5 z=17222.5 order=14
+VEHICLE id=1017 type=MEDIUM kg=1598 board=0 exit=2 lane=3 x=2315.0 z=14222.5 order=15
+VEHICLE id=1021 type=MEDIUM kg=1598 board=0 exit=2 lane=3 x=2315.0 z=8722.5 order=16
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=1 x=-2652.5 z=12347.5 order=17
+VEHICLE id=1005 type=SMALL kg=1003 board=0 exit=2 lane=1 x=-2652.5 z=8097.5 order=18
+VEHICLE id=1009 type=SMALL kg=1003 board=0 exit=2 lane=4 x=4815.0 z=36347.5 order=19
+VEHICLE id=1024 type=LARGE kg=2258 board=0 exit=1 lane=4 x=4815.0 z=9780.0 order=20
+VEHICLE id=1012 type=MEDIUM kg=1598 board=0 exit=1 lane=4 x=4815.0 z=31472.5 order=21
+VEHICLE id=1016 type=MEDIUM kg=1598 board=0 exit=1 lane=4 x=4815.0 z=21472.5 order=22
+VEHICLE id=1020 type=MEDIUM kg=1598 board=0 exit=1 lane=4 x=4815.0 z=15722.5 order=23
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4967.5 z=27847.5 order=24
+VEHICLE id=1004 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4967.5 z=36347.5 order=25
+VEHICLE id=1008 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4967.5 z=32097.5 order=26
+SEGMENT stop=0 W=38995.00 Gx_m=0.565752 Gz_m=22.332771 Mx=22061.480 Mz=-86.903 Ex=0.09293659 Ez=-0.00013643 E=0.09293669
+SEGMENT stop=1 W=28934.00 Gx_m=0.105527 Gz_m=22.204712 Mx=3053.308 Mz=-3769.750 Ex=0.01733497 Ez=-0.00797600 E=0.01908187
+SEGMENT stop=2 W=21131.00 Gx_m=0.018207 Gz_m=24.670891 Mx=384.733 Mz=49359.712 Ex=0.00299089 Ez=0.14299914 E=0.14303042
+SEGMENT stop=3 W=9058.00 Gx_m=0.091827 Gz_m=27.287375 Mx=831.770 Mz=44858.615 Ex=0.01508454 Ez=0.30317571 E=0.30355075
+CENTER_LANE_KG 11070
+HEAVY mean_m=0.185000 weighted_m=0.185000 sign_kg=21882/0/17113 maxXnormalized=0.09293659 maxZ_m=4.952375
+PASS demand 0 PDF_REFERENCE 80 ms=1962
+SCENARIO DEMAND_0 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=27 placed=26 rejected=1 kg=38995.00 utilization=0.222476 area=0.513087 lanes=[1595, 1835, 1900, 1900, 1900] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1026] rejections=[Rejection[id=1025, reason=NO_FEASIBLE_LANE]] maxE=0.30355075 meanE=0.13964993 time_ms=2248 states=N/A
+LANES 0:-4967.5 1:-2652.5 2:-185.0 3:2315.0 4:4815.0 
+VEHICLE id=1023 type=LARGE kg=2258 board=0 exit=4 lane=2 x=-185.0 z=35640.0 order=1
+VEHICLE id=1011 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=-185.0 z=29722.5 order=2
+VEHICLE id=1015 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=-185.0 z=24222.5 order=3
+VEHICLE id=1019 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=-185.0 z=18722.5 order=4
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=3 x=2315.0 z=36572.5 order=5
+VEHICLE id=1007 type=SMALL kg=1003 board=0 exit=4 lane=2 x=-185.0 z=13847.5 order=6
+VEHICLE id=1026 type=TRUCK_1T kg=3015 board=0 exit=3 lane=2 x=-185.0 z=8867.5 order=7
+VEHICLE id=1022 type=LARGE kg=2258 board=0 exit=3 lane=3 x=2315.0 z=29780.0 order=8
+VEHICLE id=1010 type=MEDIUM kg=1598 board=0 exit=3 lane=1 x=-2652.5 z=35947.5 order=9
+VEHICLE id=1014 type=MEDIUM kg=1598 board=0 exit=3 lane=1 x=-2652.5 z=26972.5 order=10
+VEHICLE id=1018 type=MEDIUM kg=1598 board=0 exit=3 lane=3 x=2315.0 z=23972.5 order=11
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=1 x=-2652.5 z=22097.5 order=12
+VEHICLE id=1006 type=SMALL kg=1003 board=0 exit=3 lane=3 x=2315.0 z=19097.5 order=13
+VEHICLE id=1013 type=MEDIUM kg=1598 board=0 exit=2 lane=1 x=-2652.5 z=17222.5 order=14
+VEHICLE id=1017 type=MEDIUM kg=1598 board=0 exit=2 lane=3 x=2315.0 z=14222.5 order=15
+VEHICLE id=1021 type=MEDIUM kg=1598 board=0 exit=2 lane=3 x=2315.0 z=8722.5 order=16
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=1 x=-2652.5 z=12347.5 order=17
+VEHICLE id=1005 type=SMALL kg=1003 board=0 exit=2 lane=1 x=-2652.5 z=8097.5 order=18
+VEHICLE id=1009 type=SMALL kg=1003 board=0 exit=2 lane=4 x=4815.0 z=36347.5 order=19
+VEHICLE id=1024 type=LARGE kg=2258 board=0 exit=1 lane=4 x=4815.0 z=9780.0 order=20
+VEHICLE id=1012 type=MEDIUM kg=1598 board=0 exit=1 lane=4 x=4815.0 z=31472.5 order=21
+VEHICLE id=1016 type=MEDIUM kg=1598 board=0 exit=1 lane=4 x=4815.0 z=21472.5 order=22
+VEHICLE id=1020 type=MEDIUM kg=1598 board=0 exit=1 lane=4 x=4815.0 z=15722.5 order=23
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4967.5 z=27847.5 order=24
+VEHICLE id=1004 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4967.5 z=36347.5 order=25
+VEHICLE id=1008 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4967.5 z=32097.5 order=26
+SEGMENT stop=0 W=38995.00 Gx_m=0.565752 Gz_m=22.332771 Mx=22061.480 Mz=-86.903 Ex=0.09293659 Ez=-0.00013643 E=0.09293669
+SEGMENT stop=1 W=28934.00 Gx_m=0.105527 Gz_m=22.204712 Mx=3053.308 Mz=-3769.750 Ex=0.01733497 Ez=-0.00797600 E=0.01908187
+SEGMENT stop=2 W=21131.00 Gx_m=0.018207 Gz_m=24.670891 Mx=384.733 Mz=49359.712 Ex=0.00299089 Ez=0.14299914 E=0.14303042
+SEGMENT stop=3 W=9058.00 Gx_m=0.091827 Gz_m=27.287375 Mx=831.770 Mz=44858.615 Ex=0.01508454 Ez=0.30317571 E=0.30355075
+CENTER_LANE_KG 11070
+HEAVY mean_m=0.185000 weighted_m=0.185000 sign_kg=21882/0/17113 maxXnormalized=0.09293659 maxZ_m=4.952375
+PASS demand 0 PDF_REFERENCE 100 ms=2252
+SCENARIO DEMAND_1 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=24 placed=23 rejected=1 kg=47340.00 utilization=0.270087 area=0.496081 lanes=[1900, 1740, 1900, 2420] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022] rejections=[Rejection[id=1023, reason=NO_FEASIBLE_LANE]] maxE=0.46198056 meanE=0.25864758 time_ms=2276 states=N/A
+LANES 0:-3930.0 1:-1510.0 2:910.0 3:3670.0 
+VEHICLE id=1019 type=LARGE kg=2000 board=0 exit=4 lane=2 x=910.0 z=35640.0 order=1
+VEHICLE id=1011 type=MEDIUM kg=1550 board=0 exit=4 lane=2 x=910.0 z=29222.5 order=2
+VEHICLE id=1015 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-3930.0 z=35947.5 order=3
+VEHICLE id=1003 type=SMALL kg=1300 board=0 exit=4 lane=2 x=910.0 z=24347.5 order=4
+VEHICLE id=1007 type=SMALL kg=1300 board=0 exit=4 lane=2 x=910.0 z=20097.5 order=5
+VEHICLE id=1022 type=TRUCK_1T kg=2805 board=0 exit=3 lane=2 x=910.0 z=15117.5 order=6
+VEHICLE id=1018 type=LARGE kg=2000 board=0 exit=3 lane=2 x=910.0 z=9030.0 order=7
+VEHICLE id=1010 type=MEDIUM kg=1550 board=0 exit=3 lane=0 x=-3930.0 z=30502.5 order=8
+VEHICLE id=1014 type=MEDIUM kg=1550 board=0 exit=3 lane=3 x=3670.0 z=35947.5 order=9
+VEHICLE id=1002 type=SMALL kg=1300 board=0 exit=3 lane=1 x=-1510.0 z=36572.5 order=10
+VEHICLE id=1006 type=SMALL kg=1300 board=0 exit=3 lane=1 x=-1510.0 z=32377.5 order=11
+VEHICLE id=1021 type=TRUCK_1T kg=2805 board=0 exit=2 lane=1 x=-1510.0 z=27412.5 order=12
+VEHICLE id=1017 type=LARGE kg=2000 board=0 exit=2 lane=3 x=3670.0 z=30195.0 order=13
+VEHICLE id=1009 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3930.0 z=25057.5 order=14
+VEHICLE id=1013 type=MEDIUM kg=1550 board=0 exit=2 lane=3 x=3670.0 z=24442.5 order=15
+VEHICLE id=1001 type=SMALL kg=1300 board=0 exit=2 lane=1 x=-1510.0 z=22447.5 order=16
+VEHICLE id=1005 type=SMALL kg=1300 board=0 exit=2 lane=1 x=-1510.0 z=18252.5 order=17
+VEHICLE id=1020 type=TRUCK_5T kg=10930 board=0 exit=1 lane=3 x=3670.0 z=17090.0 order=18
+VEHICLE id=1016 type=LARGE kg=2000 board=0 exit=1 lane=0 x=-3930.0 z=19305.0 order=19
+VEHICLE id=1008 type=MEDIUM kg=1550 board=0 exit=1 lane=0 x=-3930.0 z=13552.5 order=20
+VEHICLE id=1012 type=MEDIUM kg=1550 board=0 exit=1 lane=3 x=3670.0 z=9737.5 order=21
+VEHICLE id=1000 type=SMALL kg=1300 board=0 exit=1 lane=0 x=-3930.0 z=8732.5 order=22
+VEHICLE id=1004 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-1510.0 z=14057.5 order=23
+SEGMENT stop=0 W=47340.00 Gx_m=0.488004 Gz_m=21.994431 Mx=23102.100 Mz=-16122.550 Ex=0.08016490 Ez=-0.02084905 E=0.08283172
+SEGMENT stop=1 W=28710.00 Gx_m=-0.058377 Gz_m=26.126303 Mx=-1676.000 Mz=108848.300 Ex=-0.00958963 Ez=0.23209689 E=0.23229491
+SEGMENT stop=2 W=18205.00 Gx_m=-0.024798 Gz_m=26.540461 Mx=-451.450 Mz=76560.413 Ex=-0.00407362 Ez=0.25745092 E=0.25748314
+SEGMENT stop=3 W=7700.00 Gx_m=-0.064286 Gz_m=29.879481 Mx=-495.000 Mz=58092.500 Ex=-0.01056028 Ez=0.46185984 E=0.46198056
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.030000 weighted_m=2.835623 sign_kg=18805/0/28535 maxXnormalized=0.08016490 maxZ_m=7.544481
+PASS demand 1 LEGACY 100 ms=2278
+SCENARIO DEMAND_1 profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=24 placed=23 rejected=1 kg=46450.00 utilization=0.265009 area=0.496081 lanes=[2420, 1740, 2420, 2420] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022] rejections=[Rejection[id=1023, reason=NO_FEASIBLE_LANE]] maxE=0.49134296 meanE=0.27892817 time_ms=2089 states=N/A
+LANES 0:-4190.0 1:-1510.0 2:1170.0 3:4190.0 
+VEHICLE id=1019 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1170.0 z=35640.0 order=1
+VEHICLE id=1011 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4190.0 z=35947.5 order=2
+VEHICLE id=1015 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=1170.0 z=28472.5 order=3
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=2 x=1170.0 z=23597.5 order=4
+VEHICLE id=1007 type=SMALL kg=1003 board=0 exit=4 lane=2 x=1170.0 z=19347.5 order=5
+VEHICLE id=1022 type=TRUCK_1T kg=3015 board=0 exit=3 lane=2 x=1170.0 z=14367.5 order=6
+VEHICLE id=1018 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4190.0 z=30195.0 order=7
+VEHICLE id=1010 type=MEDIUM kg=1598 board=0 exit=3 lane=3 x=4190.0 z=35947.5 order=8
+VEHICLE id=1014 type=MEDIUM kg=1598 board=0 exit=3 lane=2 x=1170.0 z=8722.5 order=9
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=1 x=-1510.0 z=36572.5 order=10
+VEHICLE id=1006 type=SMALL kg=1003 board=0 exit=3 lane=1 x=-1510.0 z=32377.5 order=11
+VEHICLE id=1021 type=TRUCK_1T kg=3015 board=0 exit=2 lane=1 x=-1510.0 z=27412.5 order=12
+VEHICLE id=1017 type=LARGE kg=2258 board=0 exit=2 lane=3 x=4190.0 z=30195.0 order=13
+VEHICLE id=1009 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4190.0 z=24442.5 order=14
+VEHICLE id=1013 type=MEDIUM kg=1598 board=0 exit=2 lane=3 x=4190.0 z=24442.5 order=15
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=0 x=-4190.0 z=19622.5 order=16
+VEHICLE id=1005 type=SMALL kg=1003 board=0 exit=2 lane=1 x=-1510.0 z=22447.5 order=17
+VEHICLE id=1020 type=TRUCK_5T kg=10580 board=0 exit=1 lane=3 x=4190.0 z=17090.0 order=18
+VEHICLE id=1016 type=LARGE kg=2258 board=0 exit=1 lane=0 x=-4190.0 z=14495.0 order=19
+VEHICLE id=1008 type=MEDIUM kg=1598 board=0 exit=1 lane=0 x=-4190.0 z=8742.5 order=20
+VEHICLE id=1012 type=MEDIUM kg=1598 board=0 exit=1 lane=3 x=4190.0 z=9737.5 order=21
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=1 x=-1510.0 z=18252.5 order=22
+VEHICLE id=1004 type=SMALL kg=1003 board=0 exit=1 lane=1 x=-1510.0 z=14057.5 order=23
+SEGMENT stop=0 W=46450.00 Gx_m=0.663015 Gz_m=22.070038 Mx=30797.060 Mz=-12307.485 Ex=0.10891422 Ez=-0.01622051 E=0.11011544
+SEGMENT stop=1 W=28410.00 Gx_m=-0.036715 Gz_m=26.387659 Mx=-1043.060 Mz=115136.035 Ex=-0.00603114 Ez=0.24809665 E=0.24816994
+SEGMENT stop=2 W=17935.00 Gx_m=-0.013066 Gz_m=26.681346 Mx=-234.330 Mz=77951.723 Ex=-0.00214629 Ez=0.26607569 E=0.26608435
+SEGMENT stop=3 W=7460.00 Gx_m=0.021839 Gz_m=30.360873 Mx=162.920 Mz=59873.015 Ex=0.00358754 Ez=0.49132986 E=0.49134296
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.290000 weighted_m=3.155352 sign_kg=18343/0/28107 maxXnormalized=0.10891422 maxZ_m=8.025873
+PASS demand 1 PDF_REFERENCE 80 ms=2091
+SCENARIO DEMAND_1 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=24 placed=23 rejected=1 kg=46450.00 utilization=0.265009 area=0.496081 lanes=[2420, 1740, 2420, 2420] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022] rejections=[Rejection[id=1023, reason=NO_FEASIBLE_LANE]] maxE=0.49134296 meanE=0.27892817 time_ms=2596 states=N/A
+LANES 0:-4190.0 1:-1510.0 2:1170.0 3:4190.0 
+VEHICLE id=1019 type=LARGE kg=2258 board=0 exit=4 lane=2 x=1170.0 z=35640.0 order=1
+VEHICLE id=1011 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4190.0 z=35947.5 order=2
+VEHICLE id=1015 type=MEDIUM kg=1598 board=0 exit=4 lane=2 x=1170.0 z=28472.5 order=3
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=2 x=1170.0 z=23597.5 order=4
+VEHICLE id=1007 type=SMALL kg=1003 board=0 exit=4 lane=2 x=1170.0 z=19347.5 order=5
+VEHICLE id=1022 type=TRUCK_1T kg=3015 board=0 exit=3 lane=2 x=1170.0 z=14367.5 order=6
+VEHICLE id=1018 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4190.0 z=30195.0 order=7
+VEHICLE id=1010 type=MEDIUM kg=1598 board=0 exit=3 lane=3 x=4190.0 z=35947.5 order=8
+VEHICLE id=1014 type=MEDIUM kg=1598 board=0 exit=3 lane=2 x=1170.0 z=8722.5 order=9
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=1 x=-1510.0 z=36572.5 order=10
+VEHICLE id=1006 type=SMALL kg=1003 board=0 exit=3 lane=1 x=-1510.0 z=32377.5 order=11
+VEHICLE id=1021 type=TRUCK_1T kg=3015 board=0 exit=2 lane=1 x=-1510.0 z=27412.5 order=12
+VEHICLE id=1017 type=LARGE kg=2258 board=0 exit=2 lane=3 x=4190.0 z=30195.0 order=13
+VEHICLE id=1009 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4190.0 z=24442.5 order=14
+VEHICLE id=1013 type=MEDIUM kg=1598 board=0 exit=2 lane=3 x=4190.0 z=24442.5 order=15
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=0 x=-4190.0 z=19622.5 order=16
+VEHICLE id=1005 type=SMALL kg=1003 board=0 exit=2 lane=1 x=-1510.0 z=22447.5 order=17
+VEHICLE id=1020 type=TRUCK_5T kg=10580 board=0 exit=1 lane=3 x=4190.0 z=17090.0 order=18
+VEHICLE id=1016 type=LARGE kg=2258 board=0 exit=1 lane=0 x=-4190.0 z=14495.0 order=19
+VEHICLE id=1008 type=MEDIUM kg=1598 board=0 exit=1 lane=0 x=-4190.0 z=8742.5 order=20
+VEHICLE id=1012 type=MEDIUM kg=1598 board=0 exit=1 lane=3 x=4190.0 z=9737.5 order=21
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=1 x=-1510.0 z=18252.5 order=22
+VEHICLE id=1004 type=SMALL kg=1003 board=0 exit=1 lane=1 x=-1510.0 z=14057.5 order=23
+SEGMENT stop=0 W=46450.00 Gx_m=0.663015 Gz_m=22.070038 Mx=30797.060 Mz=-12307.485 Ex=0.10891422 Ez=-0.01622051 E=0.11011544
+SEGMENT stop=1 W=28410.00 Gx_m=-0.036715 Gz_m=26.387659 Mx=-1043.060 Mz=115136.035 Ex=-0.00603114 Ez=0.24809665 E=0.24816994
+SEGMENT stop=2 W=17935.00 Gx_m=-0.013066 Gz_m=26.681346 Mx=-234.330 Mz=77951.723 Ex=-0.00214629 Ez=0.26607569 E=0.26608435
+SEGMENT stop=3 W=7460.00 Gx_m=0.021839 Gz_m=30.360873 Mx=162.920 Mz=59873.015 Ex=0.00358754 Ez=0.49132986 E=0.49134296
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.290000 weighted_m=3.155352 sign_kg=18343/0/28107 maxXnormalized=0.10891422 maxZ_m=8.025873
+PASS demand 1 PDF_REFERENCE 100 ms=2598
+SCENARIO DEMAND_2 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=16 placed=16 rejected=0 kg=95740.00 utilization=0.546221 area=0.480529 lanes=[1835, 1900, 2490, 2490] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015] rejections=[] maxE=0.37325085 meanE=0.25046954 time_ms=1387 states=N/A
+LANES 0:-4340.0 1:-1872.5 2:922.5 3:4012.5 
+VEHICLE id=1015 type=MIXER kg=20000 board=0 exit=4 lane=2 x=922.5 z=26207.5 order=1
+VEHICLE id=1011 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=922.5 z=13130.0 order=2
+VEHICLE id=1007 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4340.0 z=35947.5 order=3
+VEHICLE id=1003 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4340.0 z=31127.5 order=4
+VEHICLE id=1014 type=TRUCK_18T kg=32870 board=0 exit=3 lane=3 x=4012.5 z=24367.1 order=5
+VEHICLE id=1010 type=TRUCK_5T kg=10930 board=0 exit=3 lane=3 x=4012.5 z=13130.0 order=6
+VEHICLE id=1006 type=MEDIUM kg=1550 board=0 exit=3 lane=0 x=-4340.0 z=26307.5 order=7
+VEHICLE id=1002 type=SMALL kg=1300 board=0 exit=3 lane=1 x=-1872.5 z=36572.5 order=8
+VEHICLE id=1013 type=TRUCK_1T kg=2805 board=0 exit=2 lane=1 x=-1872.5 z=31607.5 order=9
+VEHICLE id=1009 type=LARGE kg=2000 board=0 exit=2 lane=1 x=-1872.5 z=25710.0 order=10
+VEHICLE id=1005 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-4340.0 z=20862.5 order=11
+VEHICLE id=1001 type=SMALL kg=1300 board=0 exit=2 lane=0 x=-4340.0 z=16042.5 order=12
+VEHICLE id=1012 type=TRUCK_1T kg=2805 board=0 exit=1 lane=1 x=-1872.5 z=19812.5 order=13
+VEHICLE id=1008 type=LARGE kg=2000 board=0 exit=1 lane=1 x=-1872.5 z=13915.0 order=14
+VEHICLE id=1004 type=MEDIUM kg=1550 board=0 exit=1 lane=0 x=-4340.0 z=11222.5 order=15
+VEHICLE id=1000 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-1872.5 z=8787.5 order=16
+SEGMENT stop=0 W=95740.00 Gx_m=1.495981 Gz_m=21.956540 Mx=143225.200 Mz=-36233.800 Ex=0.24574633 Ez=-0.02316868 E=0.24683607
+SEGMENT stop=1 W=88085.00 Gx_m=1.832137 Gz_m=22.590639 Mx=161383.813 Mz=22517.937 Ex=0.30096711 Ez=0.01564975 E=0.30137372
+SEGMENT stop=2 W=80430.00 Gx_m=2.272164 Gz_m=22.337750 Mx=182750.175 Mz=221.200 Ex=0.37325081 Ez=0.00016836 E=0.37325085
+SEGMENT stop=3 W=33780.00 Gx_m=0.478506 Gz_m=22.612353 Mx=16163.925 Mz=9368.975 Ex=0.07860464 Ez=0.01697905 E=0.08041752
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.269167 weighted_m=2.673452 sign_kg=21010/0/74730 maxXnormalized=0.37325081 maxZ_m=0.378460
+PASS demand 2 LEGACY 100 ms=1389
+SCENARIO DEMAND_2 profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=16 placed=16 rejected=0 kg=98895.00 utilization=0.564221 area=0.480529 lanes=[1835, 1900, 2490, 2490] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015] rejections=[] maxE=0.35456551 meanE=0.24230823 time_ms=1378 states=N/A
+LANES 0:-4340.0 1:-1872.5 2:922.5 3:4012.5 
+VEHICLE id=1015 type=MIXER kg=26050 board=0 exit=4 lane=2 x=922.5 z=25207.5 order=1
+VEHICLE id=1011 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=922.5 z=13380.0 order=2
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4340.0 z=35947.5 order=3
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4340.0 z=31127.5 order=4
+VEHICLE id=1014 type=TRUCK_18T kg=30735 board=0 exit=3 lane=3 x=4012.5 z=24468.5 order=5
+VEHICLE id=1010 type=TRUCK_5T kg=10580 board=0 exit=3 lane=3 x=4012.5 z=13130.0 order=6
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=3 lane=0 x=-4340.0 z=26307.5 order=7
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=1 x=-1872.5 z=36572.5 order=8
+VEHICLE id=1013 type=TRUCK_1T kg=3015 board=0 exit=2 lane=1 x=-1872.5 z=31607.5 order=9
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=2 lane=1 x=-1872.5 z=25710.0 order=10
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4340.0 z=20862.5 order=11
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=0 x=-4340.0 z=16042.5 order=12
+VEHICLE id=1012 type=TRUCK_1T kg=3015 board=0 exit=1 lane=1 x=-1872.5 z=19812.5 order=13
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=1 lane=1 x=-1872.5 z=13915.0 order=14
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=1 lane=0 x=-4340.0 z=11222.5 order=15
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=1 x=-1872.5 z=8787.5 order=16
+SEGMENT stop=0 W=98895.00 Gx_m=1.411767 Gz_m=22.015663 Mx=139616.673 Mz=-31580.867 Ex=0.23191240 Ez=-0.01954927 E=0.23273491
+SEGMENT stop=1 W=91021.00 Gx_m=1.739201 Gz_m=22.624853 Mx=158303.803 Mz=26382.748 Ex=0.28570035 Ez=0.01774432 E=0.28625085
+SEGMENT stop=2 W=83147.00 Gx_m=2.158416 Gz_m=22.328624 Mx=179465.835 Mz=-530.157 Ex=0.35456530 Ez=-0.00039034 E=0.35456551
+SEGMENT stop=3 W=39231.00 Gx_m=0.573598 Gz_m=22.606632 Mx=22502.835 Mz=10656.378 Ex=0.09422559 Ez=0.01662881 E=0.09568166
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.269167 weighted_m=2.510971 sign_kg=20950/0/77945 maxXnormalized=0.35456530 maxZ_m=0.319337
+PASS demand 2 PDF_REFERENCE 80 ms=1380
+SCENARIO DEMAND_2 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=16 placed=16 rejected=0 kg=98895.00 utilization=0.564221 area=0.480529 lanes=[1835, 1900, 2490, 2490] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015] rejections=[] maxE=0.35456551 meanE=0.24230823 time_ms=1365 states=N/A
+LANES 0:-4340.0 1:-1872.5 2:922.5 3:4012.5 
+VEHICLE id=1015 type=MIXER kg=26050 board=0 exit=4 lane=2 x=922.5 z=25207.5 order=1
+VEHICLE id=1011 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=922.5 z=13380.0 order=2
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4340.0 z=35947.5 order=3
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4340.0 z=31127.5 order=4
+VEHICLE id=1014 type=TRUCK_18T kg=30735 board=0 exit=3 lane=3 x=4012.5 z=24468.5 order=5
+VEHICLE id=1010 type=TRUCK_5T kg=10580 board=0 exit=3 lane=3 x=4012.5 z=13130.0 order=6
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=3 lane=0 x=-4340.0 z=26307.5 order=7
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=1 x=-1872.5 z=36572.5 order=8
+VEHICLE id=1013 type=TRUCK_1T kg=3015 board=0 exit=2 lane=1 x=-1872.5 z=31607.5 order=9
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=2 lane=1 x=-1872.5 z=25710.0 order=10
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4340.0 z=20862.5 order=11
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=0 x=-4340.0 z=16042.5 order=12
+VEHICLE id=1012 type=TRUCK_1T kg=3015 board=0 exit=1 lane=1 x=-1872.5 z=19812.5 order=13
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=1 lane=1 x=-1872.5 z=13915.0 order=14
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=1 lane=0 x=-4340.0 z=11222.5 order=15
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=1 x=-1872.5 z=8787.5 order=16
+SEGMENT stop=0 W=98895.00 Gx_m=1.411767 Gz_m=22.015663 Mx=139616.673 Mz=-31580.867 Ex=0.23191240 Ez=-0.01954927 E=0.23273491
+SEGMENT stop=1 W=91021.00 Gx_m=1.739201 Gz_m=22.624853 Mx=158303.803 Mz=26382.748 Ex=0.28570035 Ez=0.01774432 E=0.28625085
+SEGMENT stop=2 W=83147.00 Gx_m=2.158416 Gz_m=22.328624 Mx=179465.835 Mz=-530.157 Ex=0.35456530 Ez=-0.00039034 E=0.35456551
+SEGMENT stop=3 W=39231.00 Gx_m=0.573598 Gz_m=22.606632 Mx=22502.835 Mz=10656.378 Ex=0.09422559 Ez=0.01662881 E=0.09568166
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.269167 weighted_m=2.510971 sign_kg=20950/0/77945 maxXnormalized=0.35456530 maxZ_m=0.319337
+PASS demand 2 PDF_REFERENCE 100 ms=1368
+SCENARIO DEMAND_3 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=11 placed=11 rejected=0 kg=57900.00 utilization=0.330334 area=0.278457 lanes=[1835, 1835, 2495, 2495] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010] rejections=[] maxE=0.09231385 meanE=0.08789223 time_ms=278 states=N/A
+LANES 0:-4312.5 1:-1877.5 2:887.5 3:3982.5 
+VEHICLE id=1007 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4312.5 z=22335.0 order=1
+VEHICLE id=1003 type=SMALL kg=1300 board=0 exit=4 lane=3 x=3982.5 z=22335.0 order=2
+VEHICLE id=1010 type=TRUCK_25T kg=42500 board=0 exit=3 lane=2 x=887.5 z=22335.0 order=3
+VEHICLE id=1006 type=MEDIUM kg=1550 board=0 exit=3 lane=0 x=-4312.5 z=16890.0 order=4
+VEHICLE id=1002 type=SMALL kg=1300 board=0 exit=3 lane=1 x=-1877.5 z=28827.1 order=5
+VEHICLE id=1009 type=LARGE kg=2000 board=0 exit=2 lane=3 x=3982.5 z=17207.5 order=6
+VEHICLE id=1005 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-4312.5 z=11445.0 order=7
+VEHICLE id=1001 type=SMALL kg=1300 board=0 exit=2 lane=1 x=-1877.5 z=24632.1 order=8
+VEHICLE id=1008 type=LARGE kg=2000 board=0 exit=1 lane=2 x=887.5 z=12690.0 order=9
+VEHICLE id=1004 type=MEDIUM kg=1550 board=0 exit=1 lane=1 x=-1877.5 z=19812.1 order=10
+VEHICLE id=1000 type=SMALL kg=1300 board=0 exit=1 lane=1 x=-1877.5 z=14992.1 order=11
+SEGMENT stop=0 W=57900.00 Gx_m=0.386019 Gz_m=21.352367 Mx=22350.500 Mz=-56894.471 Ex=0.06341175 Ez=-0.06015509 E=0.08740529
+SEGMENT stop=1 W=53050.00 Gx_m=0.488716 Gz_m=21.879802 Mx=25926.375 Mz=-24148.250 Ex=0.08028186 Ez=-0.02786642 E=0.08498067
+SEGMENT stop=2 W=48200.00 Gx_m=0.561961 Gz_m=22.335000 Mx=27086.500 Mz=-0.000 Ex=0.09231385 Ez=-0.00000000 E=0.09231385
+SEGMENT stop=3 W=2850.00 Gx_m=-0.528816 Gz_m=22.335000 Mx=-1507.125 Mz=0.000 Ex=-0.08686912 Ez=0.00000000 E=0.08686912
+CENTER_LANE_KG N/A
+HEAVY mean_m=0.887500 weighted_m=0.887500 sign_kg=10100/0/47800 maxXnormalized=0.09231385 maxZ_m=0.982633
+PASS demand 3 LEGACY 100 ms=280
+SCENARIO DEMAND_3 profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=11 placed=11 rejected=0 kg=53910.00 utilization=0.307570 area=0.278457 lanes=[1595, 1900, 2495, 2495] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010] rejections=[] maxE=0.10076649 meanE=0.08947437 time_ms=240 states=N/A
+LANES 0:-4345.0 1:-1997.5 2:800.0 3:3895.0 
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-1997.5 z=24722.5 order=1
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=3 x=3895.0 z=22347.5 order=2
+VEHICLE id=1010 type=TRUCK_25T kg=38990 board=0 exit=3 lane=2 x=800.0 z=22865.0 order=3
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=3 lane=1 x=-1997.5 z=19222.5 order=4
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=0 x=-4345.0 z=31347.5 order=5
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=2 lane=1 x=-1997.5 z=13280.0 order=6
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=2 lane=3 x=3895.0 z=17515.0 order=7
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=0 x=-4345.0 z=27097.5 order=8
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=1 lane=2 x=800.0 z=13030.0 order=9
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=1 lane=3 x=3895.0 z=12070.0 order=10
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4345.0 z=22847.5 order=11
+SEGMENT stop=0 W=53910.00 Gx_m=0.470878 Gz_m=21.746730 Mx=25385.035 Mz=-31713.660 Ex=0.07735163 Ez=-0.03601288 E=0.08532410
+SEGMENT stop=1 W=49051.00 Gx_m=0.442651 Gz_m=22.440736 Mx=21712.460 Mz=5186.463 Ex=0.07271470 Ez=0.00647298 E=0.07300224
+SEGMENT stop=2 W=44192.00 Gx_m=0.551155 Gz_m=22.981231 Mx=24356.640 Mz=28558.225 Ex=0.09053880 Ez=0.03956111 E=0.09880463
+SEGMENT stop=3 W=2601.00 Gx_m=0.274771 Gz_m=23.806650 Mx=714.680 Mz=3827.763 Ex=0.04513696 Ez=0.09009185 E=0.10076649
+CENTER_LANE_KG N/A
+HEAVY mean_m=0.800000 weighted_m=0.800000 sign_kg=8463/0/45447 maxXnormalized=0.09053880 maxZ_m=1.471650
+PASS demand 3 PDF_REFERENCE 80 ms=241
+SCENARIO DEMAND_3 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=11 placed=11 rejected=0 kg=53910.00 utilization=0.307570 area=0.278457 lanes=[1595, 1900, 2495, 2495] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010] rejections=[] maxE=0.10076649 meanE=0.08947437 time_ms=281 states=N/A
+LANES 0:-4345.0 1:-1997.5 2:800.0 3:3895.0 
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=1 x=-1997.5 z=24722.5 order=1
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=3 x=3895.0 z=22347.5 order=2
+VEHICLE id=1010 type=TRUCK_25T kg=38990 board=0 exit=3 lane=2 x=800.0 z=22865.0 order=3
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=3 lane=1 x=-1997.5 z=19222.5 order=4
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=0 x=-4345.0 z=31347.5 order=5
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=2 lane=1 x=-1997.5 z=13280.0 order=6
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=2 lane=3 x=3895.0 z=17515.0 order=7
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=0 x=-4345.0 z=27097.5 order=8
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=1 lane=2 x=800.0 z=13030.0 order=9
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=1 lane=3 x=3895.0 z=12070.0 order=10
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4345.0 z=22847.5 order=11
+SEGMENT stop=0 W=53910.00 Gx_m=0.470878 Gz_m=21.746730 Mx=25385.035 Mz=-31713.660 Ex=0.07735163 Ez=-0.03601288 E=0.08532410
+SEGMENT stop=1 W=49051.00 Gx_m=0.442651 Gz_m=22.440736 Mx=21712.460 Mz=5186.463 Ex=0.07271470 Ez=0.00647298 E=0.07300224
+SEGMENT stop=2 W=44192.00 Gx_m=0.551155 Gz_m=22.981231 Mx=24356.640 Mz=28558.225 Ex=0.09053880 Ez=0.03956111 E=0.09880463
+SEGMENT stop=3 W=2601.00 Gx_m=0.274771 Gz_m=23.806650 Mx=714.680 Mz=3827.763 Ex=0.04513696 Ez=0.09009185 E=0.10076649
+CENTER_LANE_KG N/A
+HEAVY mean_m=0.800000 weighted_m=0.800000 sign_kg=8463/0/45447 maxXnormalized=0.09053880 maxZ_m=1.471650
+PASS demand 3 PDF_REFERENCE 100 ms=283
+SCENARIO DEMAND_4 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=12 placed=12 rejected=0 kg=81140.00 utilization=0.462924 area=0.357113 lanes=[1900, 2490, 2490, 2490] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011] rejections=[] maxE=0.12828363 meanE=0.06912576 time_ms=321 states=N/A
+LANES 0:-4635.0 1:-1840.0 2:1250.0 3:4340.0 
+VEHICLE id=1011 type=TRUCK_18T kg=32870 board=0 exit=4 lane=2 x=1250.0 z=22605.0 order=1
+VEHICLE id=1007 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4635.0 z=22335.0 order=2
+VEHICLE id=1003 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4635.0 z=17515.0 order=3
+VEHICLE id=1010 type=TRUCK_18T kg=32870 board=0 exit=3 lane=1 x=-1840.0 z=23855.0 order=4
+VEHICLE id=1006 type=MEDIUM kg=1550 board=0 exit=3 lane=3 x=4340.0 z=22335.0 order=5
+VEHICLE id=1002 type=SMALL kg=1300 board=0 exit=3 lane=3 x=4340.0 z=17515.0 order=6
+VEHICLE id=1009 type=LARGE kg=2000 board=0 exit=2 lane=3 x=4340.0 z=12387.5 order=7
+VEHICLE id=1005 type=MEDIUM kg=1550 board=0 exit=2 lane=2 x=1250.0 z=13222.5 order=8
+VEHICLE id=1001 type=SMALL kg=1300 board=0 exit=2 lane=1 x=-1840.0 z=15097.5 order=9
+VEHICLE id=1008 type=LARGE kg=2000 board=0 exit=1 lane=0 x=-4635.0 z=12387.5 order=10
+VEHICLE id=1004 type=MEDIUM kg=1550 board=0 exit=1 lane=1 x=-1840.0 z=10222.5 order=11
+VEHICLE id=1000 type=SMALL kg=1300 board=0 exit=1 lane=2 x=1250.0 z=8347.5 order=12
+SEGMENT stop=0 W=81140.00 Gx_m=-0.277367 Gz_m=21.669780 Mx=-22505.550 Mz=-53975.950 Ex=-0.04556335 Ez=-0.04072360 E=0.06110999
+SEGMENT stop=1 W=76290.00 Gx_m=-0.157407 Gz_m=22.372714 Mx=-12008.550 Mz=2877.175 Ex=-0.02585735 Ez=0.00230876 E=0.02596022
+SEGMENT stop=2 W=71440.00 Gx_m=-0.283231 Gz_m=22.983170 Mx=-20234.050 Mz=46305.300 Ex=-0.04652672 Ez=0.03967986 E=0.06114921
+SEGMENT stop=3 W=35720.00 Gx_m=0.780452 Gz_m=22.408038 Mx=27877.750 Mz=2608.900 Ex=0.12820569 Ez=0.00447123 E=0.12828363
+CENTER_LANE_KG N/A
+HEAVY mean_m=1.545000 weighted_m=1.545000 sign_kg=40570/0/40570 maxXnormalized=0.12820569 maxZ_m=0.665220
+PASS demand 4 LEGACY 100 ms=323
+SCENARIO DEMAND_4 profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=12 placed=12 rejected=0 kg=76390.00 utilization=0.435824 area=0.357113 lanes=[1900, 2490, 2490, 2490] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011] rejections=[] maxE=0.13006615 meanE=0.06906155 time_ms=399 states=N/A
+LANES 0:-4635.0 1:-1840.0 2:1250.0 3:4340.0 
+VEHICLE id=1011 type=TRUCK_18T kg=30735 board=0 exit=4 lane=2 x=1250.0 z=22605.0 order=1
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4635.0 z=22335.0 order=2
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4635.0 z=17515.0 order=3
+VEHICLE id=1010 type=TRUCK_18T kg=30735 board=0 exit=3 lane=1 x=-1840.0 z=23855.0 order=4
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=3 lane=3 x=4340.0 z=22335.0 order=5
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=3 x=4340.0 z=17515.0 order=6
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=2 lane=3 x=4340.0 z=12387.5 order=7
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=1250.0 z=13222.5 order=8
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=1 x=-1840.0 z=15097.5 order=9
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=1 lane=0 x=-4635.0 z=12387.5 order=10
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=1 lane=1 x=-1840.0 z=10222.5 order=11
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=2 x=1250.0 z=8347.5 order=12
+SEGMENT stop=0 W=76390.00 Gx_m=-0.276236 Gz_m=21.617859 Mx=-21101.645 Mz=-54782.405 Ex=-0.04537753 Ez=-0.04390212 E=0.06313886
+SEGMENT stop=1 W=71531.00 Gx_m=-0.125110 Gz_m=22.349879 Mx=-8949.245 Mz=1064.287 Ex=-0.02055195 Ez=0.00091085 E=0.02057213
+SEGMENT stop=2 W=66672.00 Gx_m=-0.283491 Gz_m=23.015147 Mx=-18900.945 Mz=45346.730 Ex=-0.04656944 Ez=0.04163738 E=0.06246907
+SEGMENT stop=3 W=33336.00 Gx_m=0.790830 Gz_m=22.438911 Mx=26363.115 Mz=3463.990 Ex=0.12991050 Ez=0.00636127 E=0.13006615
+CENTER_LANE_KG N/A
+HEAVY mean_m=1.545000 weighted_m=1.545000 sign_kg=38195/0/38195 maxXnormalized=0.12991050 maxZ_m=0.717141
+PASS demand 4 PDF_REFERENCE 80 ms=410
+SCENARIO DEMAND_4 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=12 placed=12 rejected=0 kg=76390.00 utilization=0.435824 area=0.357113 lanes=[1900, 2490, 2490, 2490] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011] rejections=[] maxE=0.13006615 meanE=0.06906155 time_ms=401 states=N/A
+LANES 0:-4635.0 1:-1840.0 2:1250.0 3:4340.0 
+VEHICLE id=1011 type=TRUCK_18T kg=30735 board=0 exit=4 lane=2 x=1250.0 z=22605.0 order=1
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4635.0 z=22335.0 order=2
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4635.0 z=17515.0 order=3
+VEHICLE id=1010 type=TRUCK_18T kg=30735 board=0 exit=3 lane=1 x=-1840.0 z=23855.0 order=4
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=3 lane=3 x=4340.0 z=22335.0 order=5
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=3 x=4340.0 z=17515.0 order=6
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=2 lane=3 x=4340.0 z=12387.5 order=7
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=2 lane=2 x=1250.0 z=13222.5 order=8
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=1 x=-1840.0 z=15097.5 order=9
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=1 lane=0 x=-4635.0 z=12387.5 order=10
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=1 lane=1 x=-1840.0 z=10222.5 order=11
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=2 x=1250.0 z=8347.5 order=12
+SEGMENT stop=0 W=76390.00 Gx_m=-0.276236 Gz_m=21.617859 Mx=-21101.645 Mz=-54782.405 Ex=-0.04537753 Ez=-0.04390212 E=0.06313886
+SEGMENT stop=1 W=71531.00 Gx_m=-0.125110 Gz_m=22.349879 Mx=-8949.245 Mz=1064.287 Ex=-0.02055195 Ez=0.00091085 E=0.02057213
+SEGMENT stop=2 W=66672.00 Gx_m=-0.283491 Gz_m=23.015147 Mx=-18900.945 Mz=45346.730 Ex=-0.04656944 Ez=0.04163738 E=0.06246907
+SEGMENT stop=3 W=33336.00 Gx_m=0.790830 Gz_m=22.438911 Mx=26363.115 Mz=3463.990 Ex=0.12991050 Ez=0.00636127 E=0.13006615
+CENTER_LANE_KG N/A
+HEAVY mean_m=1.545000 weighted_m=1.545000 sign_kg=38195/0/38195 maxXnormalized=0.12991050 maxZ_m=0.717141
+PASS demand 4 PDF_REFERENCE 100 ms=403
+SCENARIO DEMAND_5 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=12 placed=12 rejected=0 kg=90770.00 utilization=0.517866 area=0.357397 lanes=[1900, 2490, 2495, 2495] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011] rejections=[] maxE=0.14414830 meanE=0.05626814 time_ms=527 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=1011 type=TRUCK_25T kg=42500 board=0 exit=4 lane=2 x=1247.5 z=22365.0 order=1
+VEHICLE id=1007 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4640.0 z=25472.5 order=2
+VEHICLE id=1003 type=SMALL kg=1300 board=0 exit=4 lane=0 x=-4640.0 z=17597.5 order=3
+VEHICLE id=1010 type=TRUCK_18T kg=32870 board=0 exit=3 lane=1 x=-1845.0 z=23855.0 order=4
+VEHICLE id=1006 type=MEDIUM kg=1550 board=0 exit=3 lane=3 x=4342.5 z=22472.5 order=5
+VEHICLE id=1002 type=SMALL kg=1300 board=0 exit=3 lane=3 x=4342.5 z=17597.5 order=6
+VEHICLE id=1009 type=LARGE kg=2000 board=0 exit=2 lane=3 x=4342.5 z=12387.5 order=7
+VEHICLE id=1005 type=MEDIUM kg=1550 board=0 exit=2 lane=2 x=1247.5 z=12997.5 order=8
+VEHICLE id=1001 type=SMALL kg=1300 board=0 exit=2 lane=1 x=-1845.0 z=15097.5 order=9
+VEHICLE id=1008 type=LARGE kg=2000 board=0 exit=1 lane=0 x=-4640.0 z=12387.5 order=10
+VEHICLE id=1004 type=MEDIUM kg=1550 board=0 exit=1 lane=1 x=-1845.0 z=10222.5 order=11
+VEHICLE id=1000 type=SMALL kg=1300 board=0 exit=1 lane=2 x=1247.5 z=8177.5 order=12
+SEGMENT stop=0 W=90770.00 Gx_m=-0.118675 Gz_m=21.708638 Mx=-10772.150 Mz=-56854.850 Ex=-0.01949490 Ez=-0.03834476 E=0.04301595
+SEGMENT stop=1 W=85920.00 Gx_m=-0.002958 Gz_m=22.337552 Mx=-254.150 Mz=219.275 Ex=-0.00048591 Ez=0.00015623 E=0.00051041
+SEGMENT stop=2 W=81070.00 Gx_m=-0.104530 Gz_m=22.877693 Mx=-8474.275 Mz=43996.150 Ex=-0.01717131 Ez=0.03322273 E=0.03739791
+SEGMENT stop=3 W=45350.00 Gx_m=0.877503 Gz_m=22.334545 Mx=39794.750 Mz=-20.625 Ex=0.14414830 Ez=-0.00002784 E=0.14414830
+CENTER_LANE_KG N/A
+HEAVY mean_m=1.546250 weighted_m=1.508079 sign_kg=40570/0/50200 maxXnormalized=0.14414830 maxZ_m=0.626362
+PASS demand 5 LEGACY 100 ms=529
+SCENARIO DEMAND_5 profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=12 placed=12 rejected=0 kg=84645.00 utilization=0.482921 area=0.357397 lanes=[1900, 2490, 2495, 2495] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011] rejections=[] maxE=0.14444536 meanE=0.05825254 time_ms=455 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=1011 type=TRUCK_25T kg=38990 board=0 exit=4 lane=2 x=1247.5 z=22365.0 order=1
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4640.0 z=24722.5 order=2
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4640.0 z=17515.0 order=3
+VEHICLE id=1010 type=TRUCK_18T kg=30735 board=0 exit=3 lane=1 x=-1845.0 z=23855.0 order=4
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=3 lane=3 x=4342.5 z=23222.5 order=5
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=3 x=4342.5 z=17597.5 order=6
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=2 lane=3 x=4342.5 z=12387.5 order=7
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=2 lane=1 x=-1845.0 z=14472.5 order=8
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=2 x=1247.5 z=13622.5 order=9
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=1 lane=0 x=-4640.0 z=12387.5 order=10
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=1 lane=2 x=1247.5 z=8802.5 order=11
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=1 x=-1845.0 z=9597.5 order=12
+SEGMENT stop=0 W=84645.00 Gx_m=-0.130731 Gz_m=21.660509 Mx=-11065.700 Mz=-57092.293 Ex=-0.02147527 Ez=-0.04129116 E=0.04654188
+SEGMENT stop=1 W=79786.00 Gx_m=-0.009169 Gz_m=22.332115 Mx=-731.550 Mz=-230.190 Ex=-0.00150619 Ez=-0.00017662 E=0.00151651
+SEGMENT stop=2 W=74927.00 Gx_m=-0.117979 Gz_m=22.916021 Mx=-8839.847 Mz=43534.177 Ex=-0.01938061 Ez=0.03556910 E=0.04050641
+SEGMENT stop=3 W=41591.00 Gx_m=0.879310 Gz_m=22.338618 Mx=36571.385 Mz=150.465 Ex=0.14444519 Ez=0.00022147 E=0.14444536
+CENTER_LANE_KG N/A
+HEAVY mean_m=1.546250 weighted_m=1.510880 sign_kg=38195/0/46450 maxXnormalized=0.14444519 maxZ_m=0.674491
+PASS demand 5 PDF_REFERENCE 80 ms=457
+SCENARIO DEMAND_5 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=12 placed=12 rejected=0 kg=84645.00 utilization=0.482921 area=0.357397 lanes=[1900, 2490, 2495, 2495] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011] rejections=[] maxE=0.14444536 meanE=0.05825254 time_ms=434 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=1011 type=TRUCK_25T kg=38990 board=0 exit=4 lane=2 x=1247.5 z=22365.0 order=1
+VEHICLE id=1007 type=MEDIUM kg=1598 board=0 exit=4 lane=0 x=-4640.0 z=24722.5 order=2
+VEHICLE id=1003 type=SMALL kg=1003 board=0 exit=4 lane=0 x=-4640.0 z=17515.0 order=3
+VEHICLE id=1010 type=TRUCK_18T kg=30735 board=0 exit=3 lane=1 x=-1845.0 z=23855.0 order=4
+VEHICLE id=1006 type=MEDIUM kg=1598 board=0 exit=3 lane=3 x=4342.5 z=23222.5 order=5
+VEHICLE id=1002 type=SMALL kg=1003 board=0 exit=3 lane=3 x=4342.5 z=17597.5 order=6
+VEHICLE id=1009 type=LARGE kg=2258 board=0 exit=2 lane=3 x=4342.5 z=12387.5 order=7
+VEHICLE id=1005 type=MEDIUM kg=1598 board=0 exit=2 lane=1 x=-1845.0 z=14472.5 order=8
+VEHICLE id=1001 type=SMALL kg=1003 board=0 exit=2 lane=2 x=1247.5 z=13622.5 order=9
+VEHICLE id=1008 type=LARGE kg=2258 board=0 exit=1 lane=0 x=-4640.0 z=12387.5 order=10
+VEHICLE id=1004 type=MEDIUM kg=1598 board=0 exit=1 lane=2 x=1247.5 z=8802.5 order=11
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=1 x=-1845.0 z=9597.5 order=12
+SEGMENT stop=0 W=84645.00 Gx_m=-0.130731 Gz_m=21.660509 Mx=-11065.700 Mz=-57092.293 Ex=-0.02147527 Ez=-0.04129116 E=0.04654188
+SEGMENT stop=1 W=79786.00 Gx_m=-0.009169 Gz_m=22.332115 Mx=-731.550 Mz=-230.190 Ex=-0.00150619 Ez=-0.00017662 E=0.00151651
+SEGMENT stop=2 W=74927.00 Gx_m=-0.117979 Gz_m=22.916021 Mx=-8839.847 Mz=43534.177 Ex=-0.01938061 Ez=0.03556910 E=0.04050641
+SEGMENT stop=3 W=41591.00 Gx_m=0.879310 Gz_m=22.338618 Mx=36571.385 Mz=150.465 Ex=0.14444519 Ez=0.00022147 E=0.14444536
+CENTER_LANE_KG N/A
+HEAVY mean_m=1.546250 weighted_m=1.510880 sign_kg=38195/0/46450 maxXnormalized=0.14444519 maxZ_m=0.674491
+PASS demand 5 PDF_REFERENCE 100 ms=435
+SCENARIO DEMAND_6 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=15 placed=9 rejected=6 kg=95975.00 utilization=0.547562 area=0.353467 lanes=[2420, 3340, 3340] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1007, 1009, 1011] rejections=[Rejection[id=1014, reason=GROUP_LIMIT], Rejection[id=1010, reason=GROUP_LIMIT], Rejection[id=1006, reason=GROUP_LIMIT], Rejection[id=1013, reason=GROUP_LIMIT], Rejection[id=1008, reason=GROUP_LIMIT], Rejection[id=1012, reason=GROUP_LIMIT]] maxE=0.07967775 meanE=0.06767991 time_ms=1621 states=N/A
+LANES 0:-3940.0 1:-460.0 2:3480.0 
+VEHICLE id=1007 type=TRUCK_18T kg=32870 board=0 exit=4 lane=1 x=-460.0 z=22605.0 order=1
+VEHICLE id=1011 type=DUMP kg=18000 board=0 exit=4 lane=1 x=-460.0 z=10935.0 order=2
+VEHICLE id=1003 type=TRUCK_5T kg=10930 board=0 exit=4 lane=2 x=3480.0 z=34040.0 order=3
+VEHICLE id=1002 type=LARGE kg=2000 board=0 exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+VEHICLE id=1009 type=MIXER kg=20000 board=0 exit=2 lane=2 x=3480.0 z=24867.7 order=5
+VEHICLE id=1005 type=TRACK kg=6520 board=0 exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+VEHICLE id=1001 type=MEDIUM kg=1550 board=0 exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+VEHICLE id=1004 type=TRUCK_1T kg=2805 board=0 exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+VEHICLE id=1000 type=SMALL kg=1300 board=0 exit=1 lane=2 x=3480.0 z=18312.7 order=9
+SEGMENT stop=0 W=95975.00 Gx_m=0.396277 Gz_m=21.960019 Mx=38032.700 Mz=-35988.767 Ex=0.06509686 Ez=-0.02295566 E=0.06902582
+SEGMENT stop=1 W=91870.00 Gx_m=0.485038 Gz_m=22.337258 Mx=44560.400 Mz=207.400 Ex=0.07967763 Ez=0.00013820 E=0.07967775
+SEGMENT stop=2 W=63800.00 Gx_m=0.105897 Gz_m=21.676701 Mx=6756.200 Mz=-41999.450 Ex=0.01739574 Ez=-0.04029988 E=0.04389410
+SEGMENT stop=3 W=61800.00 Gx_m=0.236832 Gz_m=21.228375 Mx=14636.200 Mz=-68389.450 Ex=0.03890459 Ez=-0.06774566 E=0.07812197
+CENTER_LANE_KG 50870
+HEAVY mean_m=2.626667 weighted_m=1.841175 sign_kg=63745/0/32230 maxXnormalized=0.07967763 maxZ_m=1.106625
+PASS demand 6 LEGACY 100 ms=1622
+SCENARIO DEMAND_6 profile=PDF_REFERENCE seed=N/A ratio=0.80 cap=140221.60 input=15 placed=9 rejected=6 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[1900, 2490, 2495, 2495] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1007, 1009, 1011] rejections=[Rejection[id=1010, reason=GROUP_LIMIT], Rejection[id=1014, reason=GROUP_LIMIT], Rejection[id=1006, reason=GROUP_LIMIT], Rejection[id=1013, reason=GROUP_LIMIT], Rejection[id=1008, reason=GROUP_LIMIT], Rejection[id=1012, reason=GROUP_LIMIT]] maxE=0.12347785 meanE=0.06959142 time_ms=1433 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=1011 type=DUMP kg=37800 board=0 exit=4 lane=2 x=1247.5 z=23545.0 order=1
+VEHICLE id=1007 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-1845.0 z=22355.0 order=2
+VEHICLE id=1003 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=1247.5 z=13130.0 order=3
+VEHICLE id=1002 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4640.0 z=35640.0 order=4
+VEHICLE id=1009 type=MIXER kg=26050 board=0 exit=2 lane=3 x=4342.5 z=25009.6 order=5
+VEHICLE id=1005 type=TRACK kg=6520 board=0 exit=2 lane=1 x=-1845.0 z=13002.5 order=6
+VEHICLE id=1001 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4640.0 z=29887.5 order=7
+VEHICLE id=1004 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-4640.0 z=24297.5 order=8
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4640.0 z=16597.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.570474 Gz_m=22.335531 Mx=68205.340 Mz=63.520 Ex=0.09371242 Ez=0.00003252 E=0.09371242
+SEGMENT stop=1 W=115541.00 Gx_m=0.751671 Gz_m=22.334146 Mx=86848.860 Mz=-98.705 Ex=0.12347784 Ez=-0.00005230 E=0.12347785
+SEGMENT stop=2 W=81373.00 Gx_m=-0.083924 Gz_m=22.077009 Mx=-6829.145 Mz=-20993.510 Ex=-0.01378628 Ez=-0.01579376 E=0.02096436
+SEGMENT stop=3 W=79115.00 Gx_m=0.046110 Gz_m=21.689911 Mx=3647.975 Mz=-51036.200 Ex=0.00757450 Ez=-0.03949120 E=0.04021105
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.527917 weighted_m=2.233664 sign_kg=45129/0/74430 maxXnormalized=0.12347784 maxZ_m=0.645089
+PASS demand 6 PDF_REFERENCE 80 ms=1435
+SCENARIO DEMAND_6 profile=PDF_REFERENCE seed=N/A ratio=1.00 cap=175277.00 input=15 placed=9 rejected=6 kg=119559.00 utilization=0.682115 area=0.353467 lanes=[1900, 2490, 2495, 2495] ids=[1000, 1001, 1002, 1003, 1004, 1005, 1007, 1009, 1011] rejections=[Rejection[id=1010, reason=GROUP_LIMIT], Rejection[id=1014, reason=GROUP_LIMIT], Rejection[id=1006, reason=GROUP_LIMIT], Rejection[id=1013, reason=GROUP_LIMIT], Rejection[id=1008, reason=GROUP_LIMIT], Rejection[id=1012, reason=GROUP_LIMIT]] maxE=0.12347785 meanE=0.06959142 time_ms=1476 states=N/A
+LANES 0:-4640.0 1:-1845.0 2:1247.5 3:4342.5 
+VEHICLE id=1011 type=DUMP kg=37800 board=0 exit=4 lane=2 x=1247.5 z=23545.0 order=1
+VEHICLE id=1007 type=TRUCK_18T kg=30735 board=0 exit=4 lane=1 x=-1845.0 z=22355.0 order=2
+VEHICLE id=1003 type=TRUCK_5T kg=10580 board=0 exit=4 lane=2 x=1247.5 z=13130.0 order=3
+VEHICLE id=1002 type=LARGE kg=2258 board=0 exit=3 lane=0 x=-4640.0 z=35640.0 order=4
+VEHICLE id=1009 type=MIXER kg=26050 board=0 exit=2 lane=3 x=4342.5 z=25009.6 order=5
+VEHICLE id=1005 type=TRACK kg=6520 board=0 exit=2 lane=1 x=-1845.0 z=13002.5 order=6
+VEHICLE id=1001 type=MEDIUM kg=1598 board=0 exit=2 lane=0 x=-4640.0 z=29887.5 order=7
+VEHICLE id=1004 type=TRUCK_1T kg=3015 board=0 exit=1 lane=0 x=-4640.0 z=24297.5 order=8
+VEHICLE id=1000 type=SMALL kg=1003 board=0 exit=1 lane=0 x=-4640.0 z=16597.5 order=9
+SEGMENT stop=0 W=119559.00 Gx_m=0.570474 Gz_m=22.335531 Mx=68205.340 Mz=63.520 Ex=0.09371242 Ez=0.00003252 E=0.09371242
+SEGMENT stop=1 W=115541.00 Gx_m=0.751671 Gz_m=22.334146 Mx=86848.860 Mz=-98.705 Ex=0.12347784 Ez=-0.00005230 E=0.12347785
+SEGMENT stop=2 W=81373.00 Gx_m=-0.083924 Gz_m=22.077009 Mx=-6829.145 Mz=-20993.510 Ex=-0.01378628 Ez=-0.01579376 E=0.02096436
+SEGMENT stop=3 W=79115.00 Gx_m=0.046110 Gz_m=21.689911 Mx=3647.975 Mz=-51036.200 Ex=0.00757450 Ez=-0.03949120 E=0.04021105
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.527917 weighted_m=2.233664 sign_kg=45129/0/74430 maxXnormalized=0.12347784 maxZ_m=0.645089
+PASS demand 6 PDF_REFERENCE 100 ms=1478
+SCENARIO STOP0 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=12 placed=12 rejected=0 kg=90870.00 utilization=0.518437 area=0.381681 lanes=[1835, 1835, 2495, 2495] ids=[3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008, 3009, 3010, 3011] rejections=[] maxE=0.27234118 meanE=0.12442742 time_ms=0 states=N/A
+LANES 0:-4312.5 1:-1877.5 2:887.5 3:3982.5 
+VEHICLE id=3011 type=TRUCK_25T kg=42500 board=0 exit=4 lane=2 x=887.5 z=23365.0 order=1
+VEHICLE id=3003 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4312.5 z=23472.5 order=2
+VEHICLE id=3007 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4312.5 z=16890.0 order=3
+VEHICLE id=3002 type=MEDIUM kg=1550 board=0 exit=3 lane=1 x=-1877.5 z=27780.0 order=4
+VEHICLE id=3006 type=MEDIUM kg=1550 board=0 exit=3 lane=0 x=-4312.5 z=11445.0 order=5
+VEHICLE id=3001 type=MEDIUM kg=1550 board=0 exit=2 lane=3 x=3982.5 z=33222.5 order=6
+VEHICLE id=3005 type=MEDIUM kg=1550 board=0 exit=2 lane=1 x=-1877.5 z=22335.0 order=7
+VEHICLE id=3009 type=MEDIUM kg=1550 board=0 exit=2 lane=1 x=-1877.5 z=16890.0 order=8
+VEHICLE id=3010 type=TRUCK_18T kg=32870 board=0 exit=1 lane=3 x=3982.5 z=22591.8 order=9
+VEHICLE id=3000 type=MEDIUM kg=1550 board=0 exit=1 lane=1 x=-1877.5 z=11445.0 order=10
+VEHICLE id=3004 type=MEDIUM kg=1550 board=0 exit=1 lane=3 x=3982.5 z=13222.5 order=11
+VEHICLE id=3008 type=MEDIUM kg=1550 board=0 exit=1 lane=2 x=887.5 z=12972.5 order=12
+SEGMENT stop=0 W=90870.00 Gx_m=1.657877 Gz_m=22.335204 Mx=150651.275 Mz=18.500 Ex=0.27234118 Ez=0.00001246 E=0.27234118
+SEGMENT stop=1 W=53350.00 Gx_m=0.283189 Gz_m=23.030305 Mx=15108.125 Mz=37094.500 Ex=0.04651973 Ez=0.04256533 E=0.06305468
+SEGMENT stop=2 W=48700.00 Gx_m=0.302988 Gz_m=22.923473 Mx=14755.500 Mz=28658.625 Ex=0.04977210 Ez=0.03602527 E=0.06144170
+SEGMENT stop=3 W=45600.00 Gx_m=0.533991 Gz_m=23.148561 Mx=24350.000 Mz=37098.375 Ex=0.08771930 Ez=0.04980477 E=0.10087215
+CENTER_LANE_KG N/A
+HEAVY mean_m=2.435000 weighted_m=2.237276 sign_kg=10850/0/80020 maxXnormalized=0.27234118 maxZ_m=0.813561
+SCENARIO STOP1 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=9 placed=8 rejected=1 kg=53350.00 utilization=0.304375 area=0.235686 lanes=[1835, 1835, 2495, 2495] ids=[3001, 3002, 3003, 3005, 3006, 3007, 3009, 3011] rejections=[Rejection[id=3012, reason=NO_FEASIBLE_LANE]] maxE=0.10087215 meanE=0.07512284 time_ms=0 states=N/A
+LANES 0:-4312.5 1:-1877.5 2:887.5 3:3982.5 
+VEHICLE id=3011 type=TRUCK_25T kg=42500 board=0 exit=4 lane=2 x=887.5 z=23365.0 order=null
+VEHICLE id=3003 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4312.5 z=23472.5 order=null
+VEHICLE id=3007 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4312.5 z=16890.0 order=null
+VEHICLE id=3002 type=MEDIUM kg=1550 board=0 exit=3 lane=1 x=-1877.5 z=27780.0 order=null
+VEHICLE id=3006 type=MEDIUM kg=1550 board=0 exit=3 lane=0 x=-4312.5 z=11445.0 order=null
+VEHICLE id=3001 type=MEDIUM kg=1550 board=0 exit=2 lane=3 x=3982.5 z=33222.5 order=null
+VEHICLE id=3005 type=MEDIUM kg=1550 board=0 exit=2 lane=1 x=-1877.5 z=22335.0 order=null
+VEHICLE id=3009 type=MEDIUM kg=1550 board=0 exit=2 lane=1 x=-1877.5 z=16890.0 order=null
+SEGMENT stop=1 W=53350.00 Gx_m=0.283189 Gz_m=23.030305 Mx=15108.125 Mz=37094.500 Ex=0.04651973 Ez=0.04256533 E=0.06305468
+SEGMENT stop=2 W=48700.00 Gx_m=0.302988 Gz_m=22.923473 Mx=14755.500 Mz=28658.625 Ex=0.04977210 Ez=0.03602527 E=0.06144170
+SEGMENT stop=3 W=45600.00 Gx_m=0.533991 Gz_m=23.148561 Mx=24350.000 Mz=37098.375 Ex=0.08771930 Ez=0.04980477 E=0.10087215
+CENTER_LANE_KG N/A
+HEAVY mean_m=0.887500 weighted_m=0.887500 sign_kg=9300/0/44050 maxXnormalized=0.08771930 maxZ_m=0.813561
+SCENARIO STOP2 profile=LEGACY seed=N/A ratio=1.00 cap=175277.00 input=7 placed=7 rejected=0 kg=51300.00 utilization=0.292680 area=0.197463 lanes=[1835, 1835, 2495, 2495] ids=[3002, 3003, 3006, 3007, 3011, 3013, 3014] rejections=[] maxE=0.09205296 meanE=0.07341367 time_ms=0 states=N/A
+LANES 0:-4312.5 1:-1877.5 2:887.5 3:3982.5 
+VEHICLE id=3011 type=TRUCK_25T kg=42500 board=0 exit=4 lane=2 x=887.5 z=23365.0 order=null
+VEHICLE id=3003 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4312.5 z=23472.5 order=null
+VEHICLE id=3007 type=MEDIUM kg=1550 board=0 exit=4 lane=0 x=-4312.5 z=16890.0 order=null
+VEHICLE id=3002 type=MEDIUM kg=1550 board=0 exit=3 lane=1 x=-1877.5 z=27780.0 order=null
+VEHICLE id=3006 type=MEDIUM kg=1550 board=0 exit=3 lane=0 x=-4312.5 z=11445.0 order=null
+VEHICLE id=3013 type=SMALL kg=1300 board=2 exit=4 lane=2 x=887.5 z=14652.5 order=1
+VEHICLE id=3014 type=SMALL kg=1300 board=2 exit=4 lane=2 x=887.5 z=10457.5 order=2
+SEGMENT stop=2 W=51300.00 Gx_m=0.332612 Gz_m=22.397975 Mx=17063.000 Mz=3230.625 Ex=0.05463854 Ez=0.00385523 E=0.05477438
+SEGMENT stop=3 W=48200.00 Gx_m=0.553060 Gz_m=22.577124 Mx=26657.500 Mz=11670.375 Ex=0.09085177 Ez=0.01482240 E=0.09205296
+CENTER_LANE_KG N/A
+HEAVY mean_m=0.887500 weighted_m=0.887500 sign_kg=6200/0/45100 maxXnormalized=0.09085177 maxZ_m=0.242124
+PASS intermediate stops ms=61
+TOTAL pass=57 fail=0 error=0
+
+# Boundaries: java ...V63Boundary
+PASS weight equal, below, above and single overweight SYNTHETIC
+PASS clearance exactly 600 accepted, 599 rejected
+PASS width height length and maneuver boundaries
+PASS exact maximum length, width and height accepted
+PASS duplicate IDs rejected
+PASS unloading order violation rejected
+PASS fixed position moved rejected
+PASS deterministic fixed9
+PASS wide lane not independently penalized
+BOUNDARY_TOTAL pass=9 fail=0
+
+# Fixed-set performance: java ...V63Regression (exit 1 means a reproduced regression)
+REFERENCE_REFINED LEGACY maxE=0.07967775
+FAIL fixed9 LEGACY baseline=0.07967775 current=0.08790613 change=10.33%
+REFERENCE_REFINED PDF_REFERENCE maxE=0.07828879
+PASS fixed9 PDF_REFERENCE baseline=0.23145545 current=0.07178279 change=-68.99%
+REGRESSION_TOTAL pass=1 fail=1

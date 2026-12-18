@@ -1,0 +1,38 @@
+{
+  "version": "7.2.2",
+  "policy": "GEOMETRIC_MONOTONE_V722",
+  "gate": {
+    "min_x_mm": -5800,
+    "max_x_mm": 5800,
+    "z_mm": 0,
+    "count": 1,
+    "source": "virtual full width after wall clearance"
+  },
+  "vehicle_yaw_degrees": 0,
+  "physical_gap_mm": 600,
+  "side_wall_mm": 600,
+  "height_zone": {
+    "start_z_mm": 25100,
+    "max_vehicle_height_mm": 3000,
+    "boundary_contact_allowed": true
+  },
+  "keepout": [
+    -1400,
+    1400,
+    41900,
+    50200
+  ],
+  "run_rule": "dz > 0; if dx != 0: dz >= max(vehicle length, 2*abs(dx)); lateral starts after entire vehicle enters",
+  "collision": "continuous segment against open expanded rectangles; boundary contact allowed; keepout not expanded twice",
+  "comparison": "P1 and P2 same V7.2.1 parking plan; P3 root-only beam with original verified incumbent and z variations",
+  "beam_width": 8,
+  "partial_expansion_budget": 2500,
+  "partial_ranking": "soft future same-corridor obstruction risk; no physical impossibility proof",
+  "event_order_attempt_budget_per_voyage": 500,
+  "graph_node_limit_per_event": 1500,
+  "graph_edge_limit_per_event": 30000,
+  "float_tolerance": "strict geometric comparison; no 599mm rounding acceptance",
+  "real_steering_or_ship_safety_verified": false,
+  "baseline_generation_runtime": "NOT_MEASURED archived baseline",
+  "randomness": "deterministic, no random seed"
+}

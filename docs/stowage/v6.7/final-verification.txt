@@ -1,0 +1,10 @@
+Project source and tests: javac PASS
+V67 matrix: 736 / 736 independently validated; 730 prior seeds accepted
+Matrix output replay: summary 736, legs 2368, placements 12630, lanes 2768 match excluding timing
+V67 coordinate/segment/summary: PASS 736, segments 2368
+V67 prior candidates: PASS 730, same-set score checks 574, previous missing recovered 6
+V67 deterministic resume: PASS 8 cases
+V67 stop transition: PASS fixed coordinates, group limit and casing
+V66 geometry: PASS 55
+V65 formula: PASS 35
+V63Regression: FAIL 1/2: LEGACY baseline E 0.07967775, DynamicPlanner E 0.08790613; PDF_REFERENCE PASS. Same failure confirmed with pre-V6.7 V6.6 compiled code.

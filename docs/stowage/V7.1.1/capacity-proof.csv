@@ -1,0 +1,3 @@
+scenario,profile,revision,strategy,K,regime,budget,rootStop,order,count,length,minWidth,broadOneLane,mediumBodyLength,requiredCenter,maxInnerCenter,required4,available4,required5Width,availableWidth,result
+S1,LEGACY,c02fb42d3328ec4efc67c746710815c171f7b369526ca7f7d2930d19a11a923a,INPUT,0,V7,10000,0,"2","29","149430","1595","45010","103210","2197.5","2155.0","164430","164300","12095","11600","INFEASIBLE_FULL_SET_STRAIGHT_LANES"
+S1,PDF_REFERENCE,9923b0fdeb114b0f110efe1b085b38694a40af498bd748e12844d02407bea0ad,INPUT,0,V7,10000,0,"2","29","149430","1595","45010","103210","2197.5","2155.0","164430","164300","12095","11600","INFEASIBLE_FULL_SET_STRAIGHT_LANES"

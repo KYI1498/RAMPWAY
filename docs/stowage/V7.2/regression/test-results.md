@@ -1,0 +1,13 @@
+# V7.1 replay
+Totals include HOLD diagnostics. Only allAccepted=true is a complete voyage.
+See capacity-proof.csv for the S1 straight-lane bound.
+Fixed checks 5979
+- BEAM_FULL_VOYAGE 16 FIXED 162/164, 144.33 ms
+- BEAM_FULL_VOYAGE 16 SCALED 162/164, 248.97 ms
+- BEAM_FULL_VOYAGE 32 FIXED 162/164, 195.96 ms
+- BEAM_FULL_VOYAGE 32 SCALED 162/164, 411.58 ms
+- BEAM_FULL_VOYAGE 8 FIXED 162/164, 145.25 ms
+- BEAM_FULL_VOYAGE 8 SCALED 162/164, 174.62 ms
+- FULL_VOYAGE 0 V7 162/164, 1435.58 ms
+- LOOKAHEAD_1 0 V7 161/164, 851.63 ms
+- REACTIVE 0 V7 154/164, 583.66 ms

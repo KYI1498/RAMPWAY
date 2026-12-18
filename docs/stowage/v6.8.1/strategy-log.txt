@@ -1,0 +1,1 @@
+PASS strategies fixed-set=80 caps=0.80/0.85/0.90/0.95/1.00

@@ -1,0 +1,104 @@
+{
+  "layout": "V681Layout B",
+  "width": 12800,
+  "length": 50200,
+  "unit": "mm/kg",
+  "maneuver": 6000,
+  "gap": 600,
+  "wall": 600,
+  "usableX": [
+    -5800,
+    5800
+  ],
+  "usableZ": [
+    6600,
+    49600
+  ],
+  "casing": [
+    -800,
+    800,
+    42900,
+    49900
+  ],
+  "excluded": [
+    -1400,
+    1400,
+    41900,
+    50200
+  ],
+  "sternStart": 25100,
+  "sternHeight": 3000,
+  "maxKg": 175277,
+  "target": [
+    0,
+    28100
+  ],
+  "yaw": 0,
+  "y": 0,
+  "groupPolicy": "LoadingGroupPolicy.DEFAULT",
+  "profiles": [
+    "LEGACY",
+    "PDF_REFERENCE"
+  ],
+  "regressionBudgets": [
+    450,
+    1000,
+    3000,
+    10000
+  ],
+  "candidateComparisonLimitPerStop": 10000,
+  "confirmation": "all required",
+  "scope": "static simulation only",
+  "version": "7.2",
+  "devSeeds": [
+    71101,
+    71102
+  ],
+  "holdoutSeed": 91704,
+  "originalSeed": 681,
+  "groupCounts": {
+    "medium": 12,
+    "heavyAndTanker": 2,
+    "tankerOnly": 3,
+    "mixer": 4
+  },
+  "capRatio": 1,
+  "areaM2": 477.24,
+  "axisDefinitions": "left x<0, bow z<28100, split equally on line; by vehicle center",
+  "units": "mm, kg, moment kg m, G in m",
+  "meanEw": "4 departure legs, terminal excluded",
+  "policyHash": "SHA-256 candidate B, casing, height and loading group policy",
+  "normalLock": "TSV, UTF-8; event and position order significant, y=0 yaw=0",
+  "revision": "V711-r1 or V7-original",
+  "lockSha256": "db69ac8b884255c5b168cf4fd2cc3e350cee74687d0bde762c5f5494d4df0531",
+  "baseline": "V7 FULL 10000/visit + V7.1 Beam 16/2500",
+  "strategy": "VOYAGE_BALANCE",
+  "seed": 72021,
+  "defaultWidth": 16,
+  "defaultAttempts": 2500,
+  "widthsBlind": [
+    8,
+    16,
+    32
+  ],
+  "extraBlind": {
+    "width": 16,
+    "budget": 8000
+  },
+  "deadlineMs": 30000,
+  "prefix": "70 percent of proposals at visit 0, split remainder across nonterminal visits",
+  "tolerance": 1e-10,
+  "compare": [
+    "max Ew",
+    "mean Ew",
+    "max E",
+    "max abs Mx / (175277*6.4)",
+    "max abs Mz / (175277*22.1)",
+    "mean E",
+    "keep incumbent"
+  ],
+  "source": "locked inputs only; no regenerated NORMAL requests",
+  "budgetUnit": "candidate edit attempts per voyage; original engine baseline and replay tracked separately",
+  "Xref": 1121772.8,
+  "Zref": 3873621.7
+}

@@ -1,0 +1,80 @@
+PASS MIXED15 LEGACY cap=0.80 fixed=9
+PASS DEMAND_0 LEGACY cap=0.80 fixed=26
+PASS DEMAND_1 LEGACY cap=0.80 fixed=23
+PASS DEMAND_2 LEGACY cap=0.80 fixed=16
+PASS DEMAND_3 LEGACY cap=0.80 fixed=11
+PASS DEMAND_4 LEGACY cap=0.80 fixed=12
+PASS DEMAND_5 LEGACY cap=0.80 fixed=12
+PASS DEMAND_6 LEGACY cap=0.80 fixed=9
+PASS FIXED_SEARCH LEGACY cap=0.80 fixed=9
+PASS FIXED_BASELINE LEGACY cap=0.80 fixed=9
+PASS MIXED15 LEGACY cap=1.00 fixed=9
+PASS DEMAND_0 LEGACY cap=1.00 fixed=26
+PASS DEMAND_1 LEGACY cap=1.00 fixed=23
+PASS DEMAND_2 LEGACY cap=1.00 fixed=16
+PASS DEMAND_3 LEGACY cap=1.00 fixed=11
+PASS DEMAND_4 LEGACY cap=1.00 fixed=12
+PASS DEMAND_5 LEGACY cap=1.00 fixed=12
+PASS DEMAND_6 LEGACY cap=1.00 fixed=9
+PASS FIXED_SEARCH LEGACY cap=1.00 fixed=9
+PASS FIXED_BASELINE LEGACY cap=1.00 fixed=9
+PASS MIXED15 PDF_REFERENCE cap=0.80 fixed=9
+PASS DEMAND_0 PDF_REFERENCE cap=0.80 fixed=26
+PASS DEMAND_1 PDF_REFERENCE cap=0.80 fixed=23
+PASS DEMAND_2 PDF_REFERENCE cap=0.80 fixed=16
+PASS DEMAND_3 PDF_REFERENCE cap=0.80 fixed=11
+PASS DEMAND_4 PDF_REFERENCE cap=0.80 fixed=12
+PASS DEMAND_5 PDF_REFERENCE cap=0.80 fixed=12
+PASS DEMAND_6 PDF_REFERENCE cap=0.80 fixed=9
+PASS FIXED_SEARCH PDF_REFERENCE cap=0.80 fixed=9
+PASS FIXED_BASELINE PDF_REFERENCE cap=0.80 fixed=9
+PASS MIXED15 PDF_REFERENCE cap=1.00 fixed=9
+PASS DEMAND_0 PDF_REFERENCE cap=1.00 fixed=26
+PASS DEMAND_1 PDF_REFERENCE cap=1.00 fixed=23
+PASS DEMAND_2 PDF_REFERENCE cap=1.00 fixed=16
+PASS DEMAND_3 PDF_REFERENCE cap=1.00 fixed=11
+PASS DEMAND_4 PDF_REFERENCE cap=1.00 fixed=12
+PASS DEMAND_5 PDF_REFERENCE cap=1.00 fixed=12
+PASS DEMAND_6 PDF_REFERENCE cap=1.00 fixed=9
+PASS FIXED_SEARCH PDF_REFERENCE cap=1.00 fixed=9
+PASS FIXED_BASELINE PDF_REFERENCE cap=1.00 fixed=9
+PASS experiments=40 result_rows=120 assertions=200
+
+# CSV replay
+PASS replay summary=256 joined_legs=736 extra_stop_legs=24 changed_worst=68
+
+# replay-check-actual.txt
+PASS provided replay fixtures=6
+
+# formula-actual.txt
+PASS V65 formula assertions=35
+
+# guard-actual.txt
+PASS baseline protection, same IDs, changed inputs, cap/ref and repeat; baseline=0.041762436 result=0.041762436
+
+# capacity-actual.txt
+PASS capacity fixed-set checks=24
+
+# stop-actual.txt
+PASS stop results=24 fixed-position validation and replay comparison
+
+# boundary.txt
+PASS weight equal, below, above and single overweight SYNTHETIC
+PASS clearance exactly 600 accepted, 599 rejected
+PASS width height length and maneuver boundaries
+PASS exact maximum length, width and height accepted
+PASS duplicate IDs rejected
+PASS unloading order violation rejected
+PASS fixed position moved rejected
+PASS deterministic fixed9
+PASS wide lane not independently penalized
+BOUNDARY_TOTAL pass=9 fail=0
+
+# known-regression.txt
+REFERENCE_REFINED LEGACY maxE=0.07967775
+FAIL fixed9 LEGACY baseline=0.07967775 current=0.08790613 change=10.33%
+REFERENCE_REFINED PDF_REFERENCE maxE=0.07828879
+PASS fixed9 PDF_REFERENCE baseline=0.23145545 current=0.07178279 change=-68.99%
+REGRESSION_TOTAL pass=1 fail=1
+
+# V63 and V64 regression output files are preserved separately.

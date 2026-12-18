@@ -1,0 +1,76 @@
+{
+  "layout": "V681Layout B",
+  "width": 12800,
+  "length": 50200,
+  "unit": "mm/kg",
+  "maneuver": 6000,
+  "gap": 600,
+  "wall": 600,
+  "usableX": [
+    -5800,
+    5800
+  ],
+  "usableZ": [
+    6600,
+    49600
+  ],
+  "casing": [
+    -800,
+    800,
+    42900,
+    49900
+  ],
+  "excluded": [
+    -1400,
+    1400,
+    41900,
+    50200
+  ],
+  "sternStart": 25100,
+  "sternHeight": 3000,
+  "maxKg": 175277,
+  "target": [
+    0,
+    28100
+  ],
+  "yaw": 0,
+  "y": 0,
+  "groupPolicy": "LoadingGroupPolicy.DEFAULT",
+  "profiles": [
+    "LEGACY",
+    "PDF_REFERENCE"
+  ],
+  "regressionBudgets": [
+    450,
+    1000,
+    3000,
+    10000
+  ],
+  "candidateComparisonLimitPerStop": 10000,
+  "confirmation": "all required",
+  "scope": "static simulation only",
+  "version": "7.1.1",
+  "devSeeds": [
+    71101,
+    71102
+  ],
+  "holdoutSeed": 91704,
+  "originalSeed": 681,
+  "oracle": "Constructive / max 30000 insertions demand-first / S2 V7 FULL_VOYAGE",
+  "evaluation": "V7 10000/visit; Beam K16 total 2500 (500 per visit)",
+  "warm": "common validated witness plus cached blind candidate; Beam also runs with the warm seeds",
+  "groupCounts": {
+    "medium": 12,
+    "heavyAndTanker": 2,
+    "tankerOnly": 3,
+    "mixer": 4
+  },
+  "capRatio": 1,
+  "areaM2": 477.24,
+  "axisDefinitions": "left x<0, bow z<28100, split equally on line; by vehicle center",
+  "units": "mm, kg, moment kg m, G in m",
+  "meanEw": "4 departure legs, terminal excluded",
+  "policyHash": "SHA-256 candidate B, casing, height and loading group policy",
+  "normalLock": "TSV, UTF-8; event and position order significant, y=0 yaw=0",
+  "revision": "V711-r1 or V7-original"
+}

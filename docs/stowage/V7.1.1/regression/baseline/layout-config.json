@@ -1,0 +1,56 @@
+{
+  "layout": "V681Layout B",
+  "width": 12800,
+  "length": 50200,
+  "unit": "mm/kg",
+  "maneuver": 6000,
+  "gap": 600,
+  "wall": 600,
+  "usableX": [
+    -5800,
+    5800
+  ],
+  "usableZ": [
+    6600,
+    49600
+  ],
+  "casing": [
+    -800,
+    800,
+    42900,
+    49900
+  ],
+  "excluded": [
+    -1400,
+    1400,
+    41900,
+    50200
+  ],
+  "sternStart": 25100,
+  "sternHeight": 3000,
+  "maxKg": 175277,
+  "target": [
+    0,
+    28100
+  ],
+  "yaw": 0,
+  "y": 0,
+  "groupPolicy": "LoadingGroupPolicy.DEFAULT",
+  "profiles": [
+    "LEGACY",
+    "PDF_REFERENCE"
+  ],
+  "regressionBudgets": [
+    450,
+    1000,
+    3000,
+    10000
+  ],
+  "seed": 681,
+  "clusterTrials": 100,
+  "variants": 12,
+  "forecastVariants": 2,
+  "candidateComparisonLimitPerStop": 10000,
+  "confirmation": "all required",
+  "scope": "static simulation only"
+}

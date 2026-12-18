@@ -1,0 +1,31 @@
+assertion,result
+independent widths 4400 exact,PASS
+4399 insufficient LANE_GAP,PASS
+single pose crossing,PASS
+incompatible bridge NO_COMPATIBLE_SEGMENT,PASS
+height 2999 end 25100,PASS
+height 2999 end 25101,PASS
+height 3000 end 25100,PASS
+height 3000 end 25101,PASS
+height 3001 end 25100,PASS
+height 1mm intrusion HEIGHT,PASS
+gap 600 vs 599 across IDs,PASS
+blocked early unload different IDs,PASS
+blocked entry,PASS
+continuous geometric corridor,PASS
+swept blocker between endpoints BLOCKED_ENTRY,PASS
+insufficient connector length TRANSITION_LENGTH,PASS
+unverified path ACCESS_UNVERIFIED,PASS
+entry width,PASS
+same index different independent corridor,PASS
+partial boarding HOLD HOLD_PENDING,PASS
+partial retained,PASS
+delayed discharge HOLD HOLD_PENDING,PASS
+no trailer before discharge HOLD_EVENT_ORDER,PASS
+pending car retained,PASS
+same stop central trailer reuse,PASS
+vacant band changed only after visit,PASS
+occupied width change FIXED_SEGMENT,PASS
+missing event EVENT,PASS
+static cross segment collision,PASS
+residual 1mm change FIXED_CONFLICT,PASS

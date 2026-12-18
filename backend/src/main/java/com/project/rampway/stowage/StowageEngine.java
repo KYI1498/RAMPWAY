@@ -8,6 +8,8 @@ public final class StowageEngine {
     private final LoadingGroupPolicy groupPolicy;
     private final boolean centerPair;
     private final double longitudinalWeight;
+    private final int ordering;
+    private final Set<Long> requiredIds;
 
     public StowageEngine() { this(0.5); }
 
@@ -18,6 +20,11 @@ public final class StowageEngine {
     }
 
     public StowageEngine(double positionWeight, boolean centerPair, double longitudinalWeight, LoadingGroupPolicy groupPolicy) {
+        this(positionWeight,centerPair,longitudinalWeight,groupPolicy,0,Set.of());
+    }
+    private StowageEngine(double positionWeight, boolean centerPair, double longitudinalWeight, LoadingGroupPolicy groupPolicy, int ordering, Set<Long> requiredIds) {
+        this.ordering=ordering;
+        this.requiredIds=Set.copyOf(requiredIds);
         this.groupPolicy = Objects.requireNonNull(groupPolicy);
         if (!Double.isFinite(positionWeight) || positionWeight < 0)
             throw new IllegalArgumentException("Invalid position weight");
@@ -26,10 +33,20 @@ public final class StowageEngine {
         this.longitudinalWeight = longitudinalWeight;
     }
 
+    StowageEngine withOrdering(int variant) {
+        if(variant<0 || variant>3) throw new IllegalArgumentException("Unknown ordering");
+        return new StowageEngine(positionWeight,centerPair,longitudinalWeight,groupPolicy,variant,requiredIds);
+    }
+
+    StowageEngine withRequired(Set<Long> ids) {
+        return new StowageEngine(positionWeight,centerPair,longitudinalWeight,groupPolicy,ordering,ids);
+    }
+
     public record Vehicle(long id, VehicleType type, PriorityType priority,
                           int length, int width, int height, double kg, int board, int exit) {
         public Vehicle {
-            if (type == null || priority == null || length <= 0 || width <= 0 || height <= 0
+            if (height <= 0) throw new IllegalArgumentException("HEIGHT_INPUT_INVALID");
+            if (type == null || priority == null || length <= 0 || width <= 0
                     || !Double.isFinite(kg) || kg <= 0 || board < 0 || board >= exit)
                 throw new IllegalArgumentException("Invalid vehicle");
         }
@@ -63,6 +80,12 @@ public final class StowageEngine {
 
     /** 기존 차량 유지 → 신규 차량 정렬 → 후보 탐색 → 결과 반환. */
     public Result plan(Deck deck, int stop, List<Placement> fixed, List<Vehicle> arrivals) {
+        return plan(deck, stop, fixed, arrivals, null);
+    }
+
+    /** 구조물 및 차선 중심을 지정하지 않으면 기존 OPEN 동작을 유지한다. */
+    public Result plan(Deck deck, int stop, List<Placement> fixed, List<Vehicle> arrivals, DeckGeometry geometry) {
+        if (geometry != null) geometry.validateFor(deck);
         List<Placement> placed = new ArrayList<>();
         List<Rejection> rejected = new ArrayList<>();
         Set<Long> ids = new HashSet<>();
@@ -71,7 +94,7 @@ public final class StowageEngine {
         for (Placement p : fixed) {
             Vehicle v = p.vehicle();
             if (v.board() > stop || v.exit() <= stop || !ids.add(v.id())
-                    || !groupPolicy.canAdd(placed, v) || !valid(deck, p, placed) || weight + v.kg() > deck.maxKg())
+                    || !groupPolicy.canAdd(placed, v) || !valid(deck, p, placed, geometry) || weight + v.kg() > deck.maxKg())
                 throw new IllegalArgumentException("Invalid fixed state: " + v.id());
             placed.add(new Placement(v, p.lane(), p.x(), p.z(), null));
             weight += v.kg();
@@ -79,9 +102,16 @@ public final class StowageEngine {
         }
 
         List<Vehicle> sorted = new ArrayList<>(arrivals);
+        Comparator<Vehicle> withinStop = switch (ordering) {
+            case 1 -> Comparator.comparingInt(Vehicle::height).reversed().thenComparing(Comparator.comparingInt(Vehicle::length).reversed());
+            case 2 -> Comparator.comparingInt(Vehicle::length).reversed().thenComparing(Comparator.comparingDouble(Vehicle::kg).reversed());
+            case 3 -> Comparator.comparingInt(Vehicle::length).thenComparing(Comparator.comparingInt(Vehicle::height).reversed());
+            default -> Comparator.comparingDouble(Vehicle::kg).reversed();
+        };
+        // The exit order is never weakened; variants only permute equal-exit vehicles.
         sorted.sort(Comparator.comparingInt(Vehicle::exit).reversed()
-                .thenComparing(Comparator.comparingDouble(Vehicle::kg).reversed())
-                .thenComparingLong(Vehicle::id));
+                .thenComparingInt((Vehicle v) -> requiredIds.contains(v.id()) ? 0 : 1)
+                .thenComparing(withinStop).thenComparingLong(Vehicle::id));
 
         int order = 0;
         int heavyRemaining = (int) sorted.stream().filter(v -> v.type().prefersCenter()).count();
@@ -98,9 +128,16 @@ public final class StowageEngine {
                 rejected.add(new Rejection(v.id(), "WEIGHT_LIMIT"));
                 continue;
             }
-            Placement best = findBestPlacement(deck, v, placed, moment, order + 1, parity);
+            if (geometry != null && geometry.sternLengthInfeasible(deck, v)) {
+                rejected.add(new Rejection(v.id(), "HEIGHT_ZONE_LENGTH_INFEASIBLE"));
+                continue;
+            }
+            Placement best = findBestPlacement(deck, v, placed, moment, order + 1, parity, geometry);
             if (best == null) {
-                rejected.add(new Rejection(v.id(), "NO_FEASIBLE_LANE"));
+                boolean heightBlocked = geometry != null && !geometry.heightZones().isEmpty()
+                        && findBestPlacement(deck, v, placed, moment, order + 1, parity,
+                                new DeckGeometry(geometry.laneCenters(), geometry.obstacles())) != null;
+                rejected.add(new Rejection(v.id(), heightBlocked ? "HEIGHT_LIMIT" : "NO_FEASIBLE_LANE"));
                 continue;
             }
             placed.add(best);
@@ -112,12 +149,12 @@ public final class StowageEngine {
     }
 
     private Placement findBestPlacement(Deck deck, Vehicle vehicle, List<Placement> placed,
-                                        double currentMoment, int order, int parity) {
+                                        double currentMoment, int order, int parity, DeckGeometry geometry) {
         Placement best = null;
         double bestScore = Double.POSITIVE_INFINITY;
         for (int lane = 0; lane < deck.lanes(); lane++) {
-            Placement candidate = createCandidate(deck, vehicle, placed, lane, order);
-            if (candidate == null || !valid(deck, candidate, placed)) continue;
+            Placement candidate = createCandidate(deck, vehicle, placed, lane, order, geometry);
+            if (candidate == null || !valid(deck, candidate, placed, geometry)) continue;
             double target = BalancePolicy.targetZ(deck);
             double longitudinal = 0;
             for (var p : placed) longitudinal += p.vehicle().kg() * (p.z()-target);
@@ -126,7 +163,7 @@ public final class StowageEngine {
             for (double z : PositionCandidateGenerator.generate(low, high, target,
                     target-longitudinal/vehicle.kg(), longitudinalWeight > 0)) {
                 var option = new Placement(vehicle,lane,candidate.x(),z,order);
-                if (!valid(deck,option,placed)) continue;
+                if (!valid(deck,option,placed,geometry)) continue;
                 double score = Math.abs(currentMoment + moment(option)) / (deck.width()/2000.0)
                         + positionWeight * positionPenalty(deck,option)/(deck.width()/2000.0)
                         + longitudinalWeight * Math.abs(longitudinal + vehicle.kg()*(z-target))
@@ -141,14 +178,17 @@ public final class StowageEngine {
         return placed.stream().noneMatch(p -> p.lane() == lane);
     }
 
-    private Placement createCandidate(Deck deck, Vehicle v, List<Placement> placed, int lane, int order) {
-        double edge = deck.length() - deck.wall();
+    private Placement createCandidate(Deck deck, Vehicle v, List<Placement> placed, int lane, int order,
+                                      DeckGeometry geometry) {
+        double x = geometry == null ? deck.x(lane) : geometry.laneCenters().get(lane);
+        double edge = geometry == null ? deck.length() - deck.wall() : geometry.accessibleEnd(deck, x, v.width());
         for (Placement p : placed) {
             if (p.lane() != lane) continue;
             if (v.exit() > p.vehicle().exit()) return null;
             edge = Math.min(edge, p.z() - p.vehicle().length() / 2.0 - deck.gap());
         }
-        return new Placement(v, lane, deck.x(lane), edge - v.length() / 2.0, order);
+        if (geometry != null) edge=geometry.heightRestrictedEnd(x, v, edge);
+        return new Placement(v, lane, x, edge - v.length() / 2.0, order);
     }
 
     static double moment(Placement p) { return p.vehicle().kg() * p.x() / 1000.0; }
@@ -165,12 +205,16 @@ public final class StowageEngine {
                 .mapToDouble(p -> positionPenalty(deck, p)).sum();
     }
 
-    private boolean valid(Deck d, Placement p, List<Placement> others) {
+    private boolean valid(Deck d, Placement p, List<Placement> others, DeckGeometry geometry) {
         Vehicle v = p.vehicle();
         if (p.lane() < 0 || p.lane() >= d.lanes() || !Double.isFinite(p.x()) || !Double.isFinite(p.z())
-                || Math.abs(p.x() - d.x(p.lane())) > 1e-6 || v.width() > d.laneWidth(p.lane())
+                || Math.abs(p.x() - (geometry == null ? d.x(p.lane()) : geometry.laneCenters().get(p.lane()))) > 1e-6
+                || v.width() > d.laneWidth(p.lane())
                 || v.height() > d.height() || p.z() - v.length() / 2.0 < d.maneuver() + d.wall()
                 || p.z() + v.length() / 2.0 > d.length() - d.wall()) return false;
+        if (geometry != null && !geometry.allowsHeight(p)) return false;
+        // 장애물을 넘는 직선 차선의 뒤쪽은 주차할 수 없다. 실제 회전 경로 검증은 별도다.
+        if (geometry != null && p.z() + v.length() / 2.0 > geometry.accessibleEnd(d, p.x(), v.width())) return false;
         for (Placement q : others) {
             Vehicle w = q.vehicle();
             if (Math.abs(p.x() - q.x()) < (v.width() + w.width()) / 2.0 + d.gap()

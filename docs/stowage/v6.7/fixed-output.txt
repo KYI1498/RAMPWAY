@@ -1,0 +1,6 @@
+PASS fixed scenario=MIXED15 count=9
+PASS fixed scenario=DEMAND_0 count=26
+PASS fixed scenario=DEMAND_1 count=23
+PASS fixed scenario=DEMAND_2 count=16
+PASS fixed scenario=DEMAND_3 count=11
+TOTAL fixed_rows=160 not_found=24 open_dominance=24

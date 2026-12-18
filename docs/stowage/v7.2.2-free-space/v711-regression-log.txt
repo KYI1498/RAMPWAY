@@ -1,0 +1,1 @@
+PASS LOCK fixtures=62 visits=310 reservations=1954 fixed=1492

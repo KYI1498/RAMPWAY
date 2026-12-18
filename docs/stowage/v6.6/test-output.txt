@@ -1,0 +1,81 @@
+PASS layout=OPEN wall=300 profile=LEGACY rows=44
+PASS layout=OPEN wall=300 profile=PDF_REFERENCE rows=88
+PASS layout=CASING_L3000 wall=300 profile=LEGACY rows=132
+PASS layout=CASING_L3000 wall=300 profile=PDF_REFERENCE rows=176
+PASS layout=CASING_L5000 wall=300 profile=LEGACY rows=220
+PASS layout=CASING_L5000 wall=300 profile=PDF_REFERENCE rows=264
+PASS layout=CASING_L7000 wall=300 profile=LEGACY rows=308
+PASS layout=CASING_L7000 wall=300 profile=PDF_REFERENCE rows=352
+PASS layout=OPEN wall=600 profile=LEGACY rows=396
+PASS layout=OPEN wall=600 profile=PDF_REFERENCE rows=440
+PASS layout=CASING_L3000 wall=600 profile=LEGACY rows=484
+PASS layout=CASING_L3000 wall=600 profile=PDF_REFERENCE rows=528
+PASS layout=CASING_L5000 wall=600 profile=LEGACY rows=572
+PASS layout=CASING_L5000 wall=600 profile=PDF_REFERENCE rows=616
+PASS layout=CASING_L7000 wall=600 profile=LEGACY rows=660
+PASS layout=CASING_L7000 wall=600 profile=PDF_REFERENCE rows=704
+TOTAL rows=736 validated=730 no_result=6 limited=698 candidates_per_case=450
+
+# geometry-actual.txt
+PASS geometry checks=55 manual_34=PASS path=STRAIGHT_LANE_ONLY
+
+# formula-actual.txt
+PASS V65 formula assertions=35
+
+# boundary-actual.txt
+PASS weight equal, below, above and single overweight SYNTHETIC
+PASS clearance exactly 600 accepted, 599 rejected
+PASS width height length and maneuver boundaries
+PASS exact maximum length, width and height accepted
+PASS duplicate IDs rejected
+PASS unloading order violation rejected
+PASS fixed position moved rejected
+PASS deterministic fixed9
+PASS wide lane not independently penalized
+BOUNDARY_TOTAL pass=9 fail=0
+
+# repeat-actual.txt
+REPEAT layout=0 time_ms=788.153/123.027 candidates=450
+REPEAT layout=3000 time_ms=293.315/111.961 candidates=450
+REPEAT layout=5000 time_ms=41.805/78.947 candidates=450
+REPEAT layout=7000 time_ms=50.167/29.982 candidates=450
+PASS repeat layouts=4 with same plan, coordinates, candidate count and limit status
+
+# strategies.txt
+PASS four strategies and two objectives rows=64
+
+# fixed-v65.txt
+PASS restored V65 fixed baseline=MIXED15 vehicles=9
+PASS restored V65 fixed baseline=DEMAND_1 vehicles=23
+PASS restored V65 fixed baseline=DEMAND_2 vehicles=16
+PASS restored V65 fixed baseline=DEMAND_3 vehicles=11
+TOTAL fixed_v65=16 validated=13 not_found=3 budget=3000
+
+# dominance-actual.txt
+PASS casing plans validated in OPEN=9 better than original OPEN search=5
+
+# V66Enrich
+PASS coordinate/leg/summary checks=730 no_result=6 leg_rows=2334
+
+# V63/V64/V65 full regression outputs are preserved in separate files.
+
+# Execution manifest (Java 21)
+javac -encoding UTF-8 <production *.java> <test V*.java>: exit=0
+V63Tests: exit=0 (57 tests; 76 rows)
+V64Tests: exit=0 (256 rows)
+V65Experiment: exit=0 (40 conditions; 120 rows)
+V66Experiments: exit=0 (736 rows)
+V66Enrich: exit=0 (730 valid plans, 6 SEARCH_LIMIT)
+V66GeometryTest: exit=0 (55 checks)
+V66V65Fixed: exit=0 (13 valid, 3 SEARCH_LIMIT)
+V66Strategies: exit=0 (64 rows)
+V66Repeat: exit=0
+V66OpenDominance: exit=0
+V63Regression: exit=1 (known LEGACY baseline-free regression; PDF_REFERENCE pass)
+
+# V63Regression actual output
+REFERENCE_REFINED LEGACY maxE=0.07967775
+FAIL fixed9 LEGACY baseline=0.07967775 current=0.08790613 change=10.33%
+REFERENCE_REFINED PDF_REFERENCE maxE=0.07828879
+PASS fixed9 PDF_REFERENCE baseline=0.23145545 current=0.07178279 change=-68.99%
+REGRESSION_TOTAL pass=1 fail=1

@@ -1,0 +1,83 @@
+PASS: 중형차 30대, 중간 기항지 26대, 기존 위치 유지
+PASS: 그룹 합산 제한, 믹서/탱크로리 예외, 하선 후 한도 복원
+
+중량 상한 비율 80%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+
+중량 상한 비율 85%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+
+중량 상한 비율 90%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+
+중량 상한 비율 95%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+
+중량 상한 비율 100%: 차선=[2420, 3340, 3340], 적재=9, 미배치=6, 중량=95975 kg
+횡모멘트=38032.70 kg·m, 화물·특수차 평균거리=2.627 m, 중량가중거리=1.841 m
+좌/중앙/우 중량=63745 / 0 / 32230 kg
+107 TRUCK_18T GENERAL exit=4 lane=1 x=-460.0 z=22605.0 order=1
+111 DUMP GENERAL exit=4 lane=1 x=-460.0 z=10935.0 order=2
+103 TRUCK_5T WHITELIST exit=4 lane=2 x=3480.0 z=34040.0 order=3
+102 LARGE GENERAL exit=3 lane=0 x=-3940.0 z=35530.0 order=4
+109 MIXER GENERAL exit=2 lane=2 x=3480.0 z=24867.7 order=5
+105 TRACK GENERAL exit=2 lane=0 x=-3940.0 z=22335.0 order=6
+101 MEDIUM GENERAL exit=2 lane=0 x=-3940.0 z=16885.0 order=7
+104 TRUCK_1T GENERAL exit=1 lane=0 x=-3940.0 z=11295.0 order=8
+100 SMALL GENERAL exit=1 lane=2 x=3480.0 z=18312.7 order=9
+[Rejection[id=114, reason=GROUP_LIMIT], Rejection[id=110, reason=GROUP_LIMIT], Rejection[id=106, reason=GROUP_LIMIT], Rejection[id=113, reason=GROUP_LIMIT], Rejection[id=108, reason=GROUP_LIMIT], Rejection[id=112, reason=GROUP_LIMIT]]
+기항지 최대 횡모멘트=44560.40 kg·m, 정규화 최대=0.0797, 종방향 중심 편차=0.375 m
+최대 종방향 편차=1.107 m, 정규화=0.0677
+PASS: 중량 제한 및 정적 배치 검증

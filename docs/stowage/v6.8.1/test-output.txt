@@ -1,0 +1,16 @@
+Java Zulu OpenJDK 21.0.12; javac -encoding UTF-8 all stowage sources and tests PASS
+V681Experiment: 126 validated layouts, 4 expected full-set not found (no success), 282 stage rows
+V681Boundary: PASS 43 assertions; 2 mixer boundaries/group, previous seed and explicit required ID, fixed set contract
+V681Repeat: PASS 6 resumed/deterministic cases
+V681Strategy: PASS 80 fixed-set strategy/objective/cap cases
+V681Special: PASS 14 group/special vehicle cases
+V681SeedTiming: PASS 8; seed-generation and setup/search/validation/wall times recorded
+V681Geometry: PASS 3 layout parameter/area records
+Independent Python: PASS 126 geometries, 2628 vehicles, 382 voyage legs; 4 fixed no-result cases correctly failed
+V68 legacy height-on replay: 240 summaries, 288 budget rows, 4346 placements, 940 lanes, 690 legs, 23052 clearance rows match excluding time
+V68Boundary: PASS 33; V671Boundary: PASS 52; V671StopTest PASS; V671Repeat PASS; V65Formula PASS 35
+V63Tests PASS 57; V64Tests PASS 256 rows 579 assertions; V65Experiment PASS 40 experiments 120 rows 200 assertions; historical rows match excluding time and V65 1632 positions match
+Known V63Regression LEGACY fixed9 baseline failure pre-dates this version.
+See test-results.md for commands, simulated conditions, coverage and limitations.
+Final project-source javac: PASS. V681Boundary 43, V681Repeat 6, V65Formula 35, independent checker: PASS.
+Project-source full replay: 130 summaries, 282 budgets, 2628 placements, 511 lanes, 382 legs, 28 fixed-set results, 24 balance rows, 1668 actual height and 15768 actual clearance relations matched excluding timing/postprocessing metadata. Geometry and fixture fingerprints match exactly. Strategy 80 and special 14 match excluding timing.

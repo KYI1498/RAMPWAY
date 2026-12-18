@@ -1,0 +1,3 @@
+passengers20_truck25t2 total_kg=109940 cargo_ratio=0.709296 max_vehicle_ratio=0.354648 preferred=BALANCE_FIRST selected=CAPACITY_FIRST placed=21 score=0.56667667
+equal_weight_concentrated total_kg=10000 cargo_ratio=0.500000 max_vehicle_ratio=0.500000 preferred=BALANCE_FIRST selected=BALANCE_FIRST placed=3 score=0.00000000
+equal_weight_spread total_kg=10000 cargo_ratio=0.500000 max_vehicle_ratio=0.250000 preferred=BALANCE_FIRST selected=BALANCE_FIRST placed=4 score=0.00000000

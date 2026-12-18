@@ -1,0 +1,18 @@
+Java 21 (Zulu OpenJDK 21.0.12): javac -encoding UTF-8 of all stowage production and test sources PASS
+V68Experiment HEIGHT_OFF: PASS 240 final independently validated, 288 stage rows
+V68Experiment STERN_3000: PASS 240 final independently validated, 288 stage rows
+HEIGHT_OFF exact V6.7.1 replay: summary 240, stage 288, placements 4350, lanes 935, legs 690 match excluding time
+V68Boundary: PASS 33 assertions including 2999/3000/3001, touch/overlap, length proof, engine rejection, seed and fixed conflict
+V671Boundary: PASS 52 assertions, mandatory clearances and manual 33
+V671StopTest: PASS fixed coordinates and group limit
+V671Repeat: PASS 6 deterministic resume cases
+V65Formula: PASS 35 assertions
+V68Seed: PASS 12 cases: 10 accepted, 2 rejected; fixed same IDs 20 PASS, 4 NOT_FOUND_WITHIN_BUDGET
+Independent coordinate checker: PASS 480 summaries, 8696 vehicle positions, 1380 leg rows
+V63Tests: PASS 57 tests
+V64Tests: PASS 256 rows, 579 assertions
+Known V63Regression LEGACY fixed9 failure: preexisting (0.08790613 vs 0.07967775); PDF_REFERENCE passes.
+Commands: see test-results.md. STERN_3000 is simulated; physical vessel safety and actual paths were not validated.
+Project-source final javac and V68Boundary/V671Boundary/V671StopTest/V671Repeat: PASS
+Project-source STERN_3000 full replay: 240 summaries, 288 budget rows, 4346 placements, 940 lanes, 690 legs, 23052 clearance rows all match excluding timing.
+V65Experiment: PASS 40 experiments, 120 rows, 200 assertions; historical results match excluding timing, 1632 placements match. V63 and V64 historical result rows also match excluding timing.

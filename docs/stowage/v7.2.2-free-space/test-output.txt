@@ -1,0 +1,15 @@
+Java 21: clean javac --release 21 -encoding UTF-8: PASS
+V722Boundary: PASS 29 assertions, including independent proof tamper, continuous sweep, gate, height, event order, partial beam and unconfirmed ledger
+V722PlannerTest: PASS 6 S2 production planner cases across three protection policies
+V722S2Probe: PASS 32 trials; complete static 0, path 0, protected 0 (not a proof of impossibility)
+BLIND: PASS 62 archived selected plans old replay and new verification; P1 62/62, P2 62/62, partial valid 48, P4 valid 62/62
+WARM: PASS 62 archived selected plans old replay and new verification; P1 62/62, P2 62/62, partial valid 48, P4 valid 62/62
+Serialized selected evidence independent replay: BLIND 62 fixtures/3908 events, WARM 62/3908; segment gap, leg metrics and ledger checked
+V681Experiment replay 130 summary/282 budgets/2628 placements match excluding timing; V7Tests 60 PASS; V71Tests 49 PASS; V711Archive lock 62 PASS; V72Tests 62/567 PASS; V721Tests 62 fixtures/806 runs/20888 retained/54712 movements PASS
+V721 regression: 806 balance, 20355 zone, 48244 placement and 54712 movement rows match original exactly
+Initial V7/V71 commands were missing prerequisite baseline files; rerun with actual prerequisite output passed.
+S2 PDF_REFERENCE target improvement not found; V7.2.1 selected result retained. 60k historic S2 search, optional witness, S1 new-model full evaluation and free nonmonotone diagnostic NOT_RUN.
+Scope: GEOMETRIC_ACCESS_ONLY; not real steering, ramp or vessel safety validation.
+Portable clean-build reproduction: PASS; BLIND/WARM 62-fixture balance, poses, lane grids, 11724 paths, segment checks, movement events, event-order and partial search match excluding timing.
+Final project-source clean compilation and boundary/planner/serialized-evidence replay: PASS.
+Project-source BLIND full replay: 248 balance rows, 3446 placements, 1675 zone rows, 11724 path proofs, 23478 path segments, 11724 events, 124 order-search rows and 62 partial-search rows match excluding timing.

@@ -1,0 +1,5 @@
+PASS refinement cases=12
+PASS refinement cases=24
+PASS refinement cases=36
+PASS refinement cases=48
+PASS same-set refinement cases=48 passenger_balance_assertions=6

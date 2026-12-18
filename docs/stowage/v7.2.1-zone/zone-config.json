@@ -1,0 +1,52 @@
+{
+  "version": "7.2.1-zone",
+  "legacy": "layout-config.json",
+  "package": "com.project.rampway.stowage",
+  "lockSHA256": "db69ac8b884255c5b168cf4fd2cc3e350cee74687d0bde762c5f5494d4df0531",
+  "units": "mm, kg, kg m",
+  "zones": "one or two; logical cuts independent of height plane",
+  "heightPlane": 25100,
+  "parking": [
+    -5800,
+    5800,
+    6600,
+    49600
+  ],
+  "casingKeepout": [
+    -1400,
+    1400,
+    41900,
+    50200
+  ],
+  "gap": 600,
+  "capacity": 175277,
+  "seed": 721,
+  "base": "V72 VOYAGE_BALANCE K8/2500 by mode",
+  "defaultStrategy": "ZONE_ADAPTIVE_LATERAL_PROTECTED",
+  "k": 8,
+  "budget": 2500,
+  "blindExtras": [
+    [
+      16,
+      2500
+    ],
+    [
+      32,
+      2500
+    ],
+    [
+      8,
+      8000
+    ]
+  ],
+  "tolerance": {
+    "peakEw": 1e-10,
+    "AxKgM": 0.000001
+  },
+  "entry": "virtual full-width z=0 with 600 mm wall clearance; x fixed until full footprint on deck",
+  "transition": "monotone piecewise linear fixed-yaw, run >= max(length, 2*abs(dx)); conservative swept AABB per edge",
+  "scope": "GEOMETRIC_ACCESS_ONLY",
+  "mean": "4 nonterminal legs; equal half mass on x=0 or z=28100",
+  "protection": "same-mode valid V72 K8 max Ew and max abs Mx",
+  "scores": "vehicles only; no passenger or hull correction"
+}

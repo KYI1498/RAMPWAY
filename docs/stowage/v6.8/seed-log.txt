@@ -1,0 +1,13 @@
+PASS height seed LEGACY CAP_SMALL_36
+PASS height seed LEGACY CAP_MEDIUM_31
+PASS height seed LEGACY CAP_LARGE_21
+PASS height seed LEGACY DEMAND_0
+PASS height seed LEGACY DEMAND_1
+PASS height seed LEGACY DEMAND_2
+PASS height seed PDF_REFERENCE CAP_SMALL_36
+PASS height seed PDF_REFERENCE CAP_MEDIUM_31
+PASS height seed PDF_REFERENCE CAP_LARGE_21
+PASS height seed PDF_REFERENCE DEMAND_0
+PASS height seed PDF_REFERENCE DEMAND_1
+PASS height seed PDF_REFERENCE DEMAND_2
+PASS seed cases=12 accepted=10 rejected=2 fixedFound=20 fixedNotFound=4
