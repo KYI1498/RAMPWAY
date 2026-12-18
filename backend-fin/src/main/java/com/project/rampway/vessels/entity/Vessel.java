@@ -1,112 +1,146 @@
 package com.project.rampway.vessels.entity;
 
-import static java.time.temporal.ChronoUnit.MICROS;
-import org.hibernate.annotations.DynamicUpdate;
-
 import jakarta.persistence.*;
+
 import lombok.Getter;
 import lombok.Setter;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.hibernate.annotations.DynamicInsert;
-import java.time.Instant;
-import java.math.BigDecimal;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import java.time.Instant;
+import java.math.BigDecimal;
+
 // vessels 테이블의 영속 상태를 매핑한다.
 @Entity
-@org.hibernate.annotations.DynamicUpdate
+@DynamicUpdate
 @Table(name = "vessels")
 @DynamicInsert
 @Getter
 @Setter
 @EntityListeners(AuditingEntityListener.class)
 public class Vessel {
-    // id 컬럼에 매핑한다.
+
+    // 선박 고유 식별자
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
     private Long id;
 
-    // vessel_code 컬럼에 매핑한다.
+    // 선박 관리 코드
     @Column(name = "vessel_code", nullable = false, unique = true, length = 30)
     private String vesselCode;
 
-    // name 컬럼에 매핑한다.
+    // 선박 이름
     @Column(name = "name", nullable = false, length = 100)
     private String name;
 
-    // registration_number 컬럼에 매핑한다.
+    // 선박 등록번호
     @Column(name = "registration_number", unique = true, length = 50)
     private String registrationNumber;
 
-    // vessel_type 컬럼에 매핑한다.
+    // 선박 유형
     @Column(name = "vessel_type", nullable = false, length = 30)
     private String vesselType;
 
-    // operator_name 컬럼에 매핑한다.
+    // 선박 운영사
     @Column(name = "operator_name", length = 100)
     private String operatorName;
 
-    // length_mm 컬럼에 매핑한다.
+    // 선박 길이(mm)
     @Column(name = "length_mm", nullable = false)
     private Integer lengthMm;
 
-    // width_mm 컬럼에 매핑한다.
+    // 선박 폭(mm)
     @Column(name = "width_mm", nullable = false)
     private Integer widthMm;
 
-    // gross_tonnage 컬럼에 매핑한다.
+    // 선박 총톤수
     @Column(name = "gross_tonnage", precision = 12, scale = 3)
     private BigDecimal grossTonnage;
 
-    // max_passengers 컬럼에 매핑한다.
+    // 최대 여객 수용 인원
     @Column(name = "max_passengers", nullable = false)
     private Integer maxPassengers;
 
-    // max_vehicles 컬럼에 매핑한다.
+    // 최대 차량 수용 대수
     @Column(name = "max_vehicles", nullable = false)
     private Integer maxVehicles;
 
-    // 선박에 실을 수 있는 차량 한 대의 최대 중량이다.
-    @Column(name = "max_vehicle_weight_kg", nullable = false, precision = 12, scale = 3)
+    // 차량 한 대의 최대 허용 중량(kg)
+    @Column(
+            name = "max_vehicle_weight_kg",
+            nullable = false,
+            precision = 12,
+            scale = 3
+    )
     private BigDecimal maxVehicleWeightKg;
 
-    // max_total_load_kg 컬럼에 매핑한다.
-    @Column(name = "max_total_load_kg", nullable = false, precision = 12, scale = 3)
+    // 선박 최대 적재 중량(kg)
+    @Column(
+            name = "max_total_load_kg",
+            nullable = false,
+            precision = 12,
+            scale = 3
+    )
     private BigDecimal maxTotalLoadKg;
 
-    // description 컬럼에 매핑한다.
+    // 선박 설명
     @Column(name = "description", columnDefinition = "text")
     private String description;
 
-    // image_url 컬럼에 매핑한다.
+    // 선박 이미지 경로
     @Column(name = "image_url", columnDefinition = "text")
     private String imageUrl;
 
-    // status 컬럼에 매핑한다.
+    // 선박 운영 상태
     @Column(name = "status", length = 20)
     private String status;
 
-    // created_at 컬럼에 매핑한다.
+    // 생성 일시
     @CreatedDate
     @Column(name = "created_at")
     private Instant createdAt;
 
-    // updated_at 컬럼에 매핑한다.
+    // 수정 일시
     @LastModifiedDate
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    // online_weight_ratio 컬럼에 매핑한다.
+    // 온라인 예약 중량 비율
     @Column(name = "online_weight_ratio", precision = 5, scale = 4)
     private BigDecimal onlineWeightRatio;
 
-    // 관리자 생성 요청에 기존 초기값을 적용한다.
+    // 선박에 설치된 장비 등록 및 연결 설정
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(
+            name = "equipment_config",
+            nullable = false,
+            columnDefinition = "jsonb"
+    )
+    private JsonNode equipmentConfig;
+
+    // 관리자 선박 등록 시 초기값을 설정한다.
     public static Vessel createForAdmin() {
         var entity = new Vessel();
+
         entity.status = "ACTIVE";
-        entity.onlineWeightRatio = new BigDecimal("0");
+        entity.onlineWeightRatio = BigDecimal.ZERO;
+
+        var equipment = new ObjectMapper().createObjectNode();
+        equipment.putArray("cameras");
+
+        entity.equipmentConfig = equipment;
+
         return entity;
     }
 }
