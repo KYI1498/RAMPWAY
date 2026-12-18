@@ -1,11 +1,19 @@
+<<<<<<< HEAD
 // RampWay 백엔드 빌드와 런타임 의존성
+=======
+
+>>>>>>> 3842aa219ed8a72ca20441f974a7eb760382ed02
 plugins {
     id 'java'
     id 'org.springframework.boot' version '4.1.2'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 
+<<<<<<< HEAD
 group = 'com.rampway'
+=======
+group = 'com.project'
+>>>>>>> 3842aa219ed8a72ca20441f974a7eb760382ed02
 version = '0.0.1-SNAPSHOT'
 
 java {
@@ -14,6 +22,7 @@ java {
     }
 }
 
+<<<<<<< HEAD
 repositories { mavenCentral() }
 
 dependencies {
@@ -41,4 +50,38 @@ tasks.named('test') { useJUnitPlatform() }
 // MVC와 Spring Data가 메서드 파라미터 이름을 참조할 수 있게 한다.
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs.add('-parameters')
+=======
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'
+
+    // JWT
+    implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
+    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
+    runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+
+    runtimeOnly 'org.postgresql:postgresql'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-mail-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+>>>>>>> 3842aa219ed8a72ca20441f974a7eb760382ed02
 }

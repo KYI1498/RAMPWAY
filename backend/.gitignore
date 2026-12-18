@@ -1,11 +1,20 @@
+<<<<<<< HEAD
 # 로컬 IDE 설정, 빌드 캐시 및 비밀 환경변수
+=======
+.env
+.env.*
+!.env.example
+>>>>>>> 3842aa219ed8a72ca20441f974a7eb760382ed02
 .gradle/
 build/
 .idea/
 *.iml
+<<<<<<< HEAD
 .env
 .env.*
 *.[eE][nN][vV]
 *.[mM][dD]
 *.[mM][aA][rR][kK][dD][oO][wW][nN]
 /src/main/resources/db/
+=======
+>>>>>>> 3842aa219ed8a72ca20441f974a7eb760382ed02
