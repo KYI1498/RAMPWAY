@@ -23,6 +23,7 @@ import { useUiStore } from '../../stores/ui'
 
 const props = defineProps({
   sample: { type: Boolean, default: false },
+  dimensions: { type: Object, default: null },
   vehicles: { type: Array, required: true },
   selectedId: { type: String, default: '' },
   tripId: { type: String, required: true },
@@ -196,6 +197,7 @@ function computeSeamlessPadMap() {
 
 function syncVehicleDeckPads() {
   if (!renderer || !scene) return
+  if (props.dimensions) return
 
   const padRects = computeSeamlessPadMap()
   for (const [id, pad] of vehicleDeckPads) {
@@ -483,6 +485,7 @@ function buildFerry() {
   if (ferry) disposeFerry(ferry)
   ferry = createFerry({
     casing: props.casing,
+    dimensions: props.dimensions,
     compactBow: true,
     showRoof: false,
     zones: [],
@@ -664,6 +667,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             role="tab"
+            v-if="!dimensions"
             :aria-selected="editing"
             :class="['rw-mode-btn', { 'is-active': editing }]"
             @click="editing = true"
@@ -754,8 +758,17 @@ onBeforeUnmount(() => {
         <span>기준 및 범례 보기</span>
       </button>
       <div v-if="legendOpen" class="rw-legend-detail-box">
-        • 개별 차량 무게 기준 패드 색상: &lt;5t(#BFDBFE) · 5~10t(#60A5FA) · 10~17t(#2563EB) · ≥17t(#1D4ED8)<br />
-        • 갑판 적재 기준: 차량 간 최소 안전거리 600mm 이상 · 선미 중앙 케이싱(계단통 1.6×7m) 및 선수 회전공간(6m) 제외
+        <p>Three.js 좌표축 · X 선미→선수 · Y 갑판 위쪽 · Z 좌현→우현</p>
+        <template v-if="dimensions?.stern40">
+          <p>STERN_40 DB 좌표축 · X 횡방향 · Y 높이 · Z 선수→선미</p>
+          <p>노란색은 주차 금지 구역, 붉은색은 케이싱 안전구역, 파란색은 선미 높이 제한 경계입니다.</p>
+          <p v-for="zone in dimensions.layout.height_zones" :key="zone.id">{{ zone.name }} · 최대 {{ zone.max_height_mm }} mm</p>
+        </template>
+        <template v-if="!dimensions">
+          <p>노란 영역은 선수 이동 구역, 붉은 테두리는 케이싱 안전구역입니다.</p>
+          <p>파란 선은 천장 아래 높이 제한 구역({{ FERRY_CONFIG.coveredDeckMaxHeightMm.toLocaleString('ko-KR') }} mm)과 상부 개방 구역의 경계입니다.</p>
+          <p>갑판 적재 기준 · 차량 간 최소 안전거리 600mm · 선수 회전공간 6m</p>
+        </template>
       </div>
     </div>
 
@@ -777,12 +790,12 @@ onBeforeUnmount(() => {
 
           <div class="rw-info-item">
             <span class="rw-info-label">차량번호</span>
-            <strong class="rw-info-value">{{ selectedVehicle.plate || '85라 5678' }}</strong>
+            <strong class="rw-info-value">{{ selectedVehicle.plate || '—' }}</strong>
           </div>
 
           <div class="rw-info-item">
             <span class="rw-info-label">차종</span>
-            <strong class="rw-info-value">{{ selectedVehicle.type || '대형 화물차' }}</strong>
+            <strong class="rw-info-value">{{ selectedVehicle.type || '—' }}</strong>
           </div>
 
           <div class="rw-info-item">
@@ -799,15 +812,21 @@ onBeforeUnmount(() => {
           <div class="rw-info-item">
             <span class="rw-info-label">배치 위치</span>
             <div class="rw-position-value">
-              <span>구역 <strong>{{ selectedVehicle.zoneCode || 'D-05' }}</strong></span>
-              <span class="rw-pos-sep">|</span>
-              <span>순서 <strong>{{ selectedVehicle.order ?? 18 }}</strong></span>
+              <template v-if="dimensions && selectedVehicle.plannedPosition">
+                <span>X {{ selectedVehicle.plannedPosition.xMm }} mm</span>
+                <span>{{ dimensions.stern40 ? 'Z' : 'Y' }} {{ selectedVehicle.plannedPosition.yMm }} mm</span>
+              </template>
+              <template v-else>
+                <span>구역 <strong>{{ selectedVehicle.zoneCode || '—' }}</strong></span>
+                <span class="rw-pos-sep">|</span>
+                <span>순서 <strong>{{ selectedVehicle.order ?? '—' }}</strong></span>
+              </template>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="rw-selected-actions">
+      <div v-if="!dimensions" class="rw-selected-actions">
         <button
           type="button"
           :class="['rw-action-chip', { 'is-active': moveModeActive }]"

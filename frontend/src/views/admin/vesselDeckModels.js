@@ -51,6 +51,40 @@ export const CASING_CONFIG = Object.freeze({
   previewHeightMm: 2100,
 });
 
+export function resolveSceneDimensions(vessel, deck) {
+  if (!vessel || !deck) return null;
+  const lengthMm = Number(vessel.lengthMm);
+  const widthMm = Number(vessel.widthMm);
+  const deckLengthMm = Number(deck.lengthMm);
+  const deckWidthMm = Number(deck.widthMm);
+  if (![lengthMm, widthMm, deckLengthMm, deckWidthMm].every(positiveNumber)) return null;
+
+  const points = deck.layoutData?.boundary;
+  if (!Array.isArray(points) || points.length < 3 || !points.every(point =>
+    Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]))) return null;
+
+  const layout = deck.layoutData;
+  const axes = layout.coordinate_system;
+  const stern40 = layout.profile === 'STERN_40';
+  if (stern40 && (layout.unit !== 'mm' || axes?.x_axis !== 'TRANSVERSE'
+    || axes?.y_axis !== 'HEIGHT' || axes?.z_axis !== 'BOW_TO_STERN'
+    || axes.origin?.length !== 3 || !axes.origin.every(value => value === 0))) return null;
+
+  const dimensions = { lengthMm, widthMm, deckLengthMm, deckWidthMm, layout, stern40 };
+  const boundary = points.map(([x, second]) => {
+    const position = resolveScenePosition(dimensions, x, second);
+    return [position.xMm / 1000, position.zMm / 1000];
+  });
+  return { ...dimensions, boundary };
+}
+
+export function resolveScenePosition(dimensions, x, second) {
+  // STERN_40의 X는 횡방향, Z는 선수에서 선미 방향이다.
+  return dimensions.stern40
+    ? { xMm: dimensions.deckLengthMm / 2 - second, zMm: x }
+    : { xMm: x - dimensions.deckLengthMm / 2, zMm: second - dimensions.deckWidthMm / 2 };
+}
+
 export function casingBounds(config = CASING_CONFIG) {
   const minX = -FERRY_CONFIG.deckLengthMm / 2 + (config.sternOffsetMm ?? 0);
   return {
@@ -187,13 +221,13 @@ function createCenterCasingStairwell(parent, casingConfig) {
   return group;
 }
 
-function createRealScaleFerry(casingConfig, compactBow = true) {
+function createRealScaleFerry(casingConfig, compactBow = true, dimensions = FERRY_CONFIG) {
   const ferry = new Group();
 
-  const length = FERRY_CONFIG.lengthMm / 1000;
-  const width = FERRY_CONFIG.widthMm / 1000;
-  const deckLength = FERRY_CONFIG.deckLengthMm / 1000;
-  const deckWidth = FERRY_CONFIG.deckWidthMm / 1000;
+  const length = dimensions.lengthMm / 1000;
+  const width = dimensions.widthMm / 1000;
+  const deckLength = dimensions.deckLengthMm / 1000;
+  const deckWidth = dimensions.deckWidthMm / 1000;
 
   const sternX = compactBow ? -deckLength / 2 - 2.6 : -length / 2;
   const bowX = compactBow ? deckLength / 2 + 5.2 : length / 2;
@@ -230,19 +264,25 @@ function createRealScaleFerry(casingConfig, compactBow = true) {
   }
 
   // 기본 갑판 바닥
-  const loadingDeck = box(ferry, deckLength + 2.4, 0.04, deckWidth + 0.4, 0xeff6ff, 0.4, -0.015, 0);
+  const loadingDeck = dimensions.boundary
+    ? piece(ferry, contour(dimensions.boundary.map(([x, z]) => [x, -z]), 0.04), 0xeff6ff, 0, -0.04, 0)
+    : box(ferry, deckLength + 2.4, 0.04, deckWidth + 0.4, 0xeff6ff, 0.4, -0.015, 0);
   loadingDeck.name = 'VEHICLE_LOADING_DECK';
+  if (dimensions.boundary) loadingDeck.rotation.x = -Math.PI / 2;
 
   // 선미 중앙 케이싱(계단통) 구조물 생성
-  createCenterCasingStairwell(ferry, casingConfig);
-
-  const roof = createCoveredDeckRoof();
-  roof.visible = false;
-  ferry.add(roof);
+  const roof = dimensions.boundary ? null : createCoveredDeckRoof();
+  if (roof) {
+    createCenterCasingStairwell(ferry, casingConfig);
+    addDeckZoneMarkers(ferry);
+    roof.visible = false;
+    ferry.add(roof);
+  }
+  if (dimensions.stern40) addStern40Markers(ferry, dimensions);
 
   createFerryRailings(ferry, sternX, bowCurveStart, width);
   createFerryBridgeRight(ferry, bowX);
-  createFerryRampLeft(ferry, sternX, deckLength);
+  if (!dimensions.boundary) createFerryRampLeft(ferry, sternX, deckLength);
 
   ferry.name = 'RAMPWAY_FERRY';
   ferry.userData = {
@@ -251,10 +291,10 @@ function createRealScaleFerry(casingConfig, compactBow = true) {
     compactBow,
     displayBowX: bowX,
     displayLengthMm: Math.round((bowX - sternX) * 1000),
-    lengthMm: FERRY_CONFIG.lengthMm,
-    widthMm: FERRY_CONFIG.widthMm,
-    deckLengthMm: FERRY_CONFIG.deckLengthMm,
-    deckWidthMm: FERRY_CONFIG.deckWidthMm,
+    lengthMm: dimensions.lengthMm,
+    widthMm: dimensions.widthMm,
+    deckLengthMm: dimensions.deckLengthMm,
+    deckWidthMm: dimensions.deckWidthMm,
     deckAreaM2: deckLength * deckWidth,
     loadingAreaM2: LOADING_AREA_M2,
     casingExclusion: casingExclusionBounds(casingConfig),
@@ -266,6 +306,58 @@ function createRealScaleFerry(casingConfig, compactBow = true) {
   };
 
   return ferry;
+}
+
+function addStern40Markers(ferry, dimensions) {
+  const { layout, deckWidthMm } = dimensions;
+  function mark(zone, color, opacity, height = 0.018) {
+    const { x_min_mm: xMin, x_max_mm: xMax, z_min_mm: zMin, z_max_mm: zMax } = zone;
+    if (![xMin, xMax, zMin, zMax].every(Number.isFinite) || xMax <= xMin || zMax <= zMin) return;
+    const center = resolveScenePosition(dimensions, (xMin + xMax) / 2, (zMin + zMax) / 2);
+    const mesh = box(ferry, (zMax - zMin) / 1000, height, (xMax - xMin) / 1000, color,
+      center.xMm / 1000, height / 2 + 0.012, center.zMm / 1000);
+    mesh.name = zone.id ?? 'DECK_LAYOUT_MARKER';
+    mesh.castShadow = height > 0.1;
+    mesh.material.opacity = opacity;
+    mesh.material.transparent = opacity < 1;
+    mesh.material.depthWrite = opacity === 1;
+  }
+
+  for (const zone of layout.restricted_zones ?? []) mark(zone, 0xfbbf24, 0.4);
+  for (const obstacle of layout.obstacles ?? []) {
+    if (obstacle.exclusion_zone) mark({ id: obstacle.id + '_SAFETY', ...obstacle.exclusion_zone }, 0xef4444, 0.4);
+    mark(obstacle, 0x64748b, 1, 0.05);
+  }
+  const restricted = layout.height_zones?.find(zone => zone.id === 'STERN_RESTRICTED');
+  if (restricted && Number.isFinite(restricted.z_min_mm)) {
+    mark({ id: 'COVERED_DECK_BOUNDARY', x_min_mm: -deckWidthMm / 2, x_max_mm: deckWidthMm / 2,
+      z_min_mm: restricted.z_min_mm - 35, z_max_mm: restricted.z_min_mm + 35 }, 0x2563eb, 1);
+  }
+}
+
+function addDeckZoneMarkers(ferry) {
+  const { deckLengthMm, deckWidthMm, openLoadingLengthMm } = FERRY_CONFIG;
+  const maneuverStart = openLoadingLengthMm / 1000;
+  const bow = deckLengthMm / 2000;
+  const halfWidth = deckWidthMm / 2000;
+  const heightBoundary = DECK_HEIGHT_ZONES[0].maxXmm / 1000;
+
+  // 선수 이동 구역은 기존 적재 경계에서 갑판 선수 끝까지 표시한다.
+  const maneuver = box(ferry, bow - maneuverStart, 0.012, halfWidth * 2, 0xfbbf24,
+    (bow + maneuverStart) / 2, 0.018, 0);
+  maneuver.name = 'BOW_MANEUVER_ZONE';
+  maneuver.material.transparent = true;
+  maneuver.material.opacity = 0.28;
+  maneuver.castShadow = false;
+
+  for (const [name, x, color] of [
+    ['BOW_MANEUVER_BOUNDARY', maneuverStart, 0xb45309],
+    ['COVERED_DECK_BOUNDARY', heightBoundary, 0x2563eb],
+  ]) {
+    const marker = box(ferry, 0.07, 0.014, halfWidth * 2, color, x, 0.034, 0);
+    marker.name = name;
+    marker.castShadow = false;
+  }
 }
 
 function createCoveredDeckRoof() {
@@ -419,7 +511,8 @@ export function updateDeckZoneLoad(zone, weights = {}) {
 }
 
 export function createFerry(options = {}) {
-  const ferry = createRealScaleFerry({ ...CASING_CONFIG, ...options.casing }, options.compactBow !== false);
+  const ferry = createRealScaleFerry({ ...CASING_CONFIG, ...options.casing },
+    options.dimensions ? false : options.compactBow !== false, options.dimensions);
   setCoveredDeckVisible(ferry, options.showRoof === true);
 
   const zones = Array.isArray(options.zones) ? options.zones : [];
