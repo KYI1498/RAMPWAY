@@ -1,2 +1,0 @@
-// IntelliJ에서 backend 폴더를 Gradle 프로젝트로 연다.
-rootProject.name = 'rampway-backend'
