@@ -1,20 +1,20 @@
 <script setup>
-import { scaleThreshold } from 'd3-scale'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, EdgesGeometry, Group,
+  Box3, BufferGeometry, Color, DirectionalLight, Group,
   HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial,
   OrthographicCamera, PCFSoftShadowMap, PlaneGeometry, Raycaster, Scene, Vector2, Vector3,
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
-  CASING_CONFIG, casingExclusionBounds, createFerry, createVehicle, disposeFerry, disposeVehicle,
+  CASING_CONFIG, createFerry, createVehicle, disposeFerry, disposeVehicle,
+  createVehicleWeightSurface, updateVehicleWeightSurface,
+  updateVehicleWeightSurfacePosition, disposeVehicleWeightSurface,
   FERRY_CONFIG, resolvePlacementPosition, updateVehicleWeight,
 } from './vesselDeckModels.js'
 import {
-  calculatePreviewLoads,
-  createEqualLoadingZones,
+  VEHICLE_DISPLAY_SCALE,
   validatePreviewPlacement,
 } from './vesselPlacement.js'
 import { normalizeVehicleSpec } from './vehicleModelDefinitions.js'
@@ -75,16 +75,10 @@ const selectedVehicle = computed(() => {
 })
 const hasDimensions = item => [item.lengthMm, item.widthMm, item.heightMm].every(v => Number.isFinite(v) && v > 0)
 
-const loadingZones = computed(() =>
-  props.loadZones.length ? props.loadZones : createEqualLoadingZones({ casing: props.casing }),
-)
-const loads = computed(() => calculatePreviewLoads(loadingZones.value, placements.value))
-
-// 차량 개개인 무게(kg) 기준 D3 구간 색상 스케일
-// 5,000kg(5t) 미만: #BFDBFE / 5,000~10,000kg: #60A5FA / 10,000~17,000kg: #2563EB / 17,000kg 이상: #1D4ED8
-const d3VehicleWeightColorScale = scaleThreshold()
-  .domain([5000, 10000, 17000])
-  .range(['#BFDBFE', '#60A5FA', '#2563EB', '#1D4ED8'])
+const isVisibleVehicle = item => !['UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(item.status)
+const visiblePlacements = computed(() => placements.value.filter(item =>
+  isVisibleVehicle(item) && hasDimensions(item) && resolvePlacementPosition(item),
+))
 
 const meshes = new Map()
 const vehicleDeckPads = new Map()
@@ -121,165 +115,60 @@ function disposeObject(object) {
   })
 }
 
-// 차량 개개인의 중량(실측 우선, 없으면 예상/차량 중량)으로 패드 색상 결정
-function resolveVehiclePadColor(item) {
-  const weightKg = Number(item.actualWeightKg ?? item.weightKg ?? 0)
-  return d3VehicleWeightColorScale(Number.isFinite(weightKg) ? weightKg : 0)
-}
-
-// 회전각을 반영한 차량의 실제 X축 점유 범위(minX, maxX) 계산
-function getVehicleSpanX(item) {
-  const angle = ((item.rotationDeg ?? 0) * Math.PI) / 180
-  const effectiveLen =
-    Math.abs(Math.cos(angle)) * item.lengthMm + Math.abs(Math.sin(angle)) * item.widthMm
-  return {
-    minX: item.xMm - effectiveLen / 2,
-    maxX: item.xMm + effectiveLen / 2,
-  }
-}
-
-/**
- * 5개 레인별 차량 실제 끝단(minX, maxX) 기준 연속 분할:
- * - 각 차량이 차지하는 구역 패드를 빈틈없이 생성하되, 색상은 각 차량의 무게 기준으로 칠함
- */
-function computeSeamlessPadMap() {
-  const padRects = new Map()
-  const deckMinX = -FERRY_CONFIG.deckLengthMm / 2
-  const deckMaxX = FERRY_CONFIG.openLoadingLengthMm
-  const halfW = FERRY_CONFIG.deckWidthMm / 2
-  const laneCount = 5
-  const laneWidth = FERRY_CONFIG.deckWidthMm / laneCount
-  const casingEx = casingExclusionBounds(props.casing)
-
-  const lanes = Array.from({ length: laneCount }, () => [])
-  for (const item of placements.value) {
-    if (!hasDimensions(item) || !Number.isFinite(item.xMm) || !Number.isFinite(item.zMm)) continue
-    const rawIdx = Math.floor((item.zMm + halfW) / laneWidth)
-    const laneIdx = Math.max(0, Math.min(laneCount - 1, rawIdx))
-    lanes[laneIdx].push(item)
-  }
-
-  for (let laneIdx = 0; laneIdx < laneCount; laneIdx++) {
-    const laneItems = lanes[laneIdx].sort((a, b) => a.xMm - b.xMm)
-    if (!laneItems.length) continue
-
-    const laneMinZ = -halfW + laneIdx * laneWidth
-    const laneMaxZ = laneMinZ + laneWidth
-    const overlapsCasingZ = laneMaxZ > casingEx.minZ + 50 && laneMinZ < casingEx.maxZ - 50
-    const effectiveMinX = overlapsCasingZ ? Math.max(deckMinX, casingEx.maxX) : deckMinX
-
-    const spans = laneItems.map(getVehicleSpanX)
-
-    for (let i = 0; i < laneItems.length; i++) {
-      const curr = laneItems[i]
-      const currSpan = spans[i]
-      const prevSpan = i > 0 ? spans[i - 1] : null
-      const nextSpan = i < laneItems.length - 1 ? spans[i + 1] : null
-
-      const startX =
-        i === 0 ? effectiveMinX : (prevSpan.maxX + currSpan.minX) / 2
-      const endX =
-        i === laneItems.length - 1 ? deckMaxX : (currSpan.maxX + nextSpan.minX) / 2
-
-      if (endX - startX > 300) {
-        padRects.set(curr.id, {
-          centerX: (startX + endX) / 2000,
-          centerZ: (laneMinZ + laneMaxZ) / 2000,
-          lengthM: (endX - startX) / 1000,
-          widthM: (laneMaxZ - laneMinZ) / 1000,
-        })
-      }
-    }
-  }
-
-  return padRects
-}
-
 function syncVehicleDeckPads() {
   if (!renderer || !scene) return
-  if (props.dimensions) return
-
-  const padRects = computeSeamlessPadMap()
+  const activeIds = new Set(visiblePlacements.value.map(item => item.id))
   for (const [id, pad] of vehicleDeckPads) {
-    if (padRects.has(id)) continue
-    disposeObject(pad)
+    if (activeIds.has(id)) continue
+    disposeVehicleWeightSurface(pad)
     vehicleDeckPads.delete(id)
   }
 
-  for (const item of placements.value) {
-    const rect = padRects.get(item.id)
-    if (!rect) continue
-
-    const sizeKey = `${rect.lengthM.toFixed(3)}x${rect.widthM.toFixed(3)}`
-    const fillColor = resolveVehiclePadColor(item)
-
+  for (const item of visiblePlacements.value) {
+    const sizeKey = `${item.lengthMm}x${item.widthMm}`
     let pad = vehicleDeckPads.get(item.id)
     if (pad && pad.userData.sizeKey !== sizeKey) {
-      disposeObject(pad)
+      disposeVehicleWeightSurface(pad)
       vehicleDeckPads.delete(item.id)
       pad = null
     }
-
     if (!pad) {
-      pad = new Group()
-
-      const innerLen = Math.max(0.2, rect.lengthM - 0.08)
-      const innerWid = Math.max(0.2, rect.widthM - 0.08)
-
-      const baseGeo = new BoxGeometry(rect.lengthM, 0.01, rect.widthM)
-      const baseMat = new MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.6,
-        metalness: 0.0,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      })
-      const baseMesh = new Mesh(baseGeo, baseMat)
-
-      const fillGeo = new BoxGeometry(innerLen, 0.014, innerWid)
-      const fillMat = new MeshStandardMaterial({
-        color: fillColor,
-        roughness: 0.78,
-        metalness: 0.0,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      })
-      const fillMesh = new Mesh(fillGeo, fillMat)
-      fillMesh.position.y = 0.003
-      fillMesh.receiveShadow = true
-
-      const borderLines = new LineSegments(
-        new EdgesGeometry(baseGeo),
-        new LineBasicMaterial({ color: 0x94a3b8 }),
-      )
-      borderLines.position.y = 0.008
-
-      pad.add(baseMesh, fillMesh, borderLines)
-      pad.userData = { sizeKey, fillMat }
+      pad = createVehicleWeightSurface(item)
+      if (!pad) continue
+      pad.userData.sizeKey = sizeKey
       scene.add(pad)
       vehicleDeckPads.set(item.id, pad)
-    } else {
-      pad.userData.fillMat.color.set(fillColor)
     }
-
-    pad.position.set(rect.centerX, 0.022, rect.centerZ)
-    pad.rotation.y = 0
+    updateVehicleWeightSurface(pad, item.actualWeightKg ?? null)
+    updateVehicleWeightSurfacePosition(pad, item)
   }
+}
+
+function updateBoardingOpacity(mesh, item) {
+  // 상태가 없는 기존 샘플은 불투명하게 유지한다.
+  const opacity = item.status && item.status !== 'LOADED' ? 0.45 : 1
+  mesh.traverse(child => {
+    if (!child.isMesh || !child.material) return
+    for (const material of [].concat(child.material)) {
+      material.opacity = opacity
+      material.transparent = opacity < 1
+      material.depthWrite = opacity === 1
+      material.needsUpdate = true
+    }
+  })
 }
 
 function updateVehicles() {
   if (!renderer || !scene) return
 
-  const activeIds = new Set(placements.value.map(item => item.id))
+  const activeIds = new Set(visiblePlacements.value.map(item => item.id))
   for (const [id, mesh] of meshes) {
     if (activeIds.has(id)) continue
     disposeVehicle(mesh)
     meshes.delete(id)
   }
 
-  for (const item of placements.value) {
+  for (const item of visiblePlacements.value) {
     const position = resolvePlacementPosition(item)
     if (!position || !hasDimensions(item)) continue
 
@@ -287,7 +176,7 @@ function updateVehicles() {
     let mesh = meshes.get(item.id)
     if (mesh && mesh.userData.shapeKey !== shapeKey) {
       disposeVehicle(mesh)
-      meshes.delete(id)
+      meshes.delete(item.id)
       mesh = null
     }
     if (!mesh) {
@@ -298,13 +187,14 @@ function updateVehicles() {
       meshes.set(item.id, mesh)
     }
 
-    const weightForDisplay = item.actualWeightKg ?? item.weightKg ?? null
+    const weightForDisplay = item.actualWeightKg ?? null
     if (mesh.userData.measuredWeight !== weightForDisplay) {
       updateVehicleWeight(mesh, weightForDisplay)
       mesh.userData.measuredWeight = weightForDisplay
     }
 
-    mesh.scale.setScalar(0.95)
+    mesh.scale.setScalar(VEHICLE_DISPLAY_SCALE)
+    updateBoardingOpacity(mesh, item)
     mesh.position.set(position.x, position.y + 0.034, position.z)
     mesh.rotation.y = position.rotationY
     mesh.userData.vehicleId = item.id
@@ -336,7 +226,7 @@ function highlight() {
   selectionOutline = new Group()
   scene.add(selectionOutline)
 
-  if (!current.value || !hasDimensions(current.value) || !showVehicles.value) {
+  if (!current.value || !isVisibleVehicle(current.value) || !hasDimensions(current.value) || !showVehicles.value) {
     render()
     return
   }
@@ -373,7 +263,7 @@ function handleStageClick(event) {
       const nextX = Math.round(hit.point.x * 1000)
       const nextZ = Math.round(hit.point.z * 1000)
       const candidate = { ...current.value, xMm: nextX, zMm: nextZ }
-      const problem = validatePreviewPlacement(candidate, placements.value)
+      const problem = validatePreviewPlacement(candidate, placements.value, { casing: props.casing, exclusions: props.exclusions, loadingZones: props.loadZones })
       if (!problem) {
         apply(placements.value.map(item => (item.id === candidate.id ? candidate : item)))
         moveModeActive.value = false
@@ -536,7 +426,7 @@ function rotateSelectedVehicle() {
     return
   }
   const candidate = { ...current.value, rotationDeg: ((current.value.rotationDeg ?? 0) + 90) % 360 }
-  const problem = validatePreviewPlacement(candidate, placements.value)
+  const problem = validatePreviewPlacement(candidate, placements.value, { casing: props.casing, exclusions: props.exclusions, loadingZones: props.loadZones })
   if (problem) {
     feedback.value = '회전 시 주변 차량 또는 갑판 경계와 충돌합니다.'
     return
@@ -596,7 +486,7 @@ onMounted(() => {
   ground.receiveShadow = true
   scene.add(ground)
 
-  deckPlane = new Mesh(new PlaneGeometry(38.67, 12.175), new MeshStandardMaterial({ visible: false }))
+  deckPlane = new Mesh(new PlaneGeometry((props.dimensions?.deckLengthMm ?? FERRY_CONFIG.deckLengthMm) / 1000, (props.dimensions?.deckWidthMm ?? FERRY_CONFIG.deckWidthMm) / 1000), new MeshStandardMaterial({ visible: false }))
   deckPlane.rotation.x = -Math.PI / 2
   deckPlane.position.y = 0.02
   scene.add(deckPlane)
@@ -616,16 +506,22 @@ watch(normalizedVehicles, list => {
   redoStack.value = []
 
   if (!props.selectedId && !internalSelectedId.value && list.length) {
-    const defaultTarget = list.find(v => (v.actualWeightKg ?? v.weightKg ?? 0) >= 10000) ?? list[0]
+    const defaultTarget = list.find(v => (v.actualWeightKg ?? 0) >= 10000) ?? list[0]
     internalSelectedId.value = defaultTarget.id
   }
 }, { immediate: true })
 
 watch([placements, showVehicles], updateVehicles)
 
-watch(loads, () => {
-  syncVehicleDeckPads()
-  render()
+watch([() => props.dimensions, () => props.casing], () => {
+  if (!scene) return
+  buildFerry()
+  deckPlane.geometry.dispose()
+  deckPlane.geometry = new PlaneGeometry(
+    (props.dimensions?.deckLengthMm ?? FERRY_CONFIG.deckLengthMm) / 1000,
+    (props.dimensions?.deckWidthMm ?? FERRY_CONFIG.deckWidthMm) / 1000,
+  )
+  updateVehicles()
 }, { deep: true })
 
 watch(() => ui.isDark, updateSceneTheme)
@@ -639,7 +535,7 @@ onBeforeUnmount(() => {
   renderer?.domElement.removeEventListener('pointerup', handleStageClick)
   controls?.dispose()
   for (const vehicle of meshes.values()) disposeVehicle(vehicle)
-  for (const pad of vehicleDeckPads.values()) disposeObject(pad)
+  for (const pad of vehicleDeckPads.values()) disposeVehicleWeightSurface(pad)
   disposeFerry(ferry)
   for (const child of [...(scene?.children ?? [])]) disposeObject(child)
   meshes.clear()
@@ -761,12 +657,12 @@ onBeforeUnmount(() => {
         <p>Three.js 좌표축 · X 선미→선수 · Y 갑판 위쪽 · Z 좌현→우현</p>
         <template v-if="dimensions?.stern40">
           <p>STERN_40 DB 좌표축 · X 횡방향 · Y 높이 · Z 선수→선미</p>
-          <p>노란색은 주차 금지 구역, 붉은색은 케이싱 안전구역, 파란색은 선미 높이 제한 경계입니다.</p>
+          <p>노란색은 주차 금지 구역, 붉은색은 케이싱 안전구역, 회색 선은 선미 높이 제한 경계입니다.</p>
           <p v-for="zone in dimensions.layout.height_zones" :key="zone.id">{{ zone.name }} · 최대 {{ zone.max_height_mm }} mm</p>
         </template>
         <template v-if="!dimensions">
           <p>노란 영역은 선수 이동 구역, 붉은 테두리는 케이싱 안전구역입니다.</p>
-          <p>파란 선은 천장 아래 높이 제한 구역({{ FERRY_CONFIG.coveredDeckMaxHeightMm.toLocaleString('ko-KR') }} mm)과 상부 개방 구역의 경계입니다.</p>
+          <p>높이 제한 기준은 천장 아래 구역({{ FERRY_CONFIG.coveredDeckMaxHeightMm.toLocaleString('ko-KR') }} mm)과 상부 개방 구역의 경계입니다.</p>
           <p>갑판 적재 기준 · 차량 간 최소 안전거리 600mm · 선수 회전공간 6m</p>
         </template>
       </div>
@@ -799,10 +695,10 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="rw-info-item">
-            <span class="rw-info-label">차량 중량</span>
+            <span class="rw-info-label">실측 중량</span>
             <strong class="rw-info-value">
-              {{ (selectedVehicle.actualWeightKg ?? selectedVehicle.weightKg)
-                ? `${Number(selectedVehicle.actualWeightKg ?? selectedVehicle.weightKg).toLocaleString('ko-KR')} kg`
+              {{ selectedVehicle.actualWeightKg
+                ? `${Number(selectedVehicle.actualWeightKg).toLocaleString('ko-KR')} kg`
                 : '미확인' }}
             </strong>
           </div>
@@ -817,7 +713,8 @@ onBeforeUnmount(() => {
                 <span>{{ dimensions.stern40 ? 'Z' : 'Y' }} {{ selectedVehicle.plannedPosition.yMm }} mm</span>
               </template>
               <template v-else>
-                <span>구역 <strong>{{ selectedVehicle.zoneCode || '—' }}</strong></span>
+                <span>X <strong>{{ current?.xMm ?? '—' }}</strong> mm</span>
+                <span>Z <strong>{{ current?.zMm ?? '—' }}</strong> mm</span>
                 <span class="rw-pos-sep">|</span>
                 <span>순서 <strong>{{ selectedVehicle.order ?? '—' }}</strong></span>
               </template>
@@ -858,22 +755,26 @@ onBeforeUnmount(() => {
 
     <footer class="rw-bottom-legend">
       <div class="rw-legend-line">
-        <strong class="rw-legend-head">D3 차량 무게 기준:</strong>
+        <strong class="rw-legend-head">실측 중량별 점유 바닥:</strong>
         <span class="rw-legend-item">
           <i class="rw-swatch" style="background: #BFDBFE; border-color: #93C5FD;" />
           경량 (&lt;5t #BFDBFE)
         </span>
         <span class="rw-legend-item">
           <i class="rw-swatch" style="background: #60A5FA; border-color: #3B82F6;" />
-          중량 (5~10t #60A5FA)
+          중량 (5~&lt;10t #60A5FA)
         </span>
         <span class="rw-legend-item">
           <i class="rw-swatch" style="background: #2563EB; border-color: #1D4ED8;" />
-          고중량 (10~17t #2563EB)
+          고중량 (10~&lt;17t #2563EB)
         </span>
         <span class="rw-legend-item">
           <i class="rw-swatch" style="background: #1D4ED8; border-color: #1E3A8A;" />
           초고중량 (≥17t #1D4ED8)
+        </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #94A3B8;" />
+          계근 미확인
         </span>
       </div>
 
@@ -885,17 +786,22 @@ onBeforeUnmount(() => {
         </span>
         <span class="rw-legend-item">
           <i class="rw-swatch" style="background: #FCA5A5; border-color: #F87171;" />
-          중량 (5~10t #FCA5A5)
+          중량 (5~&lt;10t #FCA5A5)
         </span>
         <span class="rw-legend-item">
           <i class="rw-swatch" style="background: #EF4444; border-color: #DC2626;" />
-          고중량 (10~17t #EF4444)
+          고중량 (10~&lt;17t #EF4444)
         </span>
         <span class="rw-legend-item">
           <i class="rw-swatch" style="background: #991B1B; border-color: #7F1D1D;" />
           초고중량 (≥17t #991B1B)
         </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #94A3B8;" />
+          계근 미확인
+        </span>
       </div>
+      <p>차량 외형 80% · 실제 점유 바닥 100% · 색상은 실측 중량이며 허용 하중 비율이 아닙니다.</p>
     </footer>
   </section>
 </template>

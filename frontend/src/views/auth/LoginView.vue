@@ -20,14 +20,20 @@ const providers = [
   { id: 'kakao', icon: 'mdi-chat' },
 ]
 
-// 로그인으로 받은 회원 토큰은 예매 화면에서도 같은 탭에서 사용한다.
 async function submitLogin(event) {
   if (submitting.value) return
   const form = new FormData(event.currentTarget)
   submitting.value = true
   loginError.value = null
   try {
-    await auth.signIn({ loginId: form.get('loginId').trim(), password: form.get('password') })
+    const destination = await auth.signIn({
+      loginId: form.get('loginId').trim(),
+      password: form.get('password'),
+    })
+    if (destination.name !== 'member-home') {
+      await router.replace(destination)
+      return
+    }
     await router.push(route.query.returnTo === 'booking'
       ? { name: 'booking', query: { from: route.query.from, to: route.query.to, date: route.query.date } }
       : ['inquiries', 'booking-lookup', 'my-page'].includes(route.query.returnTo)
@@ -42,7 +48,6 @@ async function submitLogin(event) {
 function startSocialLogin(provider) {
   window.location.assign(socialAuthorizeUrl(provider))
 }
-
 const buttonText = useButtonText()
 </script>
 
@@ -59,18 +64,8 @@ const buttonText = useButtonText()
         <div class="auth-field">
           <label for="login-password">{{ t('auth.password') }}</label>
           <div class="auth-password">
-            <input
-              id="login-password"
-              name="password"
-              :type="showPassword ? 'text' : 'password'"
-              autocomplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              :aria-label="showPassword ? buttonText('hidePassword', 'auth.hidePassword') : buttonText('showPassword', 'auth.showPassword')"
-              @click="showPassword = !showPassword"
-            >
+            <input id="login-password" name="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" required />
+            <button type="button" :aria-label="showPassword ? buttonText('hidePassword', 'auth.hidePassword') : buttonText('showPassword', 'auth.showPassword')" @click="showPassword = !showPassword">
               <v-icon :icon="showPassword ? 'mdi-eye-off-outline' : 'mdi-eye-outline'" />
             </button>
           </div>
@@ -83,13 +78,7 @@ const buttonText = useButtonText()
       </div>
       <p class="auth-divider">{{ t('auth.or') }}</p>
       <div class="auth-social">
-        <button
-          v-for="provider in providers"
-          :key="provider.id"
-          :class="`auth-social--${provider.id}`"
-          type="button"
-          @click="startSocialLogin(provider.id)"
-        >
+        <button v-for="provider in providers" :key="provider.id" :class="`auth-social--${provider.id}`" type="button" @click="startSocialLogin(provider.id)">
           <v-icon v-if="provider.icon" :icon="provider.icon" aria-hidden="true" />
           <span v-else aria-hidden="true">{{ provider.mark }}</span>
           {{ t(`auth.${provider.id}`) }}

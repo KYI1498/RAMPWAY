@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { http } from '../services/http'
 import { clearCheckout } from '../services/bookingPayment'
+import { ADMIN_ROUTES, useAdminAuthStore } from './adminAuth'
 
 const demoSessionKey = 'rampway-demo-login'
 
@@ -13,13 +14,21 @@ export const useAuthStore = defineStore('auth', () => {
   let refreshRequest = null
   let logoutRequest = null
 
-  // 사용자 토큰은 이 탭의 메모리에 보관한다.
   async function signIn(credentials) {
     const { data } = await http.post('/auth/login', credentials)
+    const admin = useAdminAuthStore()
+    if (Object.hasOwn(ADMIN_ROUTES, data.role)) {
+      await endSession()
+      await admin.acceptSession(data, credentials.loginId)
+      return admin.destination()
+    }
+    if (data.member?.role !== 'USER') throw new Error('Invalid member role')
+    if (admin.adminAccessToken()) await admin.endSession()
+    else admin.clearSession()
     acceptSession(data)
+    return { name: 'member-home' }
   }
 
-  // 일반 로그인과 소셜 로그인에 같은 회원 세션을 적용한다.
   function acceptSession(data) {
     clearCheckout()
     applyTokens(data)
@@ -40,7 +49,6 @@ export const useAuthStore = defineStore('auth', () => {
     const token = refreshToken
     if (!token || logoutRequest) return Promise.resolve(null)
     if (refreshRequest?.token === token) return refreshRequest.promise
-
     const promise = http.post('/auth/refresh', { refreshToken: token }).then(({ data }) => {
       if (refreshToken !== token) return null
       applyTokens(data)
@@ -60,7 +68,6 @@ export const useAuthStore = defineStore('auth', () => {
 
   function endSession() {
     if (logoutRequest) return logoutRequest
-    // 이미 시작된 갱신이 회전시킨 최신 토큰으로 로그아웃한다.
     const pendingRefresh = refreshRequest?.promise
     const originalToken = refreshToken
     logoutRequest = Promise.resolve(pendingRefresh).catch(() => null).then(async () => {

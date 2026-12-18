@@ -72,9 +72,24 @@ const liveVehicles = computed(() => {
     const x = Number(position.xMm)
     const second = Number(position.yMm)
     if (!Number.isFinite(x) || !Number.isFinite(second)) return []
+    const rawRotation = position.rotationDeg ?? position.rotation_deg
+    const rotation = rawRotation == null ? 0 : Number(rawRotation)
+    if (!Number.isFinite(rotation)) return []
+    const measured = Number(vehicle.actualWeightKg ?? vehicle.actual_weight_kg)
+    const actualWeightKg = Number.isFinite(measured) && measured > 0 ? measured : null
+    const status = vehicle.status ?? vehicle.vehicleStatus ?? null
+    if (['UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(status)) return []
     return [{
-      ...vehicle, id: String(vehicle.id), plate: vehicle.plateNumber, type: vehicle.vehicleType,
-      placement: { ...resolveScenePosition(current, x, second), rotationDeg: 0 },
+      ...vehicle,
+      id: String(vehicle.id),
+      plate: vehicle.plateNumber,
+      type: vehicle.vehicleType,
+      actualWeightKg,
+      status,
+      placement: {
+        ...resolveScenePosition(current, x, second),
+        rotationDeg: ((rotation % 360) + 360) % 360,
+      },
     }]
   })
 })
@@ -85,12 +100,22 @@ const balance = computed(() => {
   let transverse = 0
   let longitudinal = 0
   for (const vehicle of liveVehicles.value) {
-    const weight = Number(vehicle.actualWeightKg ?? vehicle.weightKg)
+    const weight = Number(vehicle.actualWeightKg)
     if (!Number.isFinite(weight) || weight <= 0) return null
     transverse += weight * (Number(vehicle.plannedPosition.xMm) - reference.reference_x_mm) / 1000
     longitudinal += weight * (Number(vehicle.plannedPosition.yMm) - reference.reference_z_mm) / 1000
   }
   return { transverse, longitudinal, reference }
+})
+const measuredSummary = computed(() => {
+  const vehicles = liveVehicles.value
+  const measured = vehicles.filter(vehicle => vehicle.actualWeightKg != null)
+  return {
+    count: vehicles.length,
+    measuredCount: measured.length,
+    unknownCount: vehicles.length - measured.length,
+    weightKg: measured.reduce((sum, vehicle) => sum + vehicle.actualWeightKg, 0),
+  }
 })
 const formatDeckNumber = value => Number(value).toLocaleString('ko-KR', { maximumFractionDigits: 2 })
 
@@ -158,7 +183,7 @@ watch([isLoadingPage, signedIn, stopId, reloadScene], async ([loading, authentic
 const keyword = ref('')
 const appliedKeyword = ref('')
 const filter = ref('')
-const selectedId = ref('V-18')
+const selectedId = ref('')
 
 const rows = computed(() => {
   const list = passengers.filter(row => row.trip === trip.value.id)
@@ -176,7 +201,7 @@ const metrics = [
 
 watch([() => active.value.id, () => route.query.trip], ([, id]) => {
   tripId.value = trips.find(item => item.id === id)?.id ?? nextTrip.id
-  selectedId.value = 'V-18'
+  selectedId.value = ''
 }, { immediate: true })
 
 function destination(section, id) {
@@ -237,7 +262,7 @@ function selectDeckVehicle(id) {
               <option v-for="item in liveScene.decks" :key="item.id" :value="item.id">{{ item.deckName }}</option>
             </select>
           </label>
-          <button type="button" class="admin-outline" :disabled="!stopId || loadingScene" @click="reloadScene++">DB 제원 다시 조회</button>
+          <button type="button" class="admin-outline" :disabled="!stopId || loadingScene" @click="reloadScene++">배치 및 승하선 상태 다시 조회</button>
         </div>
         <p v-if="loadingScene" role="status" class="admin-panel">선박 제원과 배치안 조회 중</p>
         <p v-else-if="liveScene && !dimensions" class="admin-panel">표시할 갑판 제원이나 경계 좌표가 없습니다.</p>
@@ -248,8 +273,16 @@ function selectDeckVehicle(id) {
           <template v-if="deck.maxWeightKg != null">차량 중량 예산 {{ formatDeckNumber(deck.maxWeightKg) }} kg · </template>
           <template v-if="deck.usableVehicleAreaMm2 != null">예약 가능 면적 {{ formatDeckNumber(deck.usableVehicleAreaMm2 / 1e6) }} m²</template>
         </p>
+        <p v-if="dimensions" class="admin-panel">
+          표시 차량 {{ measuredSummary.count }}대 ·
+          계근 확인 {{ measuredSummary.measuredCount }}대 ·
+          계근 미확인 {{ measuredSummary.unknownCount }}대<br />
+          확인된 실측 중량 합계 {{ formatDeckNumber(measuredSummary.weightKg) }} kg<br />
+          차량 외형은 실제 제원의 80%, 점유 바닥은 실제 면적의 100%로 표시합니다.
+          바닥 색상은 차량별 실측 중량을 나타내며 갑판의 허용 하중 판정이 아닙니다.
+        </p>
         <p v-if="balance" class="admin-panel">
-          모멘트 기준점 X {{ formatDeckNumber(balance.reference.reference_x_mm) }} mm · Z {{ formatDeckNumber(balance.reference.reference_z_mm) }} mm<br />
+          실측 차량 중량 기준 참고 모멘트 · 기준점 X {{ formatDeckNumber(balance.reference.reference_x_mm) }} mm · Z {{ formatDeckNumber(balance.reference.reference_z_mm) }} mm<br />
           횡방향 {{ formatDeckNumber(balance.transverse) }} kg·m · 종방향 {{ formatDeckNumber(balance.longitudinal) }} kg·m
         </p>
         <VesselDeckPreview
