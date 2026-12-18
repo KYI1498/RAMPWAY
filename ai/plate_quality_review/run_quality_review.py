@@ -13,13 +13,14 @@ VIDEO_EXT={'.mp4','.avi','.mov','.mkv','.wmv','.m4v','.webm'}
 
 # 저장된 TrOCR 모델과 전처리·토크나이저를 복원해 OCR을 실행합니다.
 class TrOCRReader:
-    """기존 best 폴더와 convert_trocr.py의 ko-trocr-v1 PT를 읽는다."""
+    """기존 TrOCR과 번호판 전용 경량 Transformer 체크포인트를 읽는다."""
     # 모델 폴더 또는 지원하는 단일 PT에서 추론 환경을 불러옵니다.
     def __init__(self,path,device):
         import torch
         from transformers import (AutoTokenizer,TrOCRProcessor,ViTImageProcessor,
                                   VisionEncoderDecoderConfig,VisionEncoderDecoderModel,GenerationConfig)
         self.torch=torch;self.device=torch.device(device);path=Path(path)
+        self.light_reader=None
         # 모델 폴더의 이미지 전처리기와 토크나이저를 오프라인으로 복원합니다.
         def processors(folder):
             cfg=folder/'processor_config.json'
@@ -34,8 +35,14 @@ class TrOCRReader:
             self.model=VisionEncoderDecoderModel.from_pretrained(path,local_files_only=True).float().to(self.device).eval()
         elif path.is_file() and path.suffix.lower() in ('.pt','.pth'):
             bundle=torch.load(path,map_location='cpu',weights_only=True)
+            # 학습 코드가 저장한 CNN+Transformer+CTC 체크포인트인지 확인한다.
+            if isinstance(bundle,dict) and {'state_dict','chars','dim','layers'} <= bundle.keys() and 'format' not in bundle:
+                from plate_transformer_engine import PlateTransformerOCR
+                self.light_reader=PlateTransformerOCR(path,self.device,checkpoint=bundle)
+                self.model=self.light_reader.model
+                return
             if not isinstance(bundle,dict) or bundle.get('format')!='ko-trocr-v1':
-                raise ValueError('지원하지 않는 TrOCR PT 형식입니다. ko-trocr-v1 파일 또는 best 폴더를 지정하세요.')
+                raise ValueError('지원하지 않는 OCR PT 형식입니다. TrOCR 또는 경량 Transformer 모델을 지정하세요.')
             files=bundle.get('files');required={'config.json','generation_config.json','tokenizer_config.json','tokenizer.json'}
             allowed=required|{'processor_config.json','preprocessor_config.json','special_tokens_map.json','added_tokens.json',
                               'vocab.txt','vocab.json','merges.txt','tokenizer.model','sentencepiece.bpe.model','spiece.model','chat_template.jinja'}
@@ -58,6 +65,9 @@ class TrOCRReader:
 
     # 번호판 크롭을 인식하고 생성 문자와 평균 토큰 신뢰도를 반환합니다.
     def recognize(self,crop):
+        if self.light_reader is not None:
+            text,confidence=self.light_reader.recognize(crop)
+            return {'raw_text':text,'ocr_confidence':confidence}
         from PIL import Image
         torch=self.torch
         rgb=cv2.cvtColor(crop,cv2.COLOR_BGR2RGB)

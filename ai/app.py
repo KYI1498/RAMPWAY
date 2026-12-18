@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from fastapi import FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 TRIAL_FILE = ROOT / 'camera_runtime.py'
 spec = importlib.util.spec_from_file_location('rampway_camera_trial', TRIAL_FILE)
@@ -190,6 +190,19 @@ def create_app(service, allowed_origins):
         service.check_id(camera_id)
         return service.trial.snapshot()
 
+    @app.get('/api/cameras/{camera_id}/tracks/{track_id}/crop')
+    def camera_plate_crop(camera_id: str, track_id: int):
+        # 현재 탐지 영역만 JPEG로 전송하고 서버에 파일로 저장하지 않습니다.
+        service.check_id(camera_id)
+        crop = service.trial.current_crop(track_id)
+        if crop is None:
+            raise HTTPException(404, '현재 표시할 번호판 이미지가 없습니다.')
+        import cv2
+        ok, encoded = cv2.imencode('.jpg', crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        if not ok:
+            raise HTTPException(500, '번호판 이미지를 만들지 못했습니다.')
+        return Response(encoded.tobytes(), media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
+
     @app.get('/api/cameras/{camera_id}/stream')
     def camera_stream(camera_id: str):
         service.check_id(camera_id)
@@ -204,10 +217,13 @@ def create_app(service, allowed_origins):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--source', default='http://192.168.10.6:8000/video')
+    p.add_argument('--source', default='http://192.168.0.209:8000/video')
     p.add_argument('--project', type=Path, default=ROOT)
-    p.add_argument('--yolo', type=Path, default=ROOT / 'models' / 'test2.pt')
-    p.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'rampwayOCR' / 'best')
+    # 번호판 탐지 모델
+    p.add_argument('--yolo', type=Path, default=ROOT / 'models' / 'test4.pt')
+    # 일반 OCR 모델
+    p.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'best.pt')
+    # 재판독 OCR 모델
     p.add_argument('--retry-ocr', type=Path, default=ROOT / 'models' / 'trocr_pseudo_test2' / 'best')
     p.add_argument('--device', default='cuda:0')
     p.add_argument('--imgsz', type=int, default=960)

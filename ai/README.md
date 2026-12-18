@@ -38,7 +38,9 @@ GPU 사용 시 NVIDIA 드라이버와 CUDA를 지원하는 PyTorch가 필요합�
 
 현재 rampwayOCR와 trocr_pseudo_test2의 가중치는 동일합니다. 재판독에는 보정된 이미지를 사용하지만 독립적으로 학습된 다른 모델의 판독은 아닙니다.
 
-모델 경로를 바꾸고 서버를 재시작하면 모델을 변경할 수 있습니다. YOLO 탐지 모델은 Ultralytics와 호환돼야 합니다. OCR은 지원하는 TrOCR 모델 폴더 또는 `ko-trocr-v1` 형식의 단일 체크포인트여야 합니다. 임의의 다른 OCR 모델을 그대로 사용할 수는 없습니다.
+모델 경로를 바꾸고 서버를 재시작하면 모델을 변경할 수 있습니다. YOLO 탐지 모델은 Ultralytics와 호환돼야 합니다. OCR은 TrOCR 모델 폴더, `ko-trocr-v1` 단일 PT, 또는 번호판 경량 Transformer(`state_dict`, `chars`, `dim`, `layers`가 저장된 PT)를 지원합니다. 모델 종류는 파일 내용으로 구분합니다.
+
+경량 Transformer를 일반 OCR로 쓰려면 `app.py`의 `--ocr` 기본값을 `ROOT / 'models' / 'best.pt'`로 바꾸고 저장한 뒤 AI 서버를 재시작하세요. `best.pt`는 별도 번호판 경량 모델이어야 합니다. `--retry-ocr`도 같은 형식을 지원하지만 기본 재판독 모델은 변경하지 않았습니다. 경량 모델의 CTC 신뢰도는 TrOCR 신뢰도와 계산 방식이 달라 98.5% 기준에서 동일한 실제 정확도를 보장하지 않습니다. 임계값 적용 결과는 별도 데이터로 검증해야 합니다.
 
 ## 라즈베리파이 카메라
 

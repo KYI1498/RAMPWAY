@@ -115,6 +115,7 @@ class Trial:
         self.state = '중지'
         self.error = None
         self.current = []
+        self.current_crops = {}
         self.results = []
         self.frames = 0
         self.annotated_frame = None
@@ -142,6 +143,12 @@ class Trial:
         with self.lock:
             return {'current': list(self.current), 'results': list(reversed(self.results))}
 
+    # 현재 탐지 프레임의 번호판만 반환하며 디스크에는 저장하지 않습니다.
+    def current_crop(self, track_id):
+        with self.lock:
+            crop = self.current_crops.get(track_id)
+            return None if crop is None else crop.copy()
+
     # 중복 시작을 막고 판독 스레드를 시작합니다.
     def start(self):
         with self.lock:
@@ -154,6 +161,7 @@ class Trial:
             self.stop_event.clear()
             self.error = None
             self.current = []
+            self.current_crops = {}
             self.results = []
             self.frames = 0
             self.annotated_frame = None
@@ -242,10 +250,18 @@ class Trial:
                 if not any(p['ocr_attempted'] for p in event['plates']):
                     self._append_final(review.step(self.retry_reader.recognize))
                 active = []
+                current_crops = {}
                 quality_ocr_used = False
                 for plate in event['plates']:
                     a = plate['analysis']
                     tid = plate['track_id']
+                    # 탐지 박스와 같은 프레임에서 번호판 영역을 복사합니다.
+                    x1, y1, x2, y2 = map(int, plate['bbox'])
+                    h, w = frame.shape[:2]
+                    x1, x2 = max(0, min(w, x1)), max(0, min(w, x2))
+                    y1, y2 = max(0, min(h, y1)), max(0, min(h, y2))
+                    if x2 > x1 and y2 > y1:
+                        current_crops[tid] = frame[y1:y2, x1:x2].copy()
                     attempt = plate['latest_attempt'] if plate['ocr_attempted'] else None
                     # 확정 후 일반 OCR이 중단되므로 품질 확인만을 위해 초당 최대 한 번 판독합니다.
                     # 이 결과는 확정된 번호판이나 재판독 결과를 변경하지 않습니다.
@@ -267,12 +283,14 @@ class Trial:
                         quality['issues'].append('occlusion_or_clipping_suspected')
                         quality['guidance'].append('가림·잘림 또는 촬영 상태 저하가 의심됩니다. 번호판 전체가 보이는 화면을 확인하세요.')
                     active.append({'track_id': plate['track_id'], 'plate': a.get('plate_number') or '',
+                                   'crop_available': tid in current_crops, 'crop_version': previous,
                                    'detection_confidence': plate.get('detection_confidence'),
                                    'confidence': a.get('ocr_confidence'), 'confirmed': a.get('confirmed', False),
                                    'quality': quality})
                 annotated = draw_plate_boxes(frame, event['plates'])
                 with self.lock:
                     self.current = active
+                    self.current_crops = current_crops
                     self.frames += 1
                     self.annotated_frame = annotated
                     self.annotated_sequence = previous
@@ -283,6 +301,7 @@ class Trial:
         finally:
             with self.lock:
                 self.current = []
+                self.current_crops = {}
                 if self.state != '오류':
                     self.state = '중지'
 

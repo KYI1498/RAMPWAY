@@ -71,7 +71,13 @@ onUnmounted(() => { disposed = true; clearInterval(timer) })
     <p>연결 종료는 AI 서버의 영상 수신을 멈추며 라즈베리파이 전원은 끄지 않습니다.</p>
     <h3>현재 판독</h3>
     <p v-if="!data.current.length">현재 탐지된 번호판이 없습니다.</p>
-    <ul v-else><li v-for="plate in data.current" :key="plate.track_id">{{ plate.plate || '판독 중' }} · 탐지 {{ score(plate.detection_confidence) }} · OCR {{ score(plate.confidence) }} · {{ plate.confirmed ? '확정 조건 충족' : '관측 중' }}</li></ul>
+    <ul v-else class="plate-list">
+      <li v-for="plate in data.current" :key="plate.track_id" class="plate-item">
+        <img v-if="plate.crop_available" :src="`${cameraPath}/tracks/${plate.track_id}/crop?v=${plate.crop_version}`" alt="현재 탐지된 번호판 확대 이미지" class="plate-crop" />
+        <div><strong>{{ plate.plate || '판독 중' }}</strong><br />탐지 {{ score(plate.detection_confidence) }} · OCR {{ score(plate.confidence) }} · {{ plate.confirmed ? '확정 조건 충족' : '관측 중' }}</div>
+      </li>
+    </ul>
+    <p v-if="data.current.length" class="plate-note">이미지는 현재 탐지된 화면이며, 표시된 번호는 같은 추적에서 판독한 결과입니다.</p>
     <h3>추적 종료 결과</h3>
     <p v-if="!data.results.length">종료된 추적이 없습니다.</p>
     <ul v-else class="camera-results"><li v-for="plate in data.results" :key="plate.track_id">{{ plate.plate || '판독 없음' }} · OCR {{ score(plate.confidence) }} · 재판독 {{ plate.retries }}회 · {{ plate.status === 'confirmed' ? '확정' : '수동 검토' }}</li></ul>
@@ -84,5 +90,9 @@ onUnmounted(() => { disposed = true; clearInterval(timer) })
 .camera-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
 .camera-error { color: #c73636; }
 .camera-results { max-height: 240px; overflow-y: auto; }
+.plate-list { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.plate-item { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px; border: 1px solid #d8e2f0; border-radius: 8px; }
+.plate-crop { width: 220px; max-width: 100%; height: 70px; object-fit: contain; background: #f2f5fa; }
+.plate-note { color: #52647b; font-size: 0.85rem; }
 .camera-panel h3 { margin: 18px 0 8px; }
 </style>
