@@ -1,6 +1,8 @@
 """RampWay 카메라·번호판 인식 연동 시험 API. 단일 카메라, 로컬 실행용."""
 import argparse
+import json
 import importlib.util
+import os
 import sys
 import threading
 from contextlib import asynccontextmanager
@@ -8,6 +10,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+LOCAL_DEPS = ROOT / '_runtime_deps'
+if LOCAL_DEPS.is_dir():
+    sys.path.insert(0, str(LOCAL_DEPS))
 
 from fastapi import FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
@@ -67,7 +72,7 @@ class CameraService:
 
     def recognize_image(self, image, retry=False):
         """단건 추론과 영상 추론이 같은 GPU 모델에 동시에 접근하지 않게 한다."""
-        with self.control_lock:
+        with self.control_lock, trial_module.GPU_INFERENCE_LOCK:
             if self.trial.worker and self.trial.worker.is_alive():
                 raise HTTPException(409, '영상 판독이 실행 중입니다. 단건 시험 전에 인식을 중지하세요.')
             import sys
@@ -109,12 +114,20 @@ class CameraService:
 
 
 def create_app(service, allowed_origins):
+    services = service if isinstance(service, dict) else {service.camera_id: service}
+    def get_service(camera_id):
+        selected = services.get(str(camera_id))
+        if selected is None:
+            raise HTTPException(404, '등록되지 않은 카메라입니다.')
+        return selected
+    default_service = next(iter(services.values()))
     @asynccontextmanager
     async def lifespan(app):
         try:
             yield
         finally:
-            service.off()
+            for selected in services.values():
+                selected.off()
 
     app = FastAPI(title='RampWay AI 연동 시험', version='0.1.0', lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=allowed_origins,
@@ -126,7 +139,7 @@ def create_app(service, allowed_origins):
 
     @app.get('/api/ai/models/status')
     def model_status():
-        return service.status()['models']
+        return default_service.status()['models']
 
     async def read_image(request: Request):
         if request.headers.get('content-type', '').split(';')[0].strip().lower() not in ('image/jpeg', 'image/png'):
@@ -148,26 +161,29 @@ def create_app(service, allowed_origins):
     @app.post('/api/ai/plates/recognize')
     async def recognize(request: Request):
         image = await read_image(request)
-        return await run_in_threadpool(service.recognize_image, image)
+        return await run_in_threadpool(default_service.recognize_image, image)
 
     @app.post('/api/ai/plates/retry')
     async def retry(request: Request):
         # 임시 계약: 번호판이 이미 잘린 이미지. 확정 판정은 기존 결과 비교가 필요하다.
         image = await read_image(request)
-        return await run_in_threadpool(service.recognize_image, image, True)
+        return await run_in_threadpool(default_service.recognize_image, image, True)
 
     @app.post('/api/cameras/{camera_id}/on')
     def camera_on(camera_id: str):
+        service = get_service(camera_id)
         service.check_id(camera_id)
         return service.on()
 
     @app.post('/api/cameras/{camera_id}/off')
     def camera_off(camera_id: str):
+        service = get_service(camera_id)
         service.check_id(camera_id)
         return service.off()
 
     @app.post('/api/cameras/{camera_id}/recognition/start')
     def recognition_start(camera_id: str):
+        service = get_service(camera_id)
         service.check_id(camera_id)
         with service.control_lock:
             service.trial.start()
@@ -175,6 +191,7 @@ def create_app(service, allowed_origins):
 
     @app.post('/api/cameras/{camera_id}/recognition/stop')
     def recognition_stop(camera_id: str):
+        service = get_service(camera_id)
         service.check_id(camera_id)
         with service.control_lock:
             service.trial.stop()
@@ -182,16 +199,19 @@ def create_app(service, allowed_origins):
 
     @app.get('/api/cameras/{camera_id}/status')
     def camera_status(camera_id: str):
+        service = get_service(camera_id)
         service.check_id(camera_id)
         return service.status()
 
     @app.get('/api/cameras/{camera_id}/results')
     def camera_results(camera_id: str):
+        service = get_service(camera_id)
         service.check_id(camera_id)
         return service.trial.snapshot()
 
     @app.get('/api/cameras/{camera_id}/tracks/{track_id}/crop')
     def camera_plate_crop(camera_id: str, track_id: int):
+        service = get_service(camera_id)
         # 현재 탐지 영역만 JPEG로 전송하고 서버에 파일로 저장하지 않습니다.
         service.check_id(camera_id)
         crop = service.trial.current_crop(track_id)
@@ -205,12 +225,27 @@ def create_app(service, allowed_origins):
 
     @app.get('/api/cameras/{camera_id}/stream')
     def camera_stream(camera_id: str):
+        service = get_service(camera_id)
         service.check_id(camera_id)
         if not service.trial.status()['camera_ready']:
             raise HTTPException(503, '카메라가 준비되지 않았습니다.')
         return StreamingResponse(service.trial.stream(),
                                  media_type='multipart/x-mixed-replace; boundary=frame',
                                  headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+
+    @app.get('/api/cameras/{camera_id}/results/{session_id}/crop')
+    def saved_plate_crop(camera_id: str, session_id: str):
+        service = get_service(camera_id)
+        worker = service.trial.db_worker
+        if worker is None:
+            raise HTTPException(503, 'DB가 설정되지 않았습니다.')
+        try:
+            crop = worker.database.read_crop(session_id)
+        except Exception as exc:
+            raise HTTPException(503, 'DB 이미지를 불러오지 못했습니다.') from exc
+        if crop is None:
+            raise HTTPException(404, '저장된 번호판 이미지가 없습니다.')
+        return Response(crop[0], media_type=crop[1] or 'image/jpeg', headers={'Cache-Control':'no-store'})
 
     return app
 
@@ -229,6 +264,7 @@ def main():
     p.add_argument('--imgsz', type=int, default=960)
     p.add_argument('--conf', type=float, default=.25)
     p.add_argument('--camera-id', default='1')
+    p.add_argument('--camera-config', type=Path, help='카메라별 입력 주소 및 DB 운항 정보 JSON')
     p.add_argument('--host', default='127.0.0.1')
     p.add_argument('--port', type=int, default=8001)
     p.add_argument('--frontend-origin', action='append', default=None,
@@ -240,11 +276,28 @@ def main():
         if not path.exists():
             p.error(f'{label} 모델을 찾을 수 없습니다: {path}')
     origins = args.frontend_origin or ['http://127.0.0.1:5174', 'http://localhost:5174']
-    trial = trial_module.Trial(args.source, args.project, args.yolo, args.ocr, args.retry_ocr,
-                               args.device, args.imgsz, args.conf)
+    if args.camera_config:
+        from rampway_db import PlateDatabase
+        dsn = os.environ.get('RAMPWAY_DATABASE_URL', '')
+        entries = json.loads(args.camera_config.read_text(encoding='utf8'))['cameras']
+        if not entries or len({str(x['camera_id']) for x in entries}) != len(entries):
+            p.error('카메라 설정은 비어 있거나 중복될 수 없습니다.')
+        services = {}
+        for entry in entries:
+            camera_id = str(entry['camera_id'])
+            if not isinstance(entry.get('source'), str) or not entry['source'].strip():
+                p.error(f'카메라 {camera_id}의 source가 필요합니다.')
+            database = PlateDatabase(dsn, entry)
+            trial = trial_module.Trial(entry['source'], args.project, args.yolo, args.ocr, args.retry_ocr,
+                                       args.device, args.imgsz, args.conf, database=database)
+            services[camera_id] = CameraService(trial, camera_id)
+    else:
+        trial = trial_module.Trial(args.source, args.project, args.yolo, args.ocr, args.retry_ocr,
+                                   args.device, args.imgsz, args.conf)
+        services = {args.camera_id: CameraService(trial, args.camera_id)}
     import uvicorn
     # 실시간 영상 연결이 열려 있어도 종료 시 무한정 기다리지 않습니다.
-    uvicorn.run(create_app(CameraService(trial, args.camera_id), origins),
+    uvicorn.run(create_app(services, origins),
                 host=args.host, port=args.port, log_level='info', timeout_graceful_shutdown=3)
 
 

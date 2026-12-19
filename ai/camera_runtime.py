@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+GPU_INFERENCE_LOCK = threading.RLock()
 
 import cv2
 from fastapi import FastAPI, HTTPException
@@ -103,7 +104,7 @@ class OcclusionMonitor:
 # 단일 카메라의 수신·판독 스레드와 화면에 보여 줄 결과를 관리합니다.
 class Trial:
     # 카메라 주소와 모델 설정 및 공유 상태를 준비합니다.
-    def __init__(self, source, project, yolo, ocr, retry_ocr, device, imgsz, conf, quality_monitor=False):
+    def __init__(self, source, project, yolo, ocr, retry_ocr, device, imgsz, conf, quality_monitor=False, database=None):
         self.source, self.project = source, project
         self.yolo, self.ocr, self.retry_ocr = yolo, ocr, retry_ocr
         self.device, self.imgsz, self.conf = device, imgsz, conf
@@ -121,6 +122,19 @@ class Trial:
         self.annotated_frame = None
         self.annotated_sequence = 0
         self.reader = self.retry_reader = self.detector = None
+        self.db_worker = None
+        if database is not None:
+            from rampway_db import DatabaseWorker
+            self.db_worker = DatabaseWorker(database, self._db_finished)
+
+    def _db_finished(self, session_id, result):
+        with self.lock:
+            for item in self.results:
+                if item.get('session_id') == session_id:
+                    item['database'] = result
+                    item['status'] = ('matched_candidate' if result.get('status') == 'SUCCESS' else
+                                      'manual_review' if result.get('status') == 'MANUAL_REVIEW' else 'db_error')
+                    break
 
     # 라즈베리파이의 영상 수신 스레드를 시작합니다.
     def open_camera(self):
@@ -184,46 +198,53 @@ class Trial:
         if not final or final.get('status') == 'retry_skipped_low_confidence':
             return
         a = final['analysis']
-        candidates = a.get('candidates') or []
-        originals = [c for c in candidates if c.get('method') == 'original']
-        valid_originals = [c for c in originals if c.get('valid')]
-        original = max(valid_originals or originals, key=lambda c: c.get('ocr_confidence') or 0, default=None)
-        retry = next((c for c in candidates if c.get('method') == 'enhanced'), None)
-        # 화면 전송에 필요한 문자와 신뢰도만 추립니다.
-        def brief(candidate):
-            return None if candidate is None else {'plate': candidate.get('plate_number') or candidate.get('raw_text') or '',
-                                                   'confidence': candidate.get('ocr_confidence')}
         item = {'track_id': final['track_id'], 'plate': a.get('plate_number') or '',
-                'confidence': a.get('ocr_confidence'), 'status': final['status'],
+                'confidence': a.get('ocr_confidence'), 'status': 'candidate' if final['status'] == 'confirmed' else 'manual_review',
                 'retries': final['retry_attempts'], 'reasons': a.get('reasons', []),
-                'original': brief(original), 'retry': brief(retry),
+                'original': {'plate': final.get('original_plate_number')}, 'retry': final.get('retry_details'),
+                'session_id': final['session_id'], 'database': {'status': 'PENDING' if self.db_worker else 'NOT_CONFIGURED'},
                 'retry_errors': final.get('retry_errors', []), 'at': time.strftime('%H:%M:%S')}
         with self.lock:
             self.results.append(item)
             self.results = self.results[-100:]
+        if self.db_worker:
+            crop = final.get('selected_crop')
+            encoded = None
+            if crop is not None:
+                ok, jpeg = cv2.imencode('.jpg', crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                if ok:
+                    encoded = jpeg.tobytes()
+                else:
+                    final['analysis']['reasons'].append('crop_encoding_failed')
+                    final['status'] = 'manual_review'
+            if not self.db_worker.submit(final, encoded):
+                self._db_finished(final['session_id'], {'status': 'DB_ERROR', 'reason': 'queue_full'})
 
     # 최신 카메라 프레임을 탐지하고 OCR·품질 측정·종료 후 재판독을 순차 실행합니다.
     def _run(self):
         # 품질 안내는 실시간 OCR을 차단하지 않습니다. 결과는 시험 서버 메모리에 보관합니다.
+        tracker = review = None
         try:
             sys.path.insert(0, str(self.project / 'plate_quality_review'))
             from run_quality_review import TrOCRReader, LazyRetryReader, handle_frame
-            from plate_quality_review import FrameTracker, DeferredReview, RetryConfig, QualityConfig
+            from plate_quality_review import FrameTracker, QualityConfig
+            from rampway_review import RampwayReview
             import torch
             from ultralytics import YOLO
             if self.device.startswith('cuda') and not torch.cuda.is_available():
                 raise RuntimeError('CUDA를 사용할 수 없습니다. GPU 환경을 확인하세요.')
-            if self.reader is None:
-                self.reader = TrOCRReader(self.ocr, self.device)
-            if self.retry_reader is None:
-                self.retry_reader = LazyRetryReader(self.retry_ocr, self.device)
-            if self.detector is None:
-                self.detector = YOLO(str(self.yolo))
+            with GPU_INFERENCE_LOCK:
+                if self.reader is None:
+                    self.reader = TrOCRReader(self.ocr, self.device)
+                if self.retry_reader is None:
+                    self.retry_reader = LazyRetryReader(self.retry_ocr, self.device)
+                if self.detector is None:
+                    self.detector = YOLO(str(self.yolo))
             # 확정 전 일반 OCR을 추적별로 0.5초 간격으로 실행합니다.
             tracker = FrameTracker(max_age=1.0, ocr_interval=.5)
             occlusion = OcclusionMonitor()
             quality_ocr_times = {}
-            review = DeferredReview(RetryConfig(target=.985, min_retry_confidence=.8, max_retries=1))
+            review = RampwayReview()
             options = SimpleNamespace(imgsz=self.imgsz, conf=self.conf, yolo_device=self.device,
                                       quality_config=QualityConfig(), no_quality_gate=False,
                                       retry_threshold=.985, review_threshold=.8, calibration=None)
@@ -239,8 +260,9 @@ class Trial:
                     continue
                 previous, received_at, frame = received
                 # 실시간 추적의 1초 유예는 노트북에서 프레임을 받은 단조시계 기준이다.
-                event = handle_frame(frame, self.source, previous, received_at, self.detector,
-                                     self.reader, tracker, MemoryStore(), options, 'web-trial', review)
+                with GPU_INFERENCE_LOCK:
+                    event = handle_frame(frame, self.source, previous, received_at, self.detector,
+                                         self.reader, tracker, MemoryStore(), options, 'web-trial', review)
                 for final in review.expire_pending(received_at):
                     self._append_final(final)
                 for tid, track in tracker.pop_expired():
@@ -248,7 +270,8 @@ class Trial:
                     quality_ocr_times.pop(tid, None)
                     self._append_final(review.enqueue(tid, track, self.source, received_at, 'track_lost'))
                 if not any(p['ocr_attempted'] for p in event['plates']):
-                    self._append_final(review.step(self.retry_reader.recognize))
+                    with GPU_INFERENCE_LOCK:
+                        self._append_final(review.step(self.retry_reader.recognize))
                 active = []
                 current_crops = {}
                 quality_ocr_used = False
@@ -274,7 +297,8 @@ class Trial:
                         quality_ocr_times[tid] = received_at
                         quality_ocr_used = True
                         try:
-                            attempt = self.reader.recognize(crop)
+                            with GPU_INFERENCE_LOCK:
+                                attempt = self.reader.recognize(crop)
                         except Exception:
                             attempt = None
                     quality = display_quality(plate.get('quality'))
@@ -299,6 +323,12 @@ class Trial:
                 self.error = f'{type(exc).__name__}: {exc}'
                 self.state = '오류'
         finally:
+            if tracker is not None and review is not None:
+                for tid, track in tracker.finish():
+                    self._append_final(review.enqueue(tid, track, self.source, track['seen'], 'stream_end'))
+                while review.pending:
+                    with GPU_INFERENCE_LOCK:
+                        self._append_final(review.step(self.retry_reader.recognize))
             with self.lock:
                 self.current = []
                 self.current_crops = {}

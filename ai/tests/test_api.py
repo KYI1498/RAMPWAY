@@ -86,6 +86,15 @@ class ApiTests(unittest.TestCase):
                 self.assertFalse(response.json()['confirmed'])
                 self.assertTrue(retry.call_args.args[1])
 
+    def test_multiple_camera_services_are_independent(self):
+        camera1, camera3 = FakeTrial(), FakeTrial()
+        services = {'1': CameraService(camera1,'1'), '3': CameraService(camera3,'3')}
+        with TestClient(create_app(services,['http://localhost:5174'])) as client:
+            self.assertEqual(client.post('/api/cameras/1/on').status_code,200)
+            self.assertTrue(client.get('/api/cameras/1/status').json()['camera']['camera_ready'])
+            self.assertFalse(client.get('/api/cameras/3/status').json()['camera']['camera_ready'])
+            self.assertEqual(client.post('/api/cameras/2/on').status_code,404)
+
 
 if __name__ == '__main__':
     unittest.main()

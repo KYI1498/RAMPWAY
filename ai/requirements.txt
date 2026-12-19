@@ -9,3 +9,4 @@ opencv-python==5.0.0.93
 numpy==2.3.5
 Pillow==13.0.0
 safetensors==0.8.0
+psycopg[binary]>=3.2,<4
