@@ -36,7 +36,7 @@ onMounted(() => {
     now.value = new Date()
     if (!loggingOut.value && !adminAuth.adminAccessToken()) {
       adminAuth.clearSession()
-      router.replace({ name: 'login' })
+      router.replace({ name: 'login', query: { returnTo: router.currentRoute.value.fullPath } })
     }
   }, 1000)
 })

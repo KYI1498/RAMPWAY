@@ -1,4 +1,6 @@
 <script setup>
+import { adminReturnTarget } from '../../utils/adminNavigation'
+import { useAdminAuthStore } from '../../stores/adminAuth'
 import { useButtonText } from '../../composables/useButtonText'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -31,7 +33,8 @@ async function submitLogin(event) {
       password: form.get('password'),
     })
     if (destination.name !== 'member-home') {
-      await router.replace(destination)
+      const target = adminReturnTarget(route.query.returnTo, useAdminAuthStore().role)
+      await router.replace(target ?? destination)
       return
     }
     await router.push(route.query.returnTo === 'booking'

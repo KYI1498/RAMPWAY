@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  DoubleSide,
   CanvasTexture,
   EdgesGeometry,
   ExtrudeGeometry,
@@ -8,6 +9,7 @@ import {
   LineSegments,
   Mesh,
   MeshStandardMaterial,
+  PlaneGeometry,
   Shape,
   Sprite,
   SpriteMaterial,
@@ -75,6 +77,9 @@ export const CASING_CONFIG = Object.freeze({
   previewHeightMm: 2100,
 });
 
+// Visual-only elevation for the upper-deck illustration. It is not vessel data.
+export const COVERED_DECK_SCHEMATIC_DISPLAY_ELEVATION_M = 4.2;
+
 
 // ==================================================
 // 2. 공통 숫자 검증
@@ -110,6 +115,7 @@ export function resolveSceneDimensions(vessel, deck) {
 
   const deckLengthMm = Number(deck.lengthMm);
   const deckWidthMm = Number(deck.widthMm);
+  const deckHeightMm = Number(deck.heightMm);
 
   if (
     ![
@@ -117,6 +123,7 @@ export function resolveSceneDimensions(vessel, deck) {
       widthMm,
       deckLengthMm,
       deckWidthMm,
+      deckHeightMm,
     ].every(positiveNumber)
   ) {
     return null;
@@ -159,9 +166,12 @@ export function resolveSceneDimensions(vessel, deck) {
     widthMm,
     deckLengthMm,
     deckWidthMm,
+    deckHeightMm,
     layout,
     stern40,
   };
+
+  dimensions.heightZones = resolveDisplayHeightZones(dimensions);
 
   const boundary = points.map(([x, second]) => {
     const position = resolveScenePosition(
@@ -198,7 +208,7 @@ export function resolveScenePosition(
   if (dimensions.stern40) {
     return {
       xMm: dimensions.deckLengthMm / 2 - second,
-      zMm: x,
+      zMm: x - dimensions.deckWidthMm / 2,
     };
   }
 
@@ -206,6 +216,68 @@ export function resolveScenePosition(
     xMm: x - dimensions.deckLengthMm / 2,
     zMm: second - dimensions.deckWidthMm / 2,
   };
+}
+
+/**
+ * Resolve the two visible STERN_40 height areas from scene geometry.
+ * The restricted stern range and boundary come from DB layout_data; the bow
+ * area's 4.5 m limit comes from the DB deck height and its start from DB lanes.
+ */
+export function resolveDisplayHeightZones(dimensions) {
+  const layout = dimensions?.layout;
+  if (!dimensions?.stern40 || !layout) {
+    return layout?.height_zones ?? [];
+  }
+
+  const restricted = layout.height_zones?.find(zone => zone.id === 'STERN_RESTRICTED');
+  const boundary = layout.boundary;
+  const lanes = layout.lanes;
+  if (!restricted || !Array.isArray(boundary) || !Array.isArray(lanes) || !lanes.length) {
+    return [];
+  }
+
+  const transverse = boundary.map(point => point[0]).filter(Number.isFinite);
+  const laneStarts = lanes.map(lane => Number(lane.z_start_mm)).filter(Number.isFinite);
+  const laneEnds = lanes.map(lane => Number(lane.z_end_mm)).filter(Number.isFinite);
+  const xMin = Math.min(...transverse);
+  const xMax = Math.max(...transverse);
+  const parkingStartMm = Math.min(...laneStarts);
+  const boundaryMm = Number(restricted.z_min_mm);
+  const restrictedEndMm = Number(restricted.z_max_mm);
+  const parkingEndMm = laneEnds.length ? Math.max(...laneEnds) : NaN;
+  const coveredEndMm = Math.min(restrictedEndMm, parkingEndMm);
+  const openMaxHeightMm = Number(dimensions.deckHeightMm);
+  const coveredMaxHeightMm = Number(restricted.max_height_mm);
+  if (![xMin, xMax, parkingStartMm, boundaryMm, restrictedEndMm, parkingEndMm,
+    openMaxHeightMm, coveredMaxHeightMm].every(Number.isFinite)
+    || xMax <= xMin || boundaryMm <= parkingStartMm || coveredEndMm <= boundaryMm
+    || openMaxHeightMm <= coveredMaxHeightMm) {
+    return [];
+  }
+  const parkingLengthMm = parkingEndMm - parkingStartMm;
+
+  return [
+    {
+      id: 'BOW_OPEN',
+      name: '선수 높이 구역',
+      x_min_mm: xMin,
+      x_max_mm: xMax,
+      z_min_mm: parkingStartMm,
+      z_max_mm: boundaryMm,
+      max_height_mm: openMaxHeightMm,
+      share_percent: (boundaryMm - parkingStartMm) / parkingLengthMm * 100,
+      height_source: 'DB_DECK_HEIGHT_AND_LANE_LAYOUT',
+    },
+    {
+      ...restricted,
+      name: restricted.name ?? '선미 높이 제한 구역',
+      x_min_mm: xMin,
+      x_max_mm: xMax,
+      z_max_mm: coveredEndMm,
+      share_percent: (coveredEndMm - boundaryMm) / parkingLengthMm * 100,
+      height_source: 'DB_LAYOUT_HEIGHT_ZONE',
+    },
+  ];
 }
 
 
@@ -317,12 +389,13 @@ export function resolveLayoutRectangle(
     return null;
   }
 
-  const {
-    x_min_mm: xMin,
-    x_max_mm: xMax,
-    z_min_mm: zMin,
-    z_max_mm: zMax,
-  } = zone;
+  const polygonX = (dimensions.layout?.boundary ?? [])
+    .map(point => Number(point?.[0]))
+    .filter(Number.isFinite);
+  const xMin = Number(zone.x_min_mm ?? (polygonX.length ? Math.min(...polygonX) : NaN));
+  const xMax = Number(zone.x_max_mm ?? (polygonX.length ? Math.max(...polygonX) : NaN));
+  const zMin = Number(zone.z_min_mm);
+  const zMax = Number(zone.z_max_mm);
 
   if (
     ![
@@ -910,33 +983,22 @@ function addStern40Markers(
 
   // 기존 높이 제한 경계 표시
   const restricted =
-    layout.height_zones?.find(
+    dimensions.heightZones?.find(
       zone => zone.id === 'STERN_RESTRICTED',
     );
 
-  if (
-    restricted &&
-    Number.isFinite(restricted.z_min_mm)
-  ) {
-    mark(
-      {
-        id: 'COVERED_DECK_BOUNDARY',
+  const open = dimensions.heightZones?.find(zone => zone.id === 'BOW_OPEN');
+  if (open) mark(open, 0x60a5fa, 0.12);
+  if (restricted) mark(restricted, 0xfbbf24, 0.16);
 
-        x_min_mm:
-          -dimensions.deckWidthMm / 2,
-
-        x_max_mm:
-          dimensions.deckWidthMm / 2,
-
-        z_min_mm:
-          restricted.z_min_mm - 35,
-
-        z_max_mm:
-          restricted.z_min_mm + 35,
-      },
-      0x64748b,
-      1,
-    );
+  if (restricted && Number.isFinite(restricted.z_min_mm)) {
+    mark({
+      id: 'COVERED_DECK_BOUNDARY',
+      x_min_mm: Math.min(...layout.boundary.map(point => point[0])),
+      x_max_mm: Math.max(...layout.boundary.map(point => point[0])),
+      z_min_mm: restricted.z_min_mm - 35,
+      z_max_mm: restricted.z_min_mm + 35,
+    }, 0x475569, 1);
   }
 }
 
@@ -1003,17 +1065,11 @@ function createCoveredDeckRoof(
   let width =
     dimensions.deckWidthMm / 1000;
 
-  let height =
-    FERRY_CONFIG.coveredDeckMaxHeightMm / 1000;
-
   let centerX = -length / 2;
   let centerZ = 0;
 
   if (dimensions.boundary) {
-    const restricted =
-      dimensions.layout?.height_zones?.find(
-        zone => zone.id === 'STERN_RESTRICTED',
-      );
+    const restricted = dimensions.heightZones?.find(zone => zone.id === 'STERN_RESTRICTED');
 
     if (!restricted) {
       return null;
@@ -1024,14 +1080,7 @@ function createCoveredDeckRoof(
       restricted,
     );
 
-    const heightMm = Number(
-      restricted.max_height_mm,
-    );
-
-    if (
-      !bounds ||
-      !positiveNumber(heightMm)
-    ) {
+    if (!bounds) {
       return null;
     }
 
@@ -1041,8 +1090,6 @@ function createCoveredDeckRoof(
     width =
       (bounds.maxZ - bounds.minZ) / 1000;
 
-    height = heightMm / 1000;
-
     centerX =
       (bounds.minX + bounds.maxX) / 2000;
 
@@ -1051,23 +1098,44 @@ function createCoveredDeckRoof(
   }
 
   const roof = new Group();
-
-  const roofMesh = box(
-    roof,
-    length,
-    0.12,
-    width,
-    0xeaf3fb,
+  const surface = new Mesh(
+    new PlaneGeometry(length, width),
+    new MeshStandardMaterial({
+      color: 0xeaf3fb,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      side: DoubleSide,
+      roughness: 0.6,
+    }),
+  );
+  surface.name = 'COVERED_UPPER_DECK_SURFACE';
+  surface.rotation.x = -Math.PI / 2;
+  surface.position.set(
     centerX,
-    height + 0.06,
+    COVERED_DECK_SCHEMATIC_DISPLAY_ELEVATION_M,
     centerZ,
   );
+  surface.castShadow = false;
+  surface.userData = {
+    physicalElevationKnown: false,
+    physicalThicknessMm: null,
+    displayOnlyElevationM: COVERED_DECK_SCHEMATIC_DISPLAY_ELEVATION_M,
+    lowerVehicleHeightLimitMm: dimensions.heightZones?.find(
+      zone => zone.id === 'STERN_RESTRICTED',
+    )?.max_height_mm ?? null,
+  };
+  roof.add(surface);
 
-  roofMesh.material.transparent = true;
-  roofMesh.material.opacity = 0.72;
-  roofMesh.material.depthWrite = false;
-
-  roofMesh.castShadow = false;
+  const outline = new LineSegments(
+    new EdgesGeometry(surface.geometry),
+    new LineBasicMaterial({ color: 0x8ba6ba, transparent: true, opacity: 0.9 }),
+  );
+  outline.name = 'COVERED_UPPER_DECK_OUTLINE';
+  outline.rotation.copy(surface.rotation);
+  outline.position.copy(surface.position);
+  outline.position.y += 0.002;
+  roof.add(outline);
 
   roof.name = 'COVERED_DECK_ROOF';
   roof.visible = false;
@@ -1522,25 +1590,17 @@ function createRealScaleFerry(
   const deckWidth =
     dimensions.deckWidthMm / 1000;
 
-  const sternX = compactBow
-    ? -deckLength / 2 - 2.6
-    : -length / 2;
-
-  const bowX = compactBow
-    ? deckLength / 2 + 5.2
-    : length / 2;
-
   const halfWidth = width / 2;
-
-  const bowCurveStart =
-    bowX - 7.5;
+  const hullEnvelope = resolveHullEnvelope(dimensions, compactBow);
+  const { sternX, bowX, bowCurveStart } = hullEnvelope;
+  const sternHalfWidth = hullEnvelope.sternHalfWidth;
 
   // 선체 외곽선
   const outline = new Shape();
 
   outline.moveTo(
     sternX,
-    -halfWidth + 0.6,
+    -sternHalfWidth,
   );
 
   outline.lineTo(
@@ -1564,7 +1624,7 @@ function createRealScaleFerry(
 
   outline.lineTo(
     sternX,
-    halfWidth - 0.6,
+    sternHalfWidth,
   );
 
   outline.closePath();
@@ -1777,6 +1837,8 @@ function createRealScaleFerry(
 
     compactBow,
 
+    hullEnvelope,
+
     displayBowX: bowX,
 
     displayLengthMm:
@@ -1820,6 +1882,47 @@ function createRealScaleFerry(
   };
 
   return ferry;
+}
+
+/**
+ * Resolve the rendered hull envelope around the DB deck without changing the
+ * deck polygon. In STERN_40, deck coordinates are centered in the vessel view:
+ * the bow is +X and deck corners are +/- half deck width on Z.
+ */
+export function resolveHullEnvelope(dimensions, compactBow = false) {
+  const length = Number(dimensions.lengthMm) / 1000;
+  const width = Number(dimensions.widthMm) / 1000;
+  const deckLength = Number(dimensions.deckLengthMm) / 1000;
+  const deckWidth = Number(dimensions.deckWidthMm) / 1000;
+  const halfWidth = width / 2;
+  const deckHalfWidth = deckWidth / 2;
+  const deckHalfLength = deckLength / 2;
+  const sternX = compactBow ? -deckHalfLength - 2.6 : -length / 2;
+  const bowX = compactBow ? deckHalfLength + 5.2 : length / 2;
+  const hasDbBoundary = Array.isArray(dimensions.boundary);
+
+  // Preserve the former flare for the hard-coded preview. For DB-backed decks,
+  // carry the side wall past the rectangular deck's bow corner before tapering.
+  const bowCurveStart = Math.max(
+    bowX - 7.5,
+    hasDbBoundary ? deckHalfLength + 0.15 : -Infinity,
+  );
+  const sternHalfWidth = hasDbBoundary
+    ? Math.max(halfWidth - 0.6, deckHalfWidth + 0.15)
+    : halfWidth - 0.6;
+  const widthAtDeckCorner = x => sternHalfWidth
+    + (halfWidth - sternHalfWidth) * (x - sternX) / (bowCurveStart - sternX);
+
+  return {
+    sternX,
+    bowX,
+    bowCurveStart,
+    sternHalfWidth,
+    deckHalfLength,
+    deckHalfWidth,
+    sternDeckCornerHalfWidth: widthAtDeckCorner(-deckHalfLength),
+    bowDeckCornerHalfWidth: widthAtDeckCorner(deckHalfLength),
+  };
 }
 
 

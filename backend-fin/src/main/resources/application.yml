@@ -56,6 +56,7 @@ spring:
       mail.smtp.starttls.required: ${MAIL_SMTP_STARTTLS:true}
 rampway:
   placement:
+    engine-mode: ${RAMPWAY_PLACEMENT_ENGINE_MODE:v74}
     engine-url: ${RAMPWAY_PLACEMENT_ENGINE_URL:}
     engine-token: ${RAMPWAY_PLACEMENT_ENGINE_TOKEN:}
   members:

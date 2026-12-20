@@ -144,6 +144,7 @@ public class PlacementService {
                 position.set("xMm", placement.get("xMm"));
                 position.set("yMm", placement.get("yMm"));
                 position.put("rotationDeg", 0);
+                position.set("loadingOrder", placement.get("loadingOrder"));
                 positions.put(placement.path("reservationVehicleId").asLong(), position);
             }
         } else {
@@ -471,10 +472,14 @@ public class PlacementService {
         result.put("voyageStopId", stop.id);
         result.put("voyageId", stop.voyage);
         result.put("vesselId", stop.vessel);
+        result.put("currentStopOrder", stop.order);
+        var route = result.putArray("route");
+        inputs.findRoute(stop.voyage).forEach(route::add);
         result.set("vessel", camel(inputs.findVessel(stop.vessel)));
         result.set("decks", camelRows(inputs.findActiveDecks(stop.vessel)));
         var vehicles = result.putArray("vehicles");
         inputs.findVehicles(stop.voyage, stop.order).forEach(vehicles::add);
+        result.set("fullManifest", vehicles.deepCopy());
         return result;
     }
 

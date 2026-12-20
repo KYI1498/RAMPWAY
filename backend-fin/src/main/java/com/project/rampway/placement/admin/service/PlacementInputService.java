@@ -138,5 +138,12 @@ public class PlacementInputService {
                 .toList();
     }
 
+    // V7.4는 전체 방문 순서와 전체 예약 manifest를 입력으로 받는다.
+    public List<JsonNode> findRoute(long voyage) {
+        return stops.findByVoyageIdOrderByStopOrderAsc(voyage).stream()
+                .map(json::view)
+                .toList();
+    }
+
     public record StopScope(long id, long voyage, long vessel, int order, boolean writable) {}
 }

@@ -1,6 +1,7 @@
+import { useAdminAuthStore } from '../stores/adminAuth'
 import { http } from './http'
 
-const headers = () => ({ Authorization: 'Bearer ' + sessionStorage.getItem('rampway-admin-access-token') })
+const headers = () => ({ Authorization: 'Bearer ' + useAdminAuthStore().adminAccessToken() })
 const cameraBase = () => (import.meta.env.VITE_AI_API_BASE_URL || 'http://localhost:8001').replace(/\/+$/, '')
 
 export const getCameraResults = (cameraId, signal) => http.get(`${cameraBase()}/api/cameras/${encodeURIComponent(cameraId)}/results`, { signal }).then(r => r.data)

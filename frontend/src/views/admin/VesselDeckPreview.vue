@@ -1274,6 +1274,7 @@ watch(showRoof, visible => {
   render()
 })
 
+
 watch([() => props.dimensions, () => props.casing], () => {
   if (!scene) return
   buildFerry()
@@ -1524,8 +1525,11 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
         <p>Three.js 좌표축 · X 선미→선수 · Y 갑판 위쪽 · Z 좌현→우현</p>
         <template v-if="dimensions?.stern40">
           <p>STERN_40 DB 좌표축 · X 횡방향 · Y 높이 · Z 선수→선미</p>
-          <p>붉은 테두리와 문구는 주차 금지 구역, 반투명 천장은 높이 제한 구역입니다.</p>
-          <p v-for="zone in dimensions.layout.height_zones" :key="zone.id">{{ zone.name }} · 최대 {{ zone.max_height_mm }} mm</p>
+          <p>노란색은 주차 금지 구역, 붉은색은 케이싱 안전구역, 회색 선은 선미 높이 제한 경계입니다.</p>
+          <p>반투명 상부 갑판은 위치 확인용 개략 표시입니다. 바닥 높이와 두께는 미확정이며, 선미 3,000 mm는 차량 높이 제한입니다.</p>
+          <p v-for="zone in dimensions.heightZones" :key="zone.id">
+            {{ zone.name }} · 주차구간 {{ Math.round(zone.share_percent) }}% · 최대 {{ Number(zone.max_height_mm).toLocaleString('ko-KR') }} mm
+          </p>
         </template>
         <template v-if="!dimensions">
           <p>붉은 테두리는 선수 주차 금지 구역, 케이싱 주변은 안전구역입니다.</p>

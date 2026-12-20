@@ -1,10 +1,11 @@
+import { adminReturnTarget } from '../utils/adminNavigation'
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/public/HomeView.vue'
 import { DESTINATIONS } from '../constants/destinations'
 import { useAuthStore } from '../stores/auth'
 import { useAdminAuthStore } from '../stores/adminAuth'
 
-async function requireAdmin(role) {
+async function requireAdmin(role, to) {
   const admin = useAdminAuthStore()
   try {
     await admin.loadSession()
@@ -12,7 +13,7 @@ async function requireAdmin(role) {
   } catch (error) {
     // 네트워크 장애에서는 저장된 토큰을 지우지 않아 다시 연결할 수 있게 한다.
     admin.clearSession([401, 403].includes(error.response?.status))
-    return { name: 'login' }
+    return { name: 'login', query: { returnTo: to.fullPath } }
   }
 }
 
@@ -24,28 +25,28 @@ export default createRouter({
       name: 'site-admin',
       component: () => import('../views/admin/SiteAdminView.vue'),
       meta: { adminLayout: true },
-      beforeEnter: () => requireAdmin('ADMIN'),
+      beforeEnter: to => requireAdmin('ADMIN', to),
     },
     {
       path: '/admin/field',
       name: 'field-admin',
       component: () => import('../views/admin/FieldAdminView.vue'),
       meta: { adminLayout: true },
-      beforeEnter: () => requireAdmin('FIELD_MANAGER'),
+      beforeEnter: to => requireAdmin('FIELD_MANAGER', to),
     },
     {
       path: '/admin/vessel',
       name: 'vessel-admin',
       component: () => import('../views/admin/VesselAdminView.vue'),
       meta: { adminLayout: true },
-      beforeEnter: () => requireAdmin('VESSEL_MANAGER'),
+      beforeEnter: to => requireAdmin('VESSEL_MANAGER', to),
     },
     {
       path: '/admin/super',
       name: 'super-admin',
       component: () => import('../views/admin/SuperAdminView.vue'),
       meta: { adminLayout: true },
-      beforeEnter: () => requireAdmin('SUPER_ADMIN'),
+      beforeEnter: to => requireAdmin('SUPER_ADMIN', to),
     },
     {
       path: '/',
@@ -60,9 +61,9 @@ export default createRouter({
       path: '/login',
       name: 'login',
       component: () => import('../views/auth/LoginView.vue'),
-      beforeEnter() {
+      beforeEnter(to) {
         const admin = useAdminAuthStore()
-        if (admin.adminAccessToken()) return admin.destination()
+        if (admin.adminAccessToken()) return adminReturnTarget(to.query.returnTo, admin.role) ?? admin.destination()
         return useAuthStore().loginId ? { name: 'member-home' } : true
       },
     },
