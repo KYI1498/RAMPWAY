@@ -1,0 +1,11 @@
+# 로컬 IDE 설정, 빌드 캐시 및 비밀 환경변수
+.gradle/
+build/
+.idea/
+*.iml
+.env
+.env.*
+*.[eE][nN][vV]
+*.[mM][dD]
+*.[mM][aA][rR][kK][dD][oO][wW][nN]
+/src/main/resources/db/
