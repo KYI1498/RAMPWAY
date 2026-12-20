@@ -65,3 +65,32 @@ tasks.register('regressionTest', Test) {
         jvmArgs "-javaagent:" + agent.absolutePath
     }
 }
+
+// Explicitly opt in to a disposable, separately provisioned PostgreSQL database.
+tasks.register('isolatedDbTest', Test) {
+    description = 'Runs the four PostgreSQL integration suites on a named isolated DB.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/EquipmentPlateIntegrationTest.class'
+    include '**/AdminCustomerCareIntegrationTest.class'
+    include '**/FrontendContractPersistenceTest.class'
+    include '**/MemberEmailChangePersistenceTest.class'
+    def dbUrl = providers.environmentVariable('DB_URL').orNull
+    environment 'RAMPWAY_EQUIPMENT_DB', 'true'
+    environment 'RAMPWAY_CONTRACT_DB', 'true'
+    environment 'SPRING_JPA_HIBERNATE_DDL_AUTO', 'validate'
+    environment 'SPRING_SQL_INIT_MODE', 'never'
+    doFirst {
+        if (dbUrl == null || !(dbUrl ==~ /jdbc:postgresql:\/\/(localhost|127\.0\.0\.1):5432\/rampway_codex_it_[0-9_]+/)) {
+            throw new GradleException('DB_URL must name a local rampway_codex_it_ isolated database.')
+        }
+        environment 'SPRING_DATASOURCE_URL', dbUrl
+        def agent = configurations.testRuntimeClasspath.files.find {
+            it.name.startsWith('mockito-core-') && it.name.endsWith('.jar')
+        }
+        if (agent == null) throw new GradleException('Mockito agent not found')
+        jvmArgs '-javaagent:' + agent.absolutePath
+    }
+}

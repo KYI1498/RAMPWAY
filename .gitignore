@@ -32,3 +32,4 @@ __pycache__/
 screenshots/
 reports/
 outputs/
+!backend-fin/src/test/resources/fixtures/isolated-db-integration-seed.sql
