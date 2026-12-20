@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { VIcon } from 'vuetify/components'
+import LivePlatePanel from './LivePlatePanel.vue'
 
 defineProps({
   cameraLabel: { type: String, required: true },
@@ -83,7 +84,8 @@ onBeforeUnmount(closeCamera)
 </script>
 
 <template>
-  <div class="admin-primary admin-fill-panel">
+  <LivePlatePanel v-if="field" />
+  <div v-else class="admin-primary admin-fill-panel">
     <section class="admin-panel">
       <header class="admin-panel-heading">
         <h2>{{ field ? `CAM-0${selectedCamera + 1} · ${cameras[selectedCamera]}` : cameraLabel }}</h2>
@@ -194,32 +196,4 @@ onBeforeUnmount(closeCamera)
   </div>
 </template>
 
-<style scoped>
-.camera-preview {
-  position: relative;
-  display: grid;
-  aspect-ratio: 16 / 9;
-  place-items: center;
-  margin-bottom: 12px;
-  border-radius: 8px;
-  background: var(--admin-tint);
-}
-.camera-preview video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-.camera-placeholder {
-  text-align: center;
-}
-.camera-options, .camera-steps { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
-.camera-steps { list-style: none; padding: 0; }
-.camera-steps .done { color: var(--admin-link); }
-.camera-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 16px; }
-.camera-facts dt { color: rgb(var(--v-theme-muted)); font-size: 15px; }
-.camera-facts dd { margin: 0; font-weight: 700; }
-.preview-plate { display: inline-block; border: 2px solid currentColor; border-radius: 6px; padding: 3px 14px; font-size: 24px; }
-.detection-overlay { position: absolute; inset: 0; pointer-events: none; padding: 12px; }
-.sample-vehicle-box { position: absolute; inset: 18% 29%; border: 2px solid #1769dc; }
-.sample-plate-box { position: absolute; inset: 66% 42% 25%; border: 2px solid #198a49; }
-</style>
+<style scoped src="../../styles/pages/admin/camera.css"></style>
