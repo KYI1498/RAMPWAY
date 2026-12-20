@@ -43,3 +43,25 @@ tasks.named('test') { useJUnitPlatform() }
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs.add('-parameters')
 }
+
+// Safe local regression suite. Database-backed tests are run separately.
+tasks.register('regressionTest', Test) {
+    description = 'Runs regression tests without connecting to a database.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    exclude '**/EquipmentPlateIntegrationTest.class'
+    exclude '**/AdminCustomerCareIntegrationTest.class'
+    exclude '**/FrontendContractPersistenceTest.class'
+    exclude '**/MemberEmailChangePersistenceTest.class'
+    environment 'DB_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
+    environment 'SPRING_DATASOURCE_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
+    doFirst {
+        def agent = configurations.testRuntimeClasspath.files.find {
+            it.name.startsWith('mockito-core-') && it.name.endsWith('.jar')
+        }
+        if (agent == null) throw new GradleException('Mockito agent not found')
+        jvmArgs "-javaagent:" + agent.absolutePath
+    }
+}

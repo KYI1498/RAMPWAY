@@ -90,3 +90,44 @@
   font-size: 13px;
   font-weight: 700;
 }
+
+.scene-status {
+  min-height: 1.5rem;
+  line-height: 1.5rem;
+}
+
+.placement-task-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 2rem;
+  text-align: center;
+}
+
+.placement-task-indicator {
+  position: absolute;
+  inset-inline-start: 0.9rem;
+  pointer-events: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: 0 0 0.9rem;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  visibility: hidden;
+}
+
+.placement-task-indicator.active {
+  visibility: visible;
+  animation: placement-task-spin 0.8s linear infinite;
+}
+
+@keyframes placement-task-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placement-task-indicator.active { animation: none; }
+}

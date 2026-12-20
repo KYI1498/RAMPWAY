@@ -129,13 +129,21 @@ public final class StowageEngineService {
                 .sorted(Comparator.comparingDouble(StowageEngine.Vehicle::kg).reversed()).toList();
         var seed = PartialPlacementSearch.search(context.fixture(), context.grid(), sorted,
                 choices, 8, 5000, 500, 1500, 30000);
-        require(seed.schedule() != null && seed.replay() != null && seed.replay().status().equals("VALID_PLAN"),
-                "NO_VALID_PLAN_FOUND", seed.status());
-        FreeSpaceVoyage.verifyReplay(context.fixture(), seed.schedule(), seed.replay());
-        var planner = new IncrementalPlanner(0, Map.of());
-        var candidate = planner.plan(seed.schedule(), context.vehicles(), null);
-        require(candidate != null, "NO_VALID_PLAN_FOUND", "Continuation witness failed.");
-        planner.verify(candidate.schedule(), candidate.proof(), context.vehicles());
+        IncrementalPlanner.Candidate candidate = null;
+        if (seed.schedule() != null && seed.replay() != null && seed.replay().status().equals("VALID_PLAN")) {
+            FreeSpaceVoyage.verifyReplay(context.fixture(), seed.schedule(), seed.replay());
+            var planner = new IncrementalPlanner(0, Map.of());
+            candidate = planner.plan(seed.schedule(), context.vehicles(), null);
+            if (candidate != null) planner.verify(candidate.schedule(), candidate.proof(), context.vehicles());
+        }
+        var root = RootLayoutSearch.search(context.fixture(), context.grid(), context.vehicles());
+        if (root.schedule() != null && root.proof() != null
+                && (candidate == null || RootLayoutSearch.better(root.schedule(), candidate.schedule()))) {
+            FreeSpaceVoyage.verifyReplay(context.fixture(), root.schedule(), root.proof());
+            candidate = new IncrementalPlanner.Candidate(root.schedule(), root.proof().events(),
+                    ZonePlan.value(root.schedule()).legs().getFirst(), "ROOT_BALANCED");
+        }
+        require(candidate != null, "NO_VALID_PLAN_FOUND", "현재 탐색에서 해를 찾지 못함");
         return candidate;
     }
 

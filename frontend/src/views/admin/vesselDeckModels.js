@@ -1575,6 +1575,7 @@ function createRealScaleFerry(
   compactBow = true,
   dimensions = FERRY_CONFIG,
   rampOpen = false,
+  showSternSideStairs = true,
 ) {
   const ferry = new Group();
 
@@ -1754,8 +1755,8 @@ function createRealScaleFerry(
     loadingDeck.rotation.x = -Math.PI / 2;
   }
 
-  // 양쪽 선미 계단은 배 외형의 기본 요소라 DB 형식과 무관하게 유지한다.
-  createSternSideStairs(ferry, dimensions);
+  // 실제 배치 화면에서는 DB 및 엔진에 없는 시각 계단을 제외한다.
+  if (showSternSideStairs) createSternSideStairs(ferry, dimensions);
 
   // 중앙 케이싱 DB 좌표 확인
   const casingGeometry = resolveCasingGeometry(
@@ -2301,6 +2302,7 @@ export function createFerry(options = {}) {
 
     options.dimensions ?? FERRY_CONFIG,
     options.rampOpen === true,
+    options.showSternSideStairs !== false,
   );
 
   setCoveredDeckVisible(

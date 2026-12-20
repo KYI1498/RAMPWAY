@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, EdgesGeometry, Group,
   HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial,
-  OrthographicCamera, PCFSoftShadowMap, PlaneGeometry, Raycaster, Scene, Vector2, Vector3,
+  OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, Vector2, Vector3,
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -666,6 +666,7 @@ function buildFerry() {
     casing: props.casing,
     dimensions: props.dimensions,
     compactBow: true,
+    showSternSideStairs: false,
     showRoof: showRoof.value,
     rampOpen: rampState.value === 'OPEN',
     zones: [],
@@ -1206,7 +1207,7 @@ onMounted(() => {
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = PCFSoftShadowMap
+  renderer.shadowMap.type = PCFShadowMap
   renderer.domElement.addEventListener('pointerdown', rememberPointer)
   renderer.domElement.addEventListener('pointermove', moveDraggedVehicle)
   renderer.domElement.addEventListener('pointerup', handleStageClick)

@@ -29,6 +29,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.math.BigDecimal;
 
 // 배치 초안·추천·수정·검증·승인을 처리하고 저장 직전에 권한·입력·수정 버전을 재확인한다.
 @Service
@@ -77,8 +78,8 @@ public class PlacementService {
     public record Move(
             @NotNull @Positive Long reservationVehicleId,
             @NotNull @Positive Long deckId,
-            @NotNull @PositiveOrZero Integer xMm,
-            @NotNull @PositiveOrZero Integer yMm,
+            @NotNull @PositiveOrZero BigDecimal xMm,
+            @NotNull @PositiveOrZero BigDecimal yMm,
             Integer rotationDeg,
             boolean isFixed,
             @Positive Integer loadingOrder,
