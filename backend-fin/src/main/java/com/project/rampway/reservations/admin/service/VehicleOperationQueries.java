@@ -127,85 +127,49 @@ public class VehicleOperationQueries {
 
     // 유효 예약 목록과 ONLINE·ONSITE 건수를 같은 조건으로 집계한다.
     public BookingOverview bookings(long voyage, Long stop, BookingChannel channel, Pageable page) {
-        var all = bookings(voyage, stop);
-        long online = all.stream().filter(r -> "ONLINE".equals(r.getBookingChannel())).count();
-        long onsite = all.stream().filter(r -> "ONSITE".equals(r.getBookingChannel())).count();
-        var selected =
-                all.stream()
-                        .filter(
-                                r ->
-                                        channel == null
-                                                || channel.name().equals(r.getBookingChannel()))
-                        .toList();
-        var rows =
-                selected.stream()
-                        .skip(page.getOffset())
-                        .limit(page.getPageSize())
-                        .map(
-                                r ->
-                                        new BookingProgress(
-                                                r.getId(),
-                                                r.getReservationNumber(),
-                                                r.getBookerType(),
-                                                r.getBookerName(),
-                                                r.getStatus(),
-                                                r.getBoardingStopId(),
-                                                r.getAlightingStopId(),
-                                                passengers.findByReservationId(r.getId()).stream()
-                                                        .filter(
-                                                                p ->
-                                                                        !"CANCELLED"
-                                                                                .equals(
-                                                                                        p
-                                                                                                .getStatus()))
-                                                        .count(),
-                                                vehicles.findByReservationId(r.getId()).stream()
-                                                        .filter(
-                                                                v ->
-                                                                        !"CANCELLED"
-                                                                                .equals(
-                                                                                        v
-                                                                                                .getStatus()))
-                                                        .count(),
-                                                BookingChannel.valueOf(r.getBookingChannel())))
-                        .toList();
+        var scope = ReservationListSpecs.bookings(voyage, stop);
+        long online = reservations.count(scope.and((r, q, cb) -> cb.equal(r.get("bookingChannel"), "ONLINE")));
+        long onsite = reservations.count(scope.and((r, q, cb) -> cb.equal(r.get("bookingChannel"), "ONSITE")));
+        var filtered = channel == null ? scope : scope.and((r, q, cb) -> cb.equal(r.get("bookingChannel"), channel.name()));
+        var selected = reservations.findAll(filtered, org.springframework.data.domain.PageRequest.of(
+                page.getPageNumber(), page.getPageSize(), Sort.by("id")));
+        var ids = selected.getContent().stream().map(Reservation::getId).toList();
+        var peopleCounts = passengers.findByReservationIdIn(ids).stream().filter(p -> !"CANCELLED".equals(p.getStatus()))
+                .collect(java.util.stream.Collectors.groupingBy(Passenger::getReservationId, java.util.stream.Collectors.counting()));
+        var carCounts = vehicles.findByReservationIdIn(ids).stream().filter(v -> !"CANCELLED".equals(v.getStatus()))
+                .collect(java.util.stream.Collectors.groupingBy(ReservationVehicle::getReservationId, java.util.stream.Collectors.counting()));
+        var rows = selected.getContent().stream().map(r -> new BookingProgress(r.getId(), r.getReservationNumber(),
+                r.getBookerType(), r.getBookerName(), r.getStatus(), r.getBoardingStopId(), r.getAlightingStopId(),
+                peopleCounts.getOrDefault(r.getId(), 0L), carCounts.getOrDefault(r.getId(), 0L),
+                BookingChannel.valueOf(r.getBookingChannel()))).toList();
         return new BookingOverview(
                 rows,
                 page.getPageNumber(),
                 page.getPageSize(),
-                selected.size(),
-                (selected.size() + page.getPageSize() - 1) / page.getPageSize(),
+                selected.getTotalElements(),
+                selected.getTotalPages(),
                 new BookingOverview.ChannelCounts(online, onsite));
     }
 
     // 기항지 차량 상태와 승인 계획의 선적·하선 순서를 함께 조회한다.
     public Page<VehicleProgress> progress(
             long voyage, long stop, String plate, VehicleQueue queue, Pageable page) {
-        var map =
-                bookings(voyage, stop).stream()
-                        .collect(java.util.stream.Collectors.toMap(Reservation::getId, r -> r));
-        var all =
-                vehicles.findByVoyageId(voyage).stream()
-                        .filter(v -> map.containsKey(v.getReservationId()))
-                        .filter(
-                                v ->
-                                        plate.isEmpty()
-                                                || plate.equals(
-                                                        v.getPlateNumber()
-                                                                .replaceAll("[\\s-]", "")
-                                                                .toUpperCase(Locale.ROOT)))
-                        .filter(
-                                v ->
-                                        queue == VehicleQueue.ALL
-                                                || map.get(v.getReservationId()).getBoardingStopId()
-                                                                == stop
-                                                        && (queue == VehicleQueue.CHECK_IN_PENDING
-                                                                ? "RESERVED".equals(v.getStatus())
-                                                                : "CHECKED_IN".equals(v.getStatus())
-                                                                        && v.getActualWeightKg()
-                                                                                == null))
-                        .sorted(Comparator.comparing(ReservationVehicle::getId))
-                        .toList();
+        var scope = ReservationListSpecs.vehicles(voyage, stop, queue != VehicleQueue.ALL);
+        org.springframework.data.jpa.domain.Specification<ReservationVehicle> filter = (v, q, cb) -> {
+            var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
+            if (!plate.isEmpty()) predicates.add(cb.equal(cb.upper(cb.function("regexp_replace", String.class,
+                    v.get("plateNumber"), cb.literal("[[:space:]-]"), cb.literal(""), cb.literal("g"))), plate));
+            if (queue == VehicleQueue.CHECK_IN_PENDING) predicates.add(cb.equal(v.get("status"), "RESERVED"));
+            if (queue == VehicleQueue.VERIFICATION_PENDING) {
+                predicates.add(cb.equal(v.get("status"), "CHECKED_IN"));
+                predicates.add(cb.isNull(v.get("actualWeightKg")));
+            }
+            return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+        var all = vehicles.findAll(scope.and(filter), org.springframework.data.domain.PageRequest.of(
+                page.getPageNumber(), page.getPageSize(), Sort.by("id")));
+        var map = reservations.findAllById(all.getContent().stream().map(ReservationVehicle::getReservationId).distinct().toList())
+                .stream().collect(java.util.stream.Collectors.toMap(Reservation::getId, r -> r));
         var approved =
                 plans.findByVoyageStopId(stop).stream()
                         .filter(p -> "APPROVED".equals(p.getStatus()))
@@ -213,7 +177,8 @@ public class VehicleOperationQueries {
         Map<Long, VehiclePlacement> positions =
                 approved.map(
                                 p ->
-                                        placements.findByPlacementPlanId(p.getId()).stream()
+                                        placements.findByPlacementPlanIdAndReservationVehicleIdIn(p.getId(),
+                                                all.getContent().stream().map(ReservationVehicle::getId).toList()).stream()
                                                 .collect(
                                                         java.util.stream.Collectors.toMap(
                                                                 VehiclePlacement
@@ -221,9 +186,7 @@ public class VehicleOperationQueries {
                                                                 pv -> pv)))
                         .orElse(Map.of());
         var rows =
-                all.stream()
-                        .skip(page.getOffset())
-                        .limit(page.getPageSize())
+                all.getContent().stream()
                         .map(
                                 v -> {
                                     var r = map.get(v.getReservationId());
@@ -251,7 +214,7 @@ public class VehicleOperationQueries {
                                             0);
                                 })
                         .toList();
-        return new PageImpl<>(rows, page, all.size());
+        return new PageImpl<>(rows, page, all.getTotalElements());
     }
 
     // 선적·하선할 차량의 담당 선박을 확인하고 운항·예약·차량을 잠근다.

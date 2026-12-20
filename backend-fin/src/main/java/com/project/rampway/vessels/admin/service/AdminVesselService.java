@@ -3,7 +3,6 @@ package com.project.rampway.vessels.admin.service;
 import com.project.rampway.common.dto.AdminPage;
 import com.project.rampway.common.exception.AdminRequestException;
 import com.project.rampway.common.json.JpaJson;
-import com.project.rampway.vessels.admin.dto.VesselDto;
 import com.project.rampway.vessels.entity.Vessel;
 import com.project.rampway.vessels.repository.VesselRepository;
 
@@ -13,10 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
-import java.util.Map;
 import java.util.Set;
 
 // 선박 제원, 적재 한도 및 장비 설정을 관리한다.
@@ -47,16 +43,13 @@ public class AdminVesselService {
 
     private final VesselRepository repository;
     private final JpaJson json;
-    private final ObjectMapper mapper;
 
     public AdminVesselService(
             VesselRepository repository,
-            JpaJson json,
-            ObjectMapper mapper
+            JpaJson json
     ) {
         this.repository = repository;
         this.json = json;
-        this.mapper = mapper;
     }
 
     // 선박 기준정보를 관리자 페이지 단위로 조회한다.
@@ -78,18 +71,9 @@ public class AdminVesselService {
 
     // 선박 등록 요청을 처리한다.
     @Transactional
-    public JsonNode create(VesselDto.Write input) {
-
-        ObjectNode fields = mapper.valueToTree(input);
-
-        // 등록 요청에서 전달되지 않은 필드는 제거한다.
-        fields.properties().stream()
-                .filter(field -> field.getValue().isNull())
-                .map(Map.Entry::getKey)
-                .toList()
-                .forEach(fields::remove);
-
-        return write(null, fields);
+    public JsonNode create(JsonNode input) {
+        // 생략된 설정은 기본값을 사용하고 명시적 null은 검증에서 거부한다.
+        return write(null, input);
     }
 
     // 선박 등록 및 수정 요청에서 허용된 필드만 반영한다.
@@ -274,8 +258,8 @@ public class AdminVesselService {
             );
         }
 
-        if (!equipmentConfig.has("cameras")
-                || !equipmentConfig.get("cameras").isArray()) {
+        // 빈 객체도 허용하며 카메라 목록을 제공한 경우 배열인지 확인한다.
+        if (equipmentConfig.has("cameras") && !equipmentConfig.get("cameras").isArray()) {
 
             throw new AdminRequestException(
                     HttpStatus.BAD_REQUEST,

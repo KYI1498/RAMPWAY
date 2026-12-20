@@ -36,6 +36,7 @@ public class AdminDashboardService {
     private final ReservationRepository reservations;
     private final ReservationVehicleRepository vehicles;
     private final PassengerRepository passengers;
+    private final com.project.rampway.dashboard.admin.repository.DashboardAggregateRepository aggregates;
 
     public AdminDashboardService(
             AdminScopeService scopes,
@@ -48,7 +49,8 @@ public class AdminDashboardService {
             PortRepository ports,
             ReservationRepository reservations,
             ReservationVehicleRepository vehicles,
-            PassengerRepository passengers) {
+            PassengerRepository passengers,
+            com.project.rampway.dashboard.admin.repository.DashboardAggregateRepository aggregates) {
         this.scopes = scopes;
         this.members = members;
         this.vesselAssignments = vesselAssignments;
@@ -60,6 +62,7 @@ public class AdminDashboardService {
         this.reservations = reservations;
         this.vehicles = vehicles;
         this.passengers = passengers;
+        this.aggregates = aggregates;
     }
 
     // 최고 관리자는 시스템 집계를, 현장·선박 관리자는 활성 담당 범위 집계를 조회한다.
@@ -75,8 +78,8 @@ public class AdminDashboardService {
                                     (r, q, cb) ->
                                             r.get("status")
                                                     .in(List.of("BOARDING", "SAILING", "DELAYED"))),
-                            members.findByRoleAndStatus(AdminRole.VESSEL_MANAGER.toMemberRole(), "ACTIVE").size(),
-                            members.findByRoleAndStatus(AdminRole.FIELD_MANAGER.toMemberRole(), "ACTIVE").size(),
+                            members.count((r, q, cb) -> cb.and(cb.equal(r.get("role"), AdminRole.VESSEL_MANAGER.toMemberRole()), cb.equal(r.get("status"), "ACTIVE"))),
+                            members.count((r, q, cb) -> cb.and(cb.equal(r.get("role"), AdminRole.FIELD_MANAGER.toMemberRole()), cb.equal(r.get("status"), "ACTIVE"))),
                             vessels.count((r, q, cb) -> cb.equal(r.get("status"), "ACTIVE")),
                             ports.count((r, q, cb) -> cb.equal(r.get("status"), "ACTIVE")),
                             voyages.count((r, q, cb) -> cb.equal(r.get("status"), "SCHEDULED")));
@@ -86,317 +89,64 @@ public class AdminDashboardService {
         return new DashboardSummary(role, null, stopCounts(actor, role));
     }
 
-    private List<VoyageStop> assigned(long actor, AdminRole role) {
-        if (role == AdminRole.FIELD_MANAGER) {
-            var ids =
-                    stopAssignments.findByMemberIdAndEndedAtIsNull(actor).stream()
-                            .map(a -> a.getVoyageStopId())
-                            .toList();
-            return stops.findAllById(ids);
-        }
-        var ids =
-                vesselAssignments.findByMemberIdAndEndedAtIsNull(actor).stream()
-                        .map(a -> a.getVesselId())
-                        .toList();
-        var voyageIds =
-                voyages.findAll((r, q, cb) -> r.get("vesselId").in(ids)).stream()
-                        .map(v -> v.getId())
-                        .toList();
-        return stops.findAll((r, q, cb) -> r.get("voyageId").in(voyageIds));
-    }
-
-    private List<Reservation> bookings(long voyage) {
-        return reservations.findByVoyageId(voyage).stream()
-                .filter(
-                        r ->
-                                List.of("CONFIRMED", "PARTIALLY_CANCELLED", "COMPLETED")
-                                        .contains(r.getStatus()))
-                .toList();
-    }
-
-    private List<ReservationVehicle> cars(List<Reservation> bookings) {
-        return bookings.stream()
-                .flatMap(r -> vehicles.findByReservationId(r.getId()).stream())
-                .toList();
-    }
-
-    private List<Passenger> people(List<Reservation> bookings) {
-        return bookings.stream()
-                .flatMap(r -> passengers.findByReservationId(r.getId()).stream())
-                .toList();
-    }
-
-    private long carCount(List<ReservationVehicle> rows, String status) {
-        return rows.stream().filter(v -> status.equals(v.getStatus())).count();
-    }
-
+    // 기존 요약의 기항지 목록은 최대 50건이며 차량 집계는 DB에서 수행한다.
     private List<StopCounts> stopCounts(long actor, AdminRole role) {
-        return assigned(actor, role).stream()
-                .filter(
-                        s ->
-                                !List.of("COMPLETED", "CANCELLED")
-                                        .contains(
-                                                voyages.findById(s.getVoyageId())
-                                                        .orElseThrow()
-                                                        .getStatus()))
-                .sorted(
-                        Comparator.comparing(
-                                        (VoyageStop s) ->
-                                                voyages.findById(s.getVoyageId())
-                                                        .orElseThrow()
-                                                        .getOperationDate())
-                                .thenComparing(VoyageStop::getVoyageId)
-                                .thenComparing(VoyageStop::getStopOrder))
-                .limit(50)
-                .map(
-                        s -> {
-                            var v = voyages.findById(s.getVoyageId()).orElseThrow();
-                            var rows =
-                                    cars(
-                                            bookings(v.getId()).stream()
-                                                    .filter(
-                                                            r ->
-                                                                    r.getBoardingStopId()
-                                                                                    .equals(
-                                                                                            s
-                                                                                                    .getId())
-                                                                            || r.getAlightingStopId()
-                                                                                    .equals(
-                                                                                            s
-                                                                                                    .getId()))
-                                                    .toList());
-                            return new StopCounts(
-                                    v.getId(),
-                                    s.getId(),
-                                    ports.findById(s.getPortId()).orElseThrow().getName(),
-                                    v.getVoyageNumber(),
-                                    s.getStatus(),
-                                    carCount(rows, "RESERVED"),
-                                    carCount(rows, "CHECKED_IN"),
-                                    carCount(rows, "LOADED"),
-                                    carCount(rows, "UNLOADED"));
-                        })
-                .toList();
+        return stopCounts(actor, role, 0, 50);
+    }
+
+    private List<StopCounts> stopCounts(long actor, AdminRole role, int page, int size) {
+        return aggregates.stopCounts(actor, role == AdminRole.VESSEL_MANAGER, page, size).stream().map(r ->
+                new StopCounts(r.voyage(), r.stop(), r.port(), r.number(), r.status(),
+                        r.reserved(), r.checked(), r.loaded(), r.unloaded())).toList();
     }
 
     // 한국 시간의 선택 날짜에 출항하는 담당 기항지의 접수·계근·승선 대기와 미승선 현황을 집계한다.
-    public FieldSummary fieldSummary(long actor, LocalDate date) {
+    public FieldSummary fieldSummary(long actor, LocalDate date, int page, int size) {
         if (scopes.role(actor) != AdminRole.FIELD_MANAGER) throw forbidden();
         LocalDate day = date == null ? LocalDate.now(KOREA) : date;
-        var start = day.atStartOfDay(KOREA).toInstant();
-        var end = day.plusDays(1).atStartOfDay(KOREA).toInstant();
-        var rows =
-                assigned(actor, AdminRole.FIELD_MANAGER).stream()
-                        .filter(
-                                s ->
-                                        Boolean.TRUE.equals(s.getBoardingAllowed())
-                                                && s.getScheduledDepartureAt() != null
-                                                && !s.getScheduledDepartureAt().isBefore(start)
-                                                && s.getScheduledDepartureAt().isBefore(end)
-                                                && !"CANCELLED".equals(s.getStatus())
-                                                && !"CANCELLED"
-                                                        .equals(
-                                                                voyages.findById(s.getVoyageId())
-                                                                        .orElseThrow()
-                                                                        .getStatus()))
-                        .sorted(
-                                Comparator.comparing(VoyageStop::getScheduledDepartureAt)
-                                        .thenComparing(VoyageStop::getId))
-                        .map(
-                                s -> {
-                                    var v = voyages.findById(s.getVoyageId()).orElseThrow();
-                                    var b =
-                                            bookings(v.getId()).stream()
-                                                    .filter(
-                                                            r ->
-                                                                    r.getBoardingStopId()
-                                                                            .equals(s.getId()))
-                                                    .toList();
-                                    var cars = cars(b);
-                                    var people = people(b);
-                                    boolean left =
-                                            s.getActualDepartureAt() != null
-                                                    || List.of("DEPARTED", "COMPLETED")
-                                                            .contains(s.getStatus());
-                                    return new FieldStop(
-                                            v.getId(),
-                                            s.getId(),
-                                            ports.findById(s.getPortId()).orElseThrow().getName(),
-                                            v.getVoyageNumber(),
-                                            s.getStatus(),
-                                            time(s.getScheduledDepartureAt()),
-                                            time(s.getActualDepartureAt()),
-                                            carCount(cars, "RESERVED"),
-                                            carCount(cars, "CHECKED_IN"),
-                                            carCount(cars, "LOADED"),
-                                            carCount(cars, "UNLOADED"),
-                                            cars.stream()
-                                                    .filter(
-                                                            c ->
-                                                                    "CHECKED_IN"
-                                                                                    .equals(
-                                                                                            c
-                                                                                                    .getStatus())
-                                                                            && c.getActualWeightKg()
-                                                                                    == null)
-                                                    .count(),
-                                            people.stream()
-                                                    .filter(
-                                                            p ->
-                                                                    "RESERVED".equals(p.getStatus())
-                                                                            && !left)
-                                                    .count(),
-                                            people.stream()
-                                                    .filter(
-                                                            p ->
-                                                                    "NO_SHOW".equals(p.getStatus())
-                                                                            || "RESERVED"
-                                                                                            .equals(
-                                                                                                    p
-                                                                                                            .getStatus())
-                                                                                    && left)
-                                                    .count(),
-                                            people.stream()
-                                                    .filter(
-                                                            p ->
-                                                                    List.of("BOARDED", "ALIGHTED")
-                                                                            .contains(
-                                                                                    p.getStatus()))
-                                                    .count());
-                                })
-                        .toList();
-        return new FieldSummary(
-                AdminRole.FIELD_MANAGER,
-                day,
-                KOREA.getId(),
-                new FieldCounts(
-                        rows.size(),
-                        rows.stream().mapToLong(FieldStop::reserved).sum(),
-                        rows.stream().mapToLong(FieldStop::vehicleVerificationPending).sum(),
-                        rows.stream().mapToLong(FieldStop::awaitingBoarding).sum(),
-                        rows.stream().mapToLong(FieldStop::noShow).sum(),
-                        rows.stream().mapToLong(FieldStop::boarded).sum()),
-                rows);
+        var totals = aggregates.fieldTotals(actor, day);
+        var rows = aggregates.fieldRows(actor, day, page, size).stream().map(r -> new FieldStop(
+                r.voyageId(), r.stopId(), r.portName(), r.voyageNumber(), r.status(), time(r.departure()),
+                time(r.actualDeparture()), r.reserved(), r.checkedIn(), r.loaded(), r.unloaded(), r.verification(),
+                r.awaiting(), r.noShow(), r.boarded())).toList();
+        return new FieldSummary(AdminRole.FIELD_MANAGER, day, KOREA.getId(),
+                new FieldCounts(totals.stops(), totals.reserved(), totals.verification(), totals.awaiting(),
+                        totals.noShow(), totals.boarded()), rows, page, size, totals.stops(),
+                (int) ((totals.stops() + size - 1) / size));
     }
 
     // 담당 선박의 날짜별 운항·정원·대기·선적 현황과 다음 출항을 조회한다.
-    public VesselSummary vesselSummary(long actor, LocalDate date) {
+    public VesselSummary vesselSummary(long actor, LocalDate date, int page, int size) {
         if (scopes.role(actor) != AdminRole.VESSEL_MANAGER) throw forbidden();
         var today = LocalDate.now(KOREA);
         var day = date == null ? today : date;
-        var vesselIds =
-                vesselAssignments.findByMemberIdAndEndedAtIsNull(actor).stream()
-                        .map(a -> a.getVesselId())
-                        .toList();
-        var schedule =
-                voyages
-                        .findAll(
-                                (r, q, cb) ->
-                                        cb.and(
-                                                r.get("vesselId").in(vesselIds),
-                                                cb.equal(r.get("operationDate"), day)))
-                        .stream()
-                        .sorted(Comparator.comparing(v -> v.getScheduledDepartureAt()))
-                        .map(
-                                v -> {
-                                    var ship = vessels.findById(v.getVesselId()).orElseThrow();
-                                    var b = bookings(v.getId());
-                                    var cars = cars(b);
-                                    var people = people(b);
-                                    long waitingPeople =
-                                            b.stream()
-                                                    .filter(
-                                                            r ->
-                                                                    open(
-                                                                            stops.findById(
-                                                                                            r
-                                                                                                    .getBoardingStopId())
-                                                                                    .orElseThrow()))
-                                                    .flatMap(
-                                                            r ->
-                                                                    passengers
-                                                                            .findByReservationId(
-                                                                                    r.getId())
-                                                                            .stream())
-                                                    .filter(p -> "RESERVED".equals(p.getStatus()))
-                                                    .count();
-                                    long waitingCars =
-                                            b.stream()
-                                                    .filter(
-                                                            r ->
-                                                                    open(
-                                                                            stops.findById(
-                                                                                            r
-                                                                                                    .getBoardingStopId())
-                                                                                    .orElseThrow()))
-                                                    .flatMap(
-                                                            r ->
-                                                                    vehicles
-                                                                            .findByReservationId(
-                                                                                    r.getId())
-                                                                            .stream())
-                                                    .filter(
-                                                            c ->
-                                                                    List.of(
-                                                                                    "RESERVED",
-                                                                                    "CHECKED_IN")
-                                                                            .contains(
-                                                                                    c.getStatus()))
-                                                    .count();
-                                    return new VesselVoyage(
-                                            v.getId(),
-                                            ship.getId(),
-                                            ship.getName(),
-                                            v.getVoyageNumber(),
-                                            v.getStatus(),
-                                            time(v.getScheduledDepartureAt()),
-                                            time(v.getScheduledArrivalAt()),
-                                            ship.getMaxPassengers(),
-                                            ship.getMaxVehicles(),
-                                            people.stream()
-                                                    .filter(p -> "BOARDED".equals(p.getStatus()))
-                                                    .count(),
-                                            waitingPeople,
-                                            carCount(cars, "LOADED"),
-                                            waitingCars);
-                                })
-                        .toList();
-        var next =
-                assigned(actor, AdminRole.VESSEL_MANAGER).stream()
-                        .filter(
-                                s ->
-                                        open(s)
-                                                && s.getScheduledDepartureAt() != null
-                                                && !s.getScheduledDepartureAt()
-                                                        .isBefore(
-                                                                today.atStartOfDay(KOREA)
-                                                                        .toInstant())
-                                                && !List.of("COMPLETED", "CANCELLED")
-                                                        .contains(
-                                                                voyages.findById(s.getVoyageId())
-                                                                        .orElseThrow()
-                                                                        .getStatus()))
-                        .min(Comparator.comparing(VoyageStop::getScheduledDepartureAt))
-                        .map(
-                                s -> {
-                                    var v = voyages.findById(s.getVoyageId()).orElseThrow();
-                                    return new NextDeparture(
-                                            v.getId(),
-                                            s.getId(),
-                                            v.getVesselId(),
-                                            v.getVoyageNumber(),
-                                            ports.findById(s.getPortId()).orElseThrow().getName(),
-                                            time(s.getScheduledDepartureAt()));
-                                })
-                        .orElse(null);
-        return new VesselSummary(
-                AdminRole.VESSEL_MANAGER,
-                null,
-                stopCounts(actor, AdminRole.VESSEL_MANAGER),
-                day,
-                KOREA.getId(),
-                schedule,
-                next);
+        org.springframework.data.jpa.domain.Specification<com.project.rampway.voyages.entity.Voyage> assigned = (v, q, cb) -> {
+            var sub = q.subquery(Long.class);
+            var a = sub.from(com.project.rampway.members.entity.VesselAssignment.class);
+            sub.select(a.get("vesselId")).where(cb.equal(a.get("memberId"), actor), cb.isNull(a.get("endedAt")));
+            return v.get("vesselId").in(sub);
+        };
+        var selected = voyages.findAll(assigned.and((v, q, cb) -> cb.equal(v.get("operationDate"), day)),
+                org.springframework.data.domain.PageRequest.of(page, size,
+                        org.springframework.data.domain.Sort.by("scheduledDepartureAt", "id")));
+        var ids = selected.getContent().stream().map(v -> v.getId()).toList();
+        var counts = aggregates.vesselCounts(ids);
+        var ships = vessels.findAllById(selected.getContent().stream().map(v -> v.getVesselId()).distinct().toList())
+                .stream().collect(java.util.stream.Collectors.toMap(v -> v.getId(), v -> v));
+        var schedule = selected.getContent().stream().map(v -> {
+            var ship = ships.get(v.getVesselId());
+            var c = counts.getOrDefault(v.getId(), new com.project.rampway.dashboard.admin.repository.DashboardAggregateRepository.VesselCounts(0,0,0,0));
+            return new VesselVoyage(v.getId(), ship.getId(), ship.getName(), v.getVoyageNumber(), v.getStatus(),
+                    time(v.getScheduledDepartureAt()), time(v.getScheduledArrivalAt()), ship.getMaxPassengers(), ship.getMaxVehicles(),
+                    c.boarded(), c.waitingPeople(), c.loaded(), c.waitingCars());
+        }).toList();
+        var next = aggregates.nextDeparture(actor, today).orElse(null);
+        NextDeparture departure = next == null ? null : new NextDeparture(next.voyage(), next.stop(), next.vessel(),
+                next.number(), next.port(), time(next.departure()));
+        long stopTotal = aggregates.stopCount(actor, true);
+        return new VesselSummary(AdminRole.VESSEL_MANAGER, null, stopCounts(actor, AdminRole.VESSEL_MANAGER, page, size),
+                day, KOREA.getId(), schedule, departure, page, size, selected.getTotalElements(), selected.getTotalPages(),
+                stopTotal, (int) ((stopTotal + size - 1) / size));
     }
 
     // 담당 운항의 승선·대기 승객 또는 선적·대기 차량 목록을 구분해 조회한다.
@@ -404,47 +154,50 @@ public class AdminDashboardService {
             long actor, long voyage, Occupancy category, int page, int size) {
         if (scopes.role(actor) != AdminRole.VESSEL_MANAGER) throw forbidden();
         scopes.requireVessel(actor, voyages.findById(voyage).orElseThrow().getVesselId(), false);
-        var rows = new ArrayList<OccupancyItem>();
-        for (var r : bookings(voyage)) {
-            boolean open = open(stops.findById(r.getBoardingStopId()).orElseThrow());
-            if (category.passenger)
-                for (var p : passengers.findByReservationId(r.getId())) {
-                    if (category == Occupancy.BOARDED_PASSENGERS
-                            ? "BOARDED".equals(p.getStatus())
-                            : open && "RESERVED".equals(p.getStatus()))
-                        rows.add(
-                                new OccupancyItem(
-                                        p.getId(),
-                                        p.getName(),
-                                        p.getStatus(),
-                                        r.getId(),
-                                        r.getReservationNumber(),
-                                        r.getBoardingStopId(),
-                                        r.getAlightingStopId()));
-                }
-            else
-                for (var v : vehicles.findByReservationId(r.getId())) {
-                    if (category == Occupancy.LOADED_VEHICLES
-                            ? "LOADED".equals(v.getStatus())
-                            : open && List.of("RESERVED", "CHECKED_IN").contains(v.getStatus()))
-                        rows.add(
-                                new OccupancyItem(
-                                        v.getId(),
-                                        v.getPlateNumber(),
-                                        v.getStatus(),
-                                        r.getId(),
-                                        r.getReservationNumber(),
-                                        r.getBoardingStopId(),
-                                        r.getAlightingStopId()));
-                }
+        var pageable = org.springframework.data.domain.PageRequest.of(page, size,
+                org.springframework.data.domain.Sort.by("id"));
+        boolean waiting = category == Occupancy.WAITING_PASSENGERS || category == Occupancy.WAITING_VEHICLES;
+        // 대기 목록은 아직 출항하지 않은 기항지의 예약만 포함한다.
+        org.springframework.data.jpa.domain.Specification<Reservation> openBookings = (r, q, cb) -> {
+            if (!waiting) return cb.conjunction();
+            var sub = q.subquery(Long.class);
+            var s = sub.from(VoyageStop.class);
+            sub.select(s.get("id")).where(cb.isNull(s.get("actualDepartureAt")),
+                    cb.not(s.get("status").in("DEPARTED", "COMPLETED", "CANCELLED")));
+            return r.get("boardingStopId").in(sub);
+        };
+        var scope = ReservationListSpecs.bookings(voyage, null).and(openBookings);
+        // 페이지에 포함된 예약만 추가 조회한다.
+        if (category.passenger) {
+            org.springframework.data.jpa.domain.Specification<Passenger> spec = (p, q, cb) -> {
+                var sub = q.subquery(Long.class);
+                var r = sub.from(Reservation.class);
+                sub.select(r.get("id")).where(scope.toPredicate(r, q, cb));
+                return cb.and(p.get("reservationId").in(sub), cb.equal(p.get("status"), waiting ? "RESERVED" : "BOARDED"));
+            };
+            var result = passengers.findAll(spec, pageable);
+            var bookings = bookingMap(result.getContent().stream().map(Passenger::getReservationId).toList());
+            return AdminPage.from(result.map(p -> occupancy(p.getId(), p.getName(), p.getStatus(), bookings.get(p.getReservationId()))));
         }
-        rows.sort(Comparator.comparing(OccupancyItem::id));
-        return new AdminPage<>(
-                rows.stream().skip((long) page * size).limit(size).toList(),
-                page,
-                size,
-                rows.size(),
-                (rows.size() + size - 1) / size);
+        org.springframework.data.jpa.domain.Specification<ReservationVehicle> spec = (v, q, cb) -> {
+            var sub = q.subquery(Long.class);
+            var r = sub.from(Reservation.class);
+            sub.select(r.get("id")).where(scope.toPredicate(r, q, cb));
+            return cb.and(v.get("reservationId").in(sub), waiting
+                    ? v.get("status").in("RESERVED", "CHECKED_IN") : cb.equal(v.get("status"), "LOADED"));
+        };
+        var result = vehicles.findAll(spec, pageable);
+        var bookings = bookingMap(result.getContent().stream().map(ReservationVehicle::getReservationId).toList());
+        return AdminPage.from(result.map(v -> occupancy(v.getId(), v.getPlateNumber(), v.getStatus(), bookings.get(v.getReservationId()))));
+    }
+
+    private Map<Long, Reservation> bookingMap(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return reservations.findAllById(ids).stream().collect(java.util.stream.Collectors.toMap(Reservation::getId, r -> r));
+    }
+
+    private OccupancyItem occupancy(long id, String label, String status, Reservation r) {
+        return new OccupancyItem(id, label, status, r.getId(), r.getReservationNumber(), r.getBoardingStopId(), r.getAlightingStopId());
     }
 
     private static boolean open(VoyageStop s) {
@@ -497,7 +250,7 @@ public class AdminDashboardService {
             LocalDate date,
             String timezone,
             FieldCounts counts,
-            List<FieldStop> stops) {}
+            List<FieldStop> stops, int page, int size, long totalElements, int totalPages) {}
 
     public record FieldCounts(
             long departures,
@@ -531,7 +284,8 @@ public class AdminDashboardService {
             LocalDate date,
             String timezone,
             List<VesselVoyage> voyages,
-            NextDeparture nextDeparture) {}
+            NextDeparture nextDeparture, int page, int size, long totalElements, int totalPages,
+            long stopTotalElements, int stopTotalPages) {}
 
     public record VesselVoyage(
             long voyageId,

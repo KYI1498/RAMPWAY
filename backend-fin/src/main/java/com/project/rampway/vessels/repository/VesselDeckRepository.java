@@ -15,6 +15,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 // vessel_decks 영속 데이터에 접근한다.
 public interface VesselDeckRepository extends JpaRepository<VesselDeck, Long>, JpaSpecificationExecutor<VesselDeck> {
+    // 현재 페이지에 포함된 선박의 갑판을 한 번에 읽는다.
+    List<VesselDeck> findByVesselIdIn(java.util.Collection<Long> vesselIds);
 
     // 관리자 업무에서 쓰던 검색과 잠금을 공용 저장소로 제공한다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

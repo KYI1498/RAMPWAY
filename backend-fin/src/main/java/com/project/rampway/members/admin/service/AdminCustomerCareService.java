@@ -17,7 +17,11 @@ import tools.jackson.databind.ObjectMapper;
 public class AdminCustomerCareService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
-    public AdminCustomerCareService(JdbcTemplate jdbc, ObjectMapper json) { this.jdbc=jdbc; this.json=json; }
+    private final com.project.rampway.members.service.ResidentEvidenceService evidence;
+    public AdminCustomerCareService(JdbcTemplate jdbc, ObjectMapper json,
+            com.project.rampway.members.service.ResidentEvidenceService evidence) {
+        this.jdbc=jdbc; this.json=json; this.evidence=evidence;
+    }
 
     private void authorize(long actor, boolean lock) {
         var allowed=jdbc.queryForList("select id from members where id=? and role='SUPER_ADMIN' and status='ACTIVE' and deleted_at is null" + (lock ? " for update" : ""), Long.class, actor);
@@ -62,6 +66,62 @@ public class AdminCustomerCareService {
             from jsonb_array_elements(m.inquiries) with ordinality a(v,ord)), notifications=coalesce(notifications,'[]'::jsonb) || jsonb_build_array(?::jsonb),updated_at=clock_timestamp() where id=?
             """,id.toString(),answer.toString(),actor,note.toString(),row.path("memberId").asLong());
         return find(false,id,false);
+    }
+
+    // 기존 답변 시각과 알림은 유지하고 수정 시각과 변경 이력을 남긴다.
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public JsonNode editAnswer(long actor, UUID id, String content) {
+        authorize(actor,true);
+        if(content==null || content.isBlank() || content.length()>5000)
+            throw error(HttpStatus.BAD_REQUEST,"INVALID_ANSWER","답변은 1~5000자입니다.");
+        var row=find(false,id,true);
+        if(!"ANSWERED".equals(row.path("status").asText()))
+            throw error(HttpStatus.CONFLICT,"INQUIRY_NOT_ANSWERED","답변된 문의만 수정할 수 있습니다.");
+        var old=row.path("answer");
+        if(content.strip().equals(old.path("content").asText())) return row;
+        var updated=json.readTree(old.toString()).deepCopy();
+        if(!(updated instanceof tools.jackson.databind.node.ObjectNode answer))
+            throw error(HttpStatus.CONFLICT,"INVALID_ANSWER","기존 답변을 확인해 주세요.");
+        answer.put("content",content.strip()).put("updatedAt",Instant.now().toString());
+        long member=row.path("memberId").asLong();
+        var history=json.createObjectNode().put("actorId",actor).put("editedAt",Instant.now().toString());
+        history.set("before",old);
+        history.set("after",answer);
+        jdbc.update("""
+            update members m set inquiries=(select jsonb_agg(case when v->>'id'=? then
+                jsonb_set(v,'{answer}',?::jsonb) || jsonb_build_object('answerHistory',
+                    coalesce(v->'answerHistory','[]'::jsonb) || jsonb_build_array(?::jsonb))
+                else v end order by ord)
+                from jsonb_array_elements(m.inquiries) with ordinality a(v,ord)),
+                updated_at=clock_timestamp() where id=?
+            """,id.toString(),answer.toString(),history.toString(),member);
+        return find(false,id,false);
+    }
+
+    public record EvidenceFile(byte[] content, String contentType) {}
+
+    // 신청 ID로만 증빙을 찾아 최고관리자에게 열람을 허용하고 열람 사실을 기록한다.
+    @Transactional
+    public EvidenceFile evidence(long actor, UUID id) {
+        authorize(actor,true);
+        var row=find(true,id,true);
+        if(!row.path("evidenceAvailable").asBoolean())
+            throw error(HttpStatus.NOT_FOUND,"RESIDENT_EVIDENCE_NOT_FOUND","증빙이 없습니다.");
+        long member=row.path("memberId").asLong();
+        byte[] encrypted=jdbc.queryForObject("select island_resident_evidence from members where id=?",byte[].class,member);
+        String type=row.path("evidenceContentType").asText();
+        if(!Set.of("application/pdf","image/png","image/jpeg").contains(type))
+            throw error(HttpStatus.CONFLICT,"INVALID_RESIDENT_EVIDENCE","증빙 형식을 확인해 주세요.");
+        byte[] content=evidence.decrypt(member,id,encrypted);
+        // 권한 변경 전용 감사 테이블의 제약을 유지하며 신청 JSON에 열람 이력을 남긴다.
+        jdbc.update("""
+            update members set island_resident_application=island_resident_application ||
+              jsonb_build_object('evidenceAccessHistory',
+                coalesce(island_resident_application->'evidenceAccessHistory','[]'::jsonb)
+                || jsonb_build_array(jsonb_build_object('actorId',?::bigint,'viewedAt',clock_timestamp())))
+            where id=?
+            """,actor,member);
+        return new EvidenceFile(content,type);
     }
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public JsonNode review(long actor,UUID id,boolean approve,LocalDate validUntil,String reason) {

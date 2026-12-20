@@ -35,6 +35,7 @@ public class OperationsDashboardQueryService {
     private final ReservationRepository reservations;
     private final ReservationVehicleRepository vehicles;
     private final ObjectMapper mapper;
+    private final com.project.rampway.dashboard.admin.repository.DashboardAggregateRepository aggregates;
 
     public OperationsDashboardQueryService(
             AdminScopeService scopes,
@@ -46,7 +47,8 @@ public class OperationsDashboardQueryService {
             VesselDeckRepository decks,
             ReservationRepository reservations,
             ReservationVehicleRepository vehicles,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            com.project.rampway.dashboard.admin.repository.DashboardAggregateRepository aggregates) {
         this.scopes = scopes;
         this.vesselAssignments = vesselAssignments;
         this.stopAssignments = stopAssignments;
@@ -57,20 +59,12 @@ public class OperationsDashboardQueryService {
         this.reservations = reservations;
         this.vehicles = vehicles;
         this.mapper = mapper;
+        this.aggregates = aggregates;
     }
 
     // 활성 배정으로 운항 범위를 제한해 현재·다음 기항지, 예약 채널, 선적·실측 중량·갑판 점유 면적을 집계한다.
     public AdminPage<JsonNode> list(long actor, LocalDate day, int page, int size) {
         var role = scopes.role(actor);
-        var vesselIds =
-                vesselAssignments.findByMemberIdAndEndedAtIsNull(actor).stream()
-                        .map(a -> a.getVesselId())
-                        .toList();
-        var stopIds =
-                stopAssignments.findByMemberIdAndEndedAtIsNull(actor).stream()
-                        .map(a -> a.getVoyageStopId())
-                        .toList();
-        var voyageIds = stops.findAllById(stopIds).stream().map(s -> s.getVoyageId()).toList();
         var selected =
                 voyages.findAll(
                         (r, q, cb) ->
@@ -78,19 +72,24 @@ public class OperationsDashboardQueryService {
                                         day == null
                                                 ? cb.conjunction()
                                                 : cb.equal(r.get("operationDate"), day),
-                                        role == AdminRole.SUPER_ADMIN
-                                                ? cb.conjunction()
-                                                : role == AdminRole.VESSEL_MANAGER
-                                                        ? r.get("vesselId").in(vesselIds)
-                                                        : role == AdminRole.FIELD_MANAGER
-                                                                ? r.get("id").in(voyageIds)
-                                                                : cb.disjunction()),
+                                        scope(role, actor, r, q, cb)),
                         PageRequest.of(
                                 page, size, Sort.by(Sort.Direction.DESC, "operationDate", "id")));
+        // 현재 페이지의 항차만 한 번에 집계한다.
+        var ids = selected.getContent().stream().map(v -> v.getId()).toList();
+        var ships = vessels.findAllById(selected.getContent().stream().map(v -> v.getVesselId()).distinct().toList())
+                .stream().collect(java.util.stream.Collectors.toMap(v -> v.getId(), v -> v));
+        var stopMap = ids.isEmpty() ? Map.<Long, List<VoyageStop>>of() : stops.findByVoyageIdInOrderByVoyageIdAscStopOrderAsc(ids)
+                .stream().collect(java.util.stream.Collectors.groupingBy(VoyageStop::getVoyageId));
+        var deckMap = ships.isEmpty() ? Map.<Long, List<com.project.rampway.vessels.entity.VesselDeck>>of()
+                : decks.findByVesselIdIn(ships.keySet()).stream()
+                    .collect(java.util.stream.Collectors.groupingBy(d -> d.getVesselId()));
+        var totals = aggregates.voyages(ids);
+        var areas = aggregates.deckAreas(ids);
         return AdminPage.from(
                 selected.map(
                         v -> {
-                            var ship = vessels.findById(v.getVesselId()).orElseThrow();
+                            var ship = ships.get(v.getVesselId());
                             var n =
                                     mapper.createObjectNode()
                                             .put("voyageId", v.getId())
@@ -99,7 +98,7 @@ public class OperationsDashboardQueryService {
                                             .put("vesselName", ship.getName())
                                             .put("status", v.getStatus())
                                             .put("operationDate", v.getOperationDate().toString());
-                            var ordered = stops.findByVoyageIdOrderByStopOrder(v.getId());
+                            var ordered = stopMap.getOrDefault(v.getId(), List.of());
                             n.set(
                                     "currentStop",
                                     ordered.stream()
@@ -127,118 +126,42 @@ public class OperationsDashboardQueryService {
                                             .findFirst()
                                             .map(this::stop)
                                             .orElse(null));
-                            var bookings =
-                                    reservations.findByVoyageId(v.getId()).stream()
-                                            .filter(
-                                                    r ->
-                                                            List.of(
-                                                                            "CONFIRMED",
-                                                                            "PARTIALLY_CANCELLED",
-                                                                            "COMPLETED")
-                                                                    .contains(r.getStatus()))
-                                            .toList();
-                            n.putObject("reservations")
-                                    .put(
-                                            "online",
-                                            bookings.stream()
-                                                    .filter(
-                                                            r ->
-                                                                    "ONLINE"
-                                                                            .equals(
-                                                                                    r
-                                                                                            .getBookingChannel()))
-                                                    .count())
-                                    .put(
-                                            "onsite",
-                                            bookings.stream()
-                                                    .filter(
-                                                            r ->
-                                                                    "ONSITE"
-                                                                            .equals(
-                                                                                    r
-                                                                                            .getBookingChannel()))
-                                                    .count());
-                            var cars =
-                                    bookings.stream()
-                                            .flatMap(
-                                                    r ->
-                                                            vehicles
-                                                                    .findByReservationId(r.getId())
-                                                                    .stream())
-                                            .toList();
-                            n.putObject("vehicles")
-                                    .put(
-                                            "waiting",
-                                            cars.stream()
-                                                    .filter(
-                                                            c ->
-                                                                    List.of(
-                                                                                    "RESERVED",
-                                                                                    "CHECKED_IN")
-                                                                            .contains(
-                                                                                    c.getStatus()))
-                                                    .count())
-                                    .put(
-                                            "loaded",
-                                            cars.stream()
-                                                    .filter(c -> "LOADED".equals(c.getStatus()))
-                                                    .count())
-                                    .put(
-                                            "unloaded",
-                                            cars.stream()
-                                                    .filter(c -> "UNLOADED".equals(c.getStatus()))
-                                                    .count())
-                                    .put(
-                                            "actualWeightKg",
-                                            cars.stream()
-                                                    .filter(
-                                                            c ->
-                                                                    "LOADED".equals(c.getStatus())
-                                                                            && c.getActualWeightKg()
-                                                                                    != null)
-                                                    .map(ReservationVehicle::getActualWeightKg)
-                                                    .reduce(BigDecimal.ZERO, BigDecimal::add));
+                            var total = totals.getOrDefault(v.getId(),
+                                    new com.project.rampway.dashboard.admin.repository.DashboardAggregateRepository.VoyageTotals(
+                                            0, 0, 0, 0, 0, BigDecimal.ZERO));
+                            n.putObject("reservations").put("online", total.online()).put("onsite", total.onsite());
+                            n.putObject("vehicles").put("waiting", total.waiting()).put("loaded", total.loaded())
+                                    .put("unloaded", total.unloaded()).put("actualWeightKg", total.actualWeightKg());
                             var deckRows = n.putArray("decks");
-                            decks.findByVesselId(ship.getId()).stream()
-                                    .filter(d -> "ACTIVE".equals(d.getStatus()))
-                                    .sorted(Comparator.comparing(d -> d.getDeckLevel()))
-                                    .forEach(
-                                            d -> {
-                                                long occupied =
-                                                        vehicles.findByVoyageId(v.getId()).stream()
-                                                                .filter(
-                                                                        c ->
-                                                                                "LOADED"
-                                                                                                .equals(
-                                                                                                        c
-                                                                                                                .getStatus())
-                                                                                        && c
-                                                                                                        .getActualPosition()
-                                                                                                != null
-                                                                                        && c.getActualPosition()
-                                                                                                        .path(
-                                                                                                                "deckId")
-                                                                                                        .asLong()
-                                                                                                == d
-                                                                                                        .getId())
-                                                                .mapToLong(
-                                                                        c ->
-                                                                                (long)
-                                                                                                c
-                                                                                                        .getLengthMm()
-                                                                                        * c
-                                                                                                .getWidthMm())
-                                                                .sum();
-                                                deckRows.addObject()
-                                                        .put("deckId", d.getId())
-                                                        .put(
-                                                                "nominalAreaMm2",
-                                                                (long) d.getLengthMm()
-                                                                        * d.getWidthMm())
-                                                        .put("occupiedAreaMm2", occupied);
-                                            });
+                            deckMap.getOrDefault(ship.getId(), List.of()).stream().filter(d -> "ACTIVE".equals(d.getStatus()))
+                                    .sorted(Comparator.comparing(d -> d.getDeckLevel(), Comparator.nullsLast(Comparator.naturalOrder())))
+                                    .forEach(d -> deckRows.addObject().put("deckId", d.getId())
+                                            .put("nominalAreaMm2", (long) d.getLengthMm() * d.getWidthMm())
+                                            .put("occupiedAreaMm2", areas.getOrDefault(v.getId(), Map.of()).getOrDefault(d.getId(), 0L)));
                             return (JsonNode) n;
                         }));
+    }
+
+    // 담당자별 접근 범위를 DB 서브쿼리로 적용한다.
+    private jakarta.persistence.criteria.Predicate scope(AdminRole role, long actor,
+            jakarta.persistence.criteria.Root<com.project.rampway.voyages.entity.Voyage> voyage,
+            jakarta.persistence.criteria.CriteriaQuery<?> query, jakarta.persistence.criteria.CriteriaBuilder cb) {
+        if (role == AdminRole.SUPER_ADMIN) return cb.conjunction();
+        if (role == AdminRole.VESSEL_MANAGER) {
+            var sub = query.subquery(Long.class);
+            var a = sub.from(com.project.rampway.members.entity.VesselAssignment.class);
+            sub.select(a.get("vesselId")).where(cb.equal(a.get("memberId"), actor), cb.isNull(a.get("endedAt")));
+            return voyage.get("vesselId").in(sub);
+        }
+        if (role == AdminRole.FIELD_MANAGER) {
+            var sub = query.subquery(Long.class);
+            var a = sub.from(com.project.rampway.members.entity.StopAssignment.class);
+            var stop = sub.from(VoyageStop.class);
+            sub.select(stop.get("voyageId")).where(cb.equal(a.get("voyageStopId"), stop.get("id")),
+                    cb.equal(a.get("memberId"), actor), cb.isNull(a.get("endedAt")));
+            return voyage.get("id").in(sub);
+        }
+        return cb.disjunction();
     }
 
     private JsonNode stop(VoyageStop s) {

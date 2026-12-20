@@ -56,7 +56,7 @@ public class AdminAuthenticationController {
                 .cacheControl(CacheControl.noStore())
                 .body(
                         new SessionResponse(
-                                memberId, role, scopes.read(memberId, AdminRole.valueOf(role))));
+                                memberId, loginService.loginId(memberId), role, scopes.read(memberId, AdminRole.valueOf(role))));
     }
 
     // 계정을 잠근 뒤 해당 관리자의 미폐기 세션을 모두 폐기한다.
@@ -67,7 +67,7 @@ public class AdminAuthenticationController {
         return ResponseEntity.noContent().build();
     }
 
-    public record SessionResponse(long memberId, String role, Scope scope) {}
+    public record SessionResponse(long memberId, String loginId, String role, Scope scope) {}
 
     // 활성 관리자만 비밀번호를 검증하여 JWT와 담당 범위를 반환한다.
     // USER는 비밀번호가 일치해도 거절하며 토큰 해시만 DB에 저장한다.

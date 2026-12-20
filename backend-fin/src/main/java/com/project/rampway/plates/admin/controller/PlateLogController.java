@@ -73,6 +73,16 @@ public class PlateLogController {
         return noStore(logs.detail(Long.parseLong(actor.getName()), id));
     }
 
+    @GetMapping("/{id}/crop")
+    public ResponseEntity<byte[]> crop(@PathVariable @Positive long id, Principal actor) {
+        var image = logs.crop(Long.parseLong(actor.getName()), id);
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(org.springframework.http.MediaType.parseMediaType(image.contentType()))
+                .body(image.bytes());
+    }
+
     // 인식 성공 시 번호판과 상세 JSON을 검사하여 결과를 수신한다.
     // 같은 세션에 다른 결과가 오면 충돌 처리한다.
     @PostMapping

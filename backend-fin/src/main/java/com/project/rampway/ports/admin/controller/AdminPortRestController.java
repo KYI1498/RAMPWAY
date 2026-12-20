@@ -1,7 +1,6 @@
 package com.project.rampway.ports.admin.controller;
 
 import com.project.rampway.common.dto.AdminPage;
-import com.project.rampway.ports.admin.dto.PortDto;
 import com.project.rampway.ports.admin.service.AdminPortService;
 
 import jakarta.validation.constraints.*;
@@ -38,8 +37,7 @@ public class AdminPortRestController {
 
     // 항구 등록 입력을 검증해 기준정보를 저장한다.
     @PostMapping
-    public ResponseEntity<JsonNode> create(
-            @RequestBody PortDto.Write input) {
+    public ResponseEntity<JsonNode> create(@RequestBody JsonNode input) {
         return ResponseEntity.status(201).body(service.create(input));
     }
 
