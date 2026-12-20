@@ -10,6 +10,9 @@
 
 ## 개발 시험 전용
 
+16대 재현 및 정리 SQL은 [시험 자료 문서](../tests/fixtures/README.md)를 참조합니다.
+아래 시험 SQL은 운영 마이그레이션 실행 대상에 포함하지 않습니다.
+
 tests/fixtures/dev-only-synth16-reservations.sql은 예약·승객·차량 합성 데이터를 추가하는 수동 시험 스크립트입니다. 운영 마이그레이션에 포함하지 않습니다. 이름이 rampway_v74_fixture인 별도 시험 DB와 세션 설정 rampway.allow_test_seed=on을 모두 요구합니다. 시험 운항 1, 기항지 1·2, 운임 1·2, 차량 모델 1과 관련 제약조건을 먼저 준비해야 합니다. 해당 예약 번호가 있으면 건너뜁니다. 일부만 생성된 기존 행은 수동 점검합니다.
 
 geometry JSON은 시험 선박 제원과 layout_data, protected_vehicle_zones의 참조 자료입니다. 물리적 실측값이나 실제 운항 승인 자료로 사용하지 않습니다.

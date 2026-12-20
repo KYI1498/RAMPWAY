@@ -34,6 +34,7 @@ npm run dev
 - backend-fin/src/test/resources/fixtures에 Plan 100과 102의 입력 및 기준 좌표가 있습니다. 숫자 ID는 재현용 식별자이며 예약자 개인정보는 포함하지 않습니다.
 - PlanReferenceRegressionTest는 기준 좌표의 정적 제약과 새 탐색 결과의 경로 검증을 수행합니다.
 - tests/fixtures/stern40-deck-geometry.json은 합성 시험 형상입니다. 운영 DB에 자동 적용하지 않습니다.
+- [16대 시험 SQL 및 정리 절차](tests/fixtures/README.md)는 별도 격리 DB에서만 수동 실행합니다.
 - db/README.md에 수동 마이그레이션과 개발 전용 SQL 사용 범위가 있습니다.
 - docs/stowage-inventory.md에 운영 코드와 검토 대상 목록이 있습니다.
 - docs/integration-baseline.md에 기준 버전과 검증 범위가 있습니다.
