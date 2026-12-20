@@ -161,6 +161,21 @@ public final class StowageEngineService {
     }
 
     public JsonNode request(String operation, JsonNode input) {
+        if (operation.equals("validate-manual")) {
+            Context context = prepare(input);
+            String failure = ManualPlacementValidation.validate(context.deckId(),
+                    input.path("decks").get(0).path("maxWeightKg").asDouble(), context.vehicles(),
+                    input.path("plan").path("placements"));
+            ObjectNode verdict = json.createObjectNode();
+            int expected = (int) context.vehicles().stream().filter(v -> v.board() == 0).count();
+            boolean complete = input.path("plan").path("placements").size() == expected;
+            verdict.put("safe", failure == null).put("valid", failure == null && complete)
+                    .put("algorithmVersion", "V7.4")
+                    .put("validationScope", "MANUAL_GEOMETRY_AND_ORDERED_PATHS");
+            if (failure != null) verdict.put("reason", failure);
+            else if (!complete) verdict.put("reason", "INCOMPLETE_VEHICLE_SET");
+            return verdict;
+        }
         require(operation.equals("recommend") || operation.equals("validate"), "UNSUPPORTED_OPERATION", operation);
         Context context = prepare(input);
         IncrementalPlanner.Candidate candidate;

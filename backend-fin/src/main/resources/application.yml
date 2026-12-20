@@ -32,7 +32,7 @@ spring:
   application:
     name: rampway-backend
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/postgres}
+    url: ${DB_URL}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD}
   jpa:

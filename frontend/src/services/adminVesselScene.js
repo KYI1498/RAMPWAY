@@ -28,5 +28,6 @@ export async function createVesselPlacementJob(id, signal) {
 }
 export const createPlacementPlan = body => mutate('/placement-plans', 'POST', body)
 export const updatePlacementPlan = (id, body) => mutate(`/placement-plans/${id}/placements`, 'PATCH', body)
+export const createPlacementRevision = (id, body) => mutate(`/placement-plans/${id}/validated-revisions`, 'POST', body)
 export const validatePlacementPlan = (id, revision) => mutate(`/placement-plans/${id}/validate`, 'POST', { revision })
 export const approvePlacementPlan = (id, revision) => mutate(`/placement-plans/${id}/approve`, 'POST', { revision })

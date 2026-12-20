@@ -12,13 +12,14 @@ import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import CameraDetectionPreview from './CameraDetectionPreview.vue'
 import { resolveSceneDimensions, resolveScenePosition } from './vesselDeckModels.js'
 import {
-  approvePlacementPlan, createPlacementPlan, getPlacementPlan, updatePlacementPlan, validatePlacementPlan,
+  approvePlacementPlan, createPlacementRevision, getPlacementPlan, validatePlacementPlan,
   getVesselAdminSummary, createVesselPlacementJob, getVesselPlacementJobResult, getVesselPlacementJobStatus,
   getVesselPlacementInput, getVesselPlacementPlanDetail, getVesselPlacementPlans, getVesselPlacementScene,
 } from '../../services/adminVesselScene'
 import { comparePlacementVehicleInputs } from './placementInputComparison.js'
 import { watchPlacementScene, watchPlacementScenePolling } from './placementSceneLoader.js'
 import { runExclusiveAction } from './placementActions.js'
+import { placementRevisionRows } from './placementRevisionCoordinates.js'
 import VesselCapacity from './VesselCapacity.vue'
 
 const VesselDeckPreview = defineAsyncComponent(() => import('./VesselDeckPreview.vue'))
@@ -459,22 +460,12 @@ function selectDeckVehicle(id) {
 }
 
 function placementRows(items) {
-  return items.map(item => ({
-    reservationVehicleId: Number(item.id),
-    deckId: Number(deckId.value),
-    // 화면 X/Z(mm)를 DB STERN_40의 횡방향 X 및 선수→선미 Y로 되돌린다.
-    xMm: Math.round(item.zMm),
-    yMm: Math.round(dimensions.value.deckLengthMm / 2 - item.xMm),
-    rotationDeg: 0,
-    isFixed: item.status === 'LOADED' || Boolean(item.locked),
-    loadingOrder: item.loadingOrder ?? null,
-    unloadingOrder: item.unloadingOrder ?? null,
-  }))
+  return placementRevisionRows(items, dimensions.value, deckId.value)
 }
 
 function placementFailure(error) {
   liveError.value = error.response?.data?.detail ?? error.response?.data?.message
-    ?? (error.response ? `배치 요청 실패 · HTTP ${error.response.status}` : '백엔드에 연결할 수 없습니다.')
+    ?? (error.response ? `배치 요청 실패 · HTTP ${error.response.status}` : error.message || '백엔드에 연결할 수 없습니다.')
 }
 
 async function savePlacement(items) {
@@ -485,21 +476,19 @@ async function savePlacement(items) {
   try {
     const plan = liveScene.value?.plan
     const rows = placementRows(items)
-    if (plan?.id && plan.status === 'DRAFT') {
-      livePlanDetail.value = await updatePlacementPlan(plan.id, {
-        revision: Number(plan.revision),
-        placements: rows,
-      })
-    } else {
-      livePlanDetail.value = await createPlacementPlan({
-        voyageStopId: Number(stopId.value),
-        executionMode: plan?.executionMode ?? 'FINAL',
-        placements: rows,
-      })
+    if (!plan?.id || plan.status !== 'DRAFT') {
+      throw new Error('수정할 DRAFT를 먼저 선택해 주세요.')
     }
+    livePlanDetail.value = await createPlacementRevision(plan.id, {
+      revision: Number(plan.revision),
+      placements: rows,
+    })
+    placementPlans.value = [livePlanDetail.value, ...placementPlans.value.filter(
+      entry => Number(entry.id) !== Number(livePlanDetail.value.id),
+    )]
     selectedPlanId.value = livePlanDetail.value?.id ?? liveScene.value?.plan?.id ?? null
     selectedPlanStopId.value = stopId.value
-    placementNotice.value = '배치 초안을 저장했어요.'
+    placementNotice.value = '안전 검증을 통과한 새 배치 초안을 저장했어요.'
     placementValidation.value = null
     reloadScene.value += 1
   } catch (error) {
@@ -668,7 +657,7 @@ async function approvePlacement() {
         </p>
         <VesselDeckPreview
           v-if="dimensions"
-          :key="stopId + ':' + deckId"
+          :key="[liveScene?.vessel?.id, stopId, deckId].join(':')"
           :dimensions="dimensions"
           :vehicles="liveVehicles"
           :trip-id="String(stopId)"

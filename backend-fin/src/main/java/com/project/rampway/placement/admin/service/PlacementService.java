@@ -210,10 +210,37 @@ public class PlacementService {
         var stop = writable(scopeForUpdate(actor, plan(id).stop));
         var current = plan(id);
         requireRevision(current, request.revision);
+        requireDraft(current);
         inputs.lockLayout(stop.vessel);
+        var originalIds = new HashSet<Long>();
+        for (var row : detail(id).path("placements"))
+            originalIds.add(row.path("reservationVehicleId").asLong(-1));
+        var submittedIds = new HashSet<Long>();
+        for (var move : request.placements)
+            if (move != null && move.reservationVehicleId != null) submittedIds.add(move.reservationVehicleId);
+        if (!originalIds.equals(submittedIds) || submittedIds.size() != request.placements.size())
+            throw conflict("PLACEMENT_SET_CHANGED", "Manual edits must retain the original placed vehicles.");
+        // Validate the submitted coordinates before creating or replacing any placement rows.
+        ObjectNode input = recommendationInput(stop, current.mode);
+        ObjectNode draft = input.putObject("plan");
+        var rows = draft.putArray("placements");
+        for (var move : request.placements) {
+            if (move == null || move.rotationDeg == null || move.rotationDeg != 0)
+                throw conflict("UNSUPPORTED_ROTATION", "Only zero-degree rotation is supported.");
+            var row = rows.addObject();
+            row.put("reservationVehicleId", move.reservationVehicleId);
+            row.put("vesselDeckId", move.deckId);
+            row.put("xMm", move.xMm);
+            row.put("yMm", move.yMm);
+            row.put("rotationDeg", move.rotationDeg);
+            row.put("loadingOrder", move.loadingOrder);
+        }
+        JsonNode verdict = engine.request("validate-manual", input);
+        if (!verdict.path("safe").asBoolean(false))
+            throw conflict("PLACEMENT_INVALID", "Manual placement failed safety validation: "
+                    + verdict.path("reason").asString("UNKNOWN"));
         if (newVersion) {
-            return detail(
-                    insert(
+            long revision = insert(
                             actor,
                             stop,
                             current.mode,
@@ -221,12 +248,14 @@ public class PlacementService {
                             null,
                             null,
                             request.placements,
-                            snapshot(stop)));
+                            snapshot(stop));
+            placementPlans.saveValidation(revision, verdict);
+            return detail(revision);
         }
-        requireDraft(current);
         placementPlans.deletePlacements(id);
         saveMoves(stop, id, request.placements, true);
         placementPlans.advanceRevision(id);
+        placementPlans.saveValidation(id, verdict);
         return detail(id);
     }
 
@@ -551,7 +580,10 @@ public class PlacementService {
     private JsonNode validateAndSave(long actor, long id, int revision, boolean approve) {
         // AI 응답 대기 중에는 DB 잠금을 유지하지 않고 저장 직전에 같은 입력인지 다시 확인한다.
         var input = transaction.execute(status -> validationInput(actor, id, revision, approve));
-        JsonNode validation = engine.request("validate", input);
+        boolean manual = false;
+        for (var row : input.path("plan").path("placements"))
+            manual |= row.path("isManuallyModified").asBoolean(false);
+        JsonNode validation = engine.request(manual ? "validate-manual" : "validate", input);
         if (!validation.path("valid").isBoolean()) {
             throw new AdminRequestException(
                     HttpStatus.BAD_GATEWAY,

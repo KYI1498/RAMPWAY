@@ -18,6 +18,7 @@ import {
   validatePreviewPlacement,
 } from './vesselPlacement.js'
 import { normalizeVehicleSpec } from './vehicleModelDefinitions.js'
+import { sceneGeometryKey } from './sceneGeometryKey.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
 
@@ -217,7 +218,7 @@ function syncVehicleDeckPads() {
     })
     updateVehicleWeightSurface(pad, item.actualWeightKg ?? null)
     updateVehicleWeightSurfacePosition(pad, item)
-    pad.visible = showVehicles.value
+    pad.visible = true
   }
 }
 
@@ -672,7 +673,6 @@ function buildFerry() {
     zones: [],
   })
   scene.add(ferry)
-  fitView(false)
 }
 
 function animateRamp(open) {
@@ -909,7 +909,7 @@ function paintAnimatedVehicle(id, item) {
   const pad = vehicleDeckPads.get(id)
   if (pad) {
     updateVehicleWeightSurfacePosition(pad, { ...item, xMm: override.xMm, zMm: override.zMm })
-    pad.visible = showVehicles.value
+    pad.visible = true
   }
   const outline = sequenceHighlightGroup?.children.find(child => child.userData.vehicleId === id)
   if (outline) outline.position.set(override.xMm / 1000, 0.075, override.zMm / 1000)
@@ -1249,6 +1249,7 @@ onMounted(() => {
   scene.add(deckPlane)
 
   buildFerry()
+  fitView(false)
   sequenceHighlightGroup = new Group()
   sequenceHighlightGroup.name = 'BOARDING_UNLOADING_SEQUENCE_HIGHLIGHTS'
   scene.add(sequenceHighlightGroup)
@@ -1276,7 +1277,7 @@ watch(showRoof, visible => {
 })
 
 
-watch([() => props.dimensions, () => props.casing], () => {
+watch(() => sceneGeometryKey(props.dimensions, props.casing), () => {
   if (!scene) return
   buildFerry()
   deckPlane.geometry.dispose()
@@ -1285,7 +1286,7 @@ watch([() => props.dimensions, () => props.casing], () => {
     (props.dimensions?.deckWidthMm ?? FERRY_CONFIG.deckWidthMm) / 1000,
   )
   updateVehicles()
-}, { deep: true })
+})
 
 watch(() => rampState.value === 'OPEN', open => {
   if (!ferry?.userData?.ramp || rampBusy.value) return

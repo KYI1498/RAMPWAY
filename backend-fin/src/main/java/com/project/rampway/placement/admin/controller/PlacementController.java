@@ -101,6 +101,15 @@ public class PlacementController {
         return ResponseEntity.status(201).body(placement.change(actorId(actor), id, body, true));
     }
 
+    // 수동 좌표를 안전 검증한 뒤 원본을 보존하는 새 초안을 저장한다.
+    @PostMapping("/api/placement-plans/{id}/validated-revisions")
+    public ResponseEntity<JsonNode> validatedRevision(
+            @PathVariable @Positive long id,
+            @Valid @RequestBody PlacementService.Revision body,
+            Principal actor) {
+        return ResponseEntity.status(201).body(placement.change(actorId(actor), id, body, true));
+    }
+
     // 검증 입력을 읽은 뒤 DB 트랜잭션 밖에서 AI를 호출하고 최신 revision에만 결과를 반영한다.
     @PostMapping("/api/placement-plans/{id}/validate")
     public ResponseEntity<JsonNode> validate(
