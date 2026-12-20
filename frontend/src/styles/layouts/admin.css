@@ -346,3 +346,64 @@ a.admin-list-row { color: var(--admin-link); font-size: 16px; }
 .admin-dark .amber { background: #493614; color: #ffde88; }
 .admin-dark .purple { background: #352852; color: #decaff; }
 .admin-dark .green { background: #173f39; color: #9fe5c9; }
+
+/* 관리자 화면의 카드와 내부 요소는 같은 간격을 사용한다. */
+.site-admin {
+  --admin-space: 16px;
+  --admin-panel-padding: 20px;
+  --admin-radius: 12px;
+  --admin-sidebar: #0b192c;
+}
+.site-admin .admin-sidebar { background: var(--admin-sidebar); color: #cbd5e1; }
+.site-admin .admin-nav { gap: 4px; }
+.site-admin .admin-nav a { margin: 0; min-height: 44px; }
+.site-admin .admin-workspace { gap: var(--admin-space); }
+.site-admin .admin-panel { padding: var(--admin-panel-padding); border-radius: var(--admin-radius); }
+.site-admin .admin-panel > h2, .site-admin .admin-panel-heading { margin-bottom: var(--admin-space); }
+.site-admin .admin-panel-heading h2 { margin-bottom: 0; }
+.site-admin .admin-metrics, .site-admin .admin-primary, .site-admin .admin-secondary,
+.site-admin .admin-section-grid, .site-admin .admin-live-dashboard { gap: var(--admin-space); }
+.admin-live-dashboard { display: grid; min-width: 0; }
+.admin-dashboard-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; color: rgb(var(--v-theme-muted)); }
+.site-admin .admin-dashboard .admin-metrics { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
+.site-admin .admin-dashboard .admin-metric { margin: 0; min-height: 112px; }
+.site-admin .admin-dashboard .admin-primary, .site-admin .admin-dashboard .admin-secondary { align-items: stretch; }
+.site-admin .admin-dashboard .admin-panel { min-width: 0; }
+.admin-chart-row { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; }
+.admin-donut { width: clamp(110px, 15vw, 180px); flex: 0 0 auto; }
+.admin-chart-legend { display: grid; gap: 8px; flex: 1; min-width: 130px; }
+.admin-chart-legend > div, .admin-chart-bar { display: flex; align-items: center; gap: 10px; }
+.admin-chart-legend i { width: 12px; height: 12px; border-radius: 3px; flex: 0 0 auto; }
+.admin-chart-legend strong { margin-left: auto; }
+.admin-chart-bar { min-height: 32px; }
+.admin-chart-bar > span { flex: 0 0 105px; }
+.admin-chart-bar > div { flex: 1; height: 12px; border-radius: 8px; background: var(--admin-tint); overflow: hidden; }
+.admin-chart-bar i { display: block; height: 100%; border-radius: inherit; background: #2563eb; }
+.site-admin .admin-table-scroll table { font-size: 16px; text-align: center; }
+.site-admin .admin-table-scroll :is(th, td) { text-align: center; padding: 12px var(--admin-cell-inset); }
+.site-admin .admin-row-actions { gap: 10px; }
+.site-admin :is(.admin-action, .admin-outline) { min-height: 44px; padding: 8px 14px; font-size: 15px; }
+.site-admin .admin-list { margin: 0; padding: 0; list-style: none; }
+.site-admin .admin-list-row { min-height: 48px; }
+.site-admin .admin-filters { gap: 12px; }
+.site-admin .admin-detail-fields > div { padding-block: 12px; }
+@media (max-width: 680px) {
+  .site-admin { --admin-panel-padding: 14px; --admin-space: 12px; }
+  .site-admin .admin-dashboard .admin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site-admin .admin-dashboard .admin-metric { min-height: 84px; }
+  .admin-chart-bar > span { flex-basis: 90px; }
+}
+
+/* 태블릿과 휴대폰에서는 상세를 아래로 배치하고 넓은 표만 가로로 스크롤한다. */
+@media (max-width: 1100px) {
+  .site-admin .admin-with-detail { grid-template-columns: minmax(0, 1fr); }
+  .site-admin .admin-filters { flex-wrap: wrap; }
+  .site-admin .admin-filters .admin-search { min-width: min(280px, 100%); }
+}
+@media (max-width: 680px) {
+  .site-admin .admin-workspace { min-width: 0; }
+  .site-admin .admin-filters > label { flex: 1 1 140px; min-width: 0; }
+  .site-admin .admin-filters :is(input, select) { max-width: 100%; }
+  .site-admin .admin-panel-heading { flex-wrap: wrap; gap: 8px; }
+  .site-admin .admin-table-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+}

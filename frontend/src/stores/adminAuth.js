@@ -9,6 +9,9 @@ export const ADMIN_ROUTES = Object.freeze({
   SUPER_ADMIN: 'super-admin',
 })
 
+const tokenKey = 'rampway-admin-access-token'
+const expiryKey = 'rampway-admin-access-expires-at'
+
 export const useAdminAuthStore = defineStore('adminAuth', () => {
   const loginId = ref(null)
   const memberId = ref(null)
@@ -25,13 +28,17 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     return { name: ADMIN_ROUTES[role.value] ?? 'login' }
   }
 
-  function clearSession() {
+  function clearSession(persist = true) {
     loginId.value = null
     memberId.value = null
     role.value = null
     scope.value = null
     accessToken.value = null
     expiresAt = 0
+    if (persist) {
+      sessionStorage.removeItem(tokenKey)
+      sessionStorage.removeItem(expiryKey)
+    }
   }
 
   async function loadSession() {
@@ -42,6 +49,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     })
     if (!Object.hasOwn(ADMIN_ROUTES, data.role)) throw new Error('Invalid administrator role')
     memberId.value = data.memberId
+    loginId.value = data.loginId ?? loginId.value
     role.value = data.role
     scope.value = data.scope
     return data
@@ -57,11 +65,30 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     scope.value = data.scope
     accessToken.value = data.accessToken
     expiresAt = Date.now() + data.expiresIn * 1000
+    sessionStorage.setItem(tokenKey, data.accessToken)
+    sessionStorage.setItem(expiryKey, String(expiresAt))
     try {
       await loadSession()
     } catch (error) {
       clearSession()
       throw error
+    }
+  }
+
+  async function restoreSession() {
+    const token = sessionStorage.getItem(tokenKey)
+    const expiry = Number(sessionStorage.getItem(expiryKey))
+    if (!token || !Number.isFinite(expiry) || expiry <= Date.now()) {
+      clearSession()
+      return
+    }
+    accessToken.value = token
+    expiresAt = expiry
+    try {
+      await loadSession()
+    } catch (error) {
+      // 연결 실패 때 저장된 세션은 남겨 다음 새로고침에서 다시 확인한다.
+      clearSession([401, 403].includes(error.response?.status))
     }
   }
 
@@ -81,5 +108,5 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   }
 
   return { loginId, memberId, role, scope, adminAccessToken, destination,
-    clearSession, loadSession, acceptSession, hasRole, endSession }
+    clearSession, loadSession, acceptSession, restoreSession, hasRole, endSession }
 })

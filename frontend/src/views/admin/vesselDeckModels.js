@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  CanvasTexture,
   EdgesGeometry,
   ExtrudeGeometry,
   Group,
@@ -8,6 +9,8 @@ import {
   Mesh,
   MeshStandardMaterial,
   Shape,
+  Sprite,
+  SpriteMaterial,
 } from 'three';
 
 import {
@@ -306,7 +309,7 @@ export const DECK_HEIGHT_ZONES = Object.freeze([
 // 5. DB 제한구역 좌표 변환
 // ==================================================
 
-function resolveLayoutRectangle(
+export function resolveLayoutRectangle(
   dimensions,
   zone,
 ) {
@@ -827,13 +830,54 @@ function addStern40Markers(
     mesh.material.depthWrite = opacity === 1;
   }
 
-  // 선수 이동구역 및 기타 실제 제한구역
+  // 주차 금지 구역은 면을 칠하지 않고 경계와 라벨만 표시한다.
   for (const zone of layout.restricted_zones ?? []) {
-    mark(
-      zone,
-      0xfbbf24,
-      0.4,
+    const bounds = resolveLayoutRectangle(dimensions, zone);
+    if (!bounds) continue;
+    const outline = new LineSegments(
+      new EdgesGeometry(new BoxGeometry(
+        (bounds.maxX - bounds.minX) / 1000,
+        0.025,
+        (bounds.maxZ - bounds.minZ) / 1000,
+      )),
+      new LineBasicMaterial({ color: 0xef4444 }),
     );
+    outline.name = `${zone.id ?? 'NO_PARKING'}_OUTLINE`;
+    outline.position.set(
+      (bounds.minX + bounds.maxX) / 2000,
+      0.045,
+      (bounds.minZ + bounds.maxZ) / 2000,
+    );
+    ferry.add(outline);
+
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 96;
+      const context = canvas.getContext('2d');
+      if (context) {
+        context.fillStyle = 'rgba(255,255,255,0.88)';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.font = 'bold 42px sans-serif';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillStyle = '#dc2626';
+        context.fillText('주차 금지', canvas.width / 2, canvas.height / 2);
+        const label = new Sprite(new SpriteMaterial({
+          map: new CanvasTexture(canvas),
+          transparent: true,
+          depthWrite: false,
+        }));
+        label.name = `${zone.id ?? 'NO_PARKING'}_LABEL`;
+        label.position.set(
+          (bounds.minX + bounds.maxX) / 2000,
+          0.09,
+          (bounds.minZ + bounds.maxZ) / 2000,
+        );
+        label.scale.set(Math.min((bounds.maxX - bounds.minX) / 1000 * 0.72, 5), 0.9, 1);
+        ferry.add(label);
+      }
+    }
   }
 
   // 실제 장애물
@@ -915,43 +959,34 @@ function addDeckZoneMarkers(
   const halfWidth =
     dimensions.deckWidthMm / 2000;
 
-  const maneuver = box(
-    ferry,
-
-    bow - maneuverStart,
-
-    0.012,
-    halfWidth * 2,
-
-    0xfbbf24,
-
-    (bow + maneuverStart) / 2,
-
-    0.018,
-    0,
+  const marker = new LineSegments(
+    new EdgesGeometry(new BoxGeometry(bow - maneuverStart, 0.025, halfWidth * 2)),
+    new LineBasicMaterial({ color: 0xef4444 }),
   );
+  marker.name = 'BOW_MANEUVER_NO_PARKING_OUTLINE';
+  marker.position.set((bow + maneuverStart) / 2, 0.045, 0);
+  ferry.add(marker);
 
-  maneuver.name = 'BOW_MANEUVER_ZONE';
-
-  maneuver.material.transparent = true;
-  maneuver.material.opacity = 0.28;
-  maneuver.material.depthWrite = false;
-
-  maneuver.castShadow = false;
-
-  const marker = box(
-    ferry,
-    0.07,
-    0.014,
-    halfWidth * 2,
-    0xb45309,
-    maneuverStart,
-    0.034,
-    0,
-  );
-
-  marker.name = 'BOW_MANEUVER_BOUNDARY';
-  marker.castShadow = false;
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 96;
+    const context = canvas.getContext('2d');
+    if (context) {
+      context.fillStyle = 'rgba(255,255,255,0.88)';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.font = 'bold 42px sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillStyle = '#dc2626';
+      context.fillText('주차 금지', canvas.width / 2, canvas.height / 2);
+      const label = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), transparent: true, depthWrite: false }));
+      label.position.set((bow + maneuverStart) / 2, 0.09, 0);
+      label.scale.set(Math.min((bow - maneuverStart) * 0.55, 5), 0.9, 1);
+      label.name = 'BOW_MANEUVER_NO_PARKING_LABEL';
+      ferry.add(label);
+    }
+  }
 }
 
 
@@ -1029,7 +1064,7 @@ function createCoveredDeckRoof(
   );
 
   roofMesh.material.transparent = true;
-  roofMesh.material.opacity = 0.22;
+  roofMesh.material.opacity = 0.72;
   roofMesh.material.depthWrite = false;
 
   roofMesh.castShadow = false;
@@ -1038,6 +1073,47 @@ function createCoveredDeckRoof(
   roof.visible = false;
 
   return roof;
+}
+
+function createSternSideStairs(ferry, dimensions) {
+  const deckLength = dimensions.deckLengthMm / 1000;
+  const deckWidth = dimensions.deckWidthMm / 1000;
+  const group = new Group();
+  group.name = 'STERN_SIDE_STAIRS';
+  const stepCount = 7;
+  const stairLength = 2.45;
+  const stepDepth = stairLength / stepCount;
+  const sideOffset = Math.max(0.8, deckWidth / 2 - 1.05);
+
+  // 선미 양쪽의 계단은 모델의 선미 방향에 맞춰 갑판 가장자리에 둔다.
+  for (const side of [-1, 1]) {
+    for (let index = 0; index < stepCount; index += 1) {
+      const rise = 0.13 + index * 0.105;
+      const step = box(
+        group,
+        stepDepth * 1.04,
+        rise,
+        0.92,
+        index % 2 ? 0x94a3b8 : 0x64748b,
+        -deckLength / 2 + 0.25 + (index + 0.5) * stepDepth,
+        rise / 2 + 0.025,
+        side * sideOffset,
+      );
+      step.name = `STERN_STAIR_${side}_${index + 1}`;
+    }
+    box(
+      group,
+      0.52,
+      0.08,
+      1.05,
+      0x475569,
+      -deckLength / 2 + stairLength + 0.12,
+      0.78,
+      side * sideOffset,
+    );
+  }
+  ferry.add(group);
+  return group;
 }
 
 
@@ -1237,6 +1313,7 @@ function createFerryRampBow(
   ferry,
   dimensions,
   bowX,
+  open = false,
 ) {
   const ramp = new Group();
 
@@ -1281,7 +1358,7 @@ function createFerryRampBow(
     0.16,
     rampWidth,
     0x64748b,
-    0,
+    rampLength / 2,
     0,
     0,
   );
@@ -1306,7 +1383,7 @@ function createFerryRampBow(
     ramp,
     arrow,
     0xffffff,
-    0,
+    rampLength / 2,
     0.09,
     0,
   );
@@ -1335,7 +1412,7 @@ function createFerryRampBow(
           ? 0xfacc15
           : 0x1e293b,
 
-        end * (rampLength / 2 - 0.25),
+        rampLength / 2 + end * (rampLength / 2 - 0.25),
 
         0.09,
 
@@ -1355,7 +1432,7 @@ function createFerryRampBow(
       0.18,
       0.18,
       0xfacc15,
-      0,
+      rampLength / 2,
       0.14,
 
       side * (rampWidth / 2 - 0.09),
@@ -1364,17 +1441,23 @@ function createFerryRampBow(
 
   // 선수 중앙에 배치
   ramp.position.set(
-    bowX + rampLength / 2 - 0.1,
-    -0.28,
+    bowX,
+    0,
     0,
   );
 
-  ramp.rotation.z = -0.11;
+  const openRotationZ = -0.18;
+  const closedRotationZ = Math.PI * 0.46;
+  ramp.rotation.z = open ? openRotationZ : closedRotationZ;
 
   ramp.userData = {
     visualOnly: true,
     lengthMm: rampLength * 1000,
     widthMm: rampWidth * 1000,
+    hingeX: bowX,
+    approachLengthMm: approachLength * 1000,
+    openRotationZ,
+    closedRotationZ,
   };
 
   ferry.add(ramp);
@@ -1423,6 +1506,7 @@ function createRealScaleFerry(
   casingConfig,
   compactBow = true,
   dimensions = FERRY_CONFIG,
+  rampOpen = false,
 ) {
   const ferry = new Group();
 
@@ -1610,6 +1694,9 @@ function createRealScaleFerry(
     loadingDeck.rotation.x = -Math.PI / 2;
   }
 
+  // 양쪽 선미 계단은 배 외형의 기본 요소라 DB 형식과 무관하게 유지한다.
+  createSternSideStairs(ferry, dimensions);
+
   // 중앙 케이싱 DB 좌표 확인
   const casingGeometry = resolveCasingGeometry(
     dimensions,
@@ -1672,6 +1759,7 @@ function createRealScaleFerry(
     ferry,
     dimensions,
     bowX,
+    rampOpen,
   );
 
   const deckAreaM2 = dimensions.boundary
@@ -2109,6 +2197,7 @@ export function createFerry(options = {}) {
       : options.compactBow !== false,
 
     options.dimensions ?? FERRY_CONFIG,
+    options.rampOpen === true,
   );
 
   setCoveredDeckVisible(

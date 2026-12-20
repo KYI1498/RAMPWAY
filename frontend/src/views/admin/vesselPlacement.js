@@ -11,6 +11,7 @@ import {
   CASING_CONFIG,
   FERRY_CONFIG,
   casingExclusionBounds,
+  resolveLayoutRectangle,
   validateDeckHeightPlacement,
 } from './vesselDeckModels.js';
 
@@ -493,25 +494,69 @@ export function validatePreviewPlacement(
   }
 
   // 기존 갑판 경계 검증 유지
-  const height =
-    validateDeckHeightPlacement(candidate);
+  const dimensions = options.dimensions ?? FERRY_CONFIG;
+  const height = validateDeckHeightPlacement(candidate, dimensions);
 
   if (!height.valid) {
     return height.status;
   }
 
   // 중앙 케이싱 및 안전 이격 구역
+  const databaseObstacles = dimensions.layout?.obstacles ?? [];
+  const casingObstacle = databaseObstacles.find(obstacle =>
+    /CASING|STAIR|케이싱|계단/i.test(`${obstacle.id ?? ''} ${obstacle.type ?? ''} ${obstacle.name ?? ''}`),
+  );
+  const databaseCasingBounds = casingObstacle?.exclusion_zone
+    ? resolveLayoutRectangle(dimensions, casingObstacle.exclusion_zone)
+    : null;
   const casing = {
     ...CASING_CONFIG,
     ...options.casing,
   };
 
-  const casingExclusion = rectangle(
-    casingExclusionBounds(casing),
-  );
+  const casingExclusion = databaseCasingBounds
+    ? rectangle(databaseCasingBounds)
+    : rectangle(casingExclusionBounds(casing));
 
   if (overlaps(footprint, casingExclusion)) {
     return 'CASING';
+  }
+
+  // DB의 실제 갑판 다각형과 외벽 600mm 이격을 차량 전체 외곽으로 검사한다.
+  if (dimensions.boundary?.length >= 3) {
+    const deckPolygon = dimensions.boundary.map(([x, z]) => [x * 1000, z * 1000]);
+    const inside = ([x, z]) => {
+      let result = false;
+      for (let i = 0, j = deckPolygon.length - 1; i < deckPolygon.length; j = i++) {
+        const [xi, zi] = deckPolygon[i];
+        const [xj, zj] = deckPolygon[j];
+        const crosses = ((zi > z) !== (zj > z))
+          && (x < ((xj - xi) * (z - zi)) / (zj - zi) + xi);
+        if (crosses) result = !result;
+      }
+      return result;
+    };
+    if (!footprint.every(inside)) return 'OUTSIDE_DECK';
+    if (polygonDistance(footprint, deckPolygon) + EPSILON < FERRY_CONFIG.minimumVehicleGapMm) {
+      return 'WALL_CLEARANCE';
+    }
+  }
+
+  // 최종 정차 위치가 DB 주차 금지 구역과 겹치지 않게 한다. 이동 경로 자체는 막지 않는다.
+  for (const zone of options.allowTransitZones
+    ? []
+    : dimensions.layout?.restricted_zones ?? []) {
+    const bounds = resolveLayoutRectangle(dimensions, zone);
+    if (bounds && overlaps(footprint, rectangle(bounds))) return 'NO_PARKING_ZONE';
+  }
+
+  // DB에 별도 계단·시설 안전 구역이 있으면 실제 외곽 기준으로 적용한다.
+  for (const obstacle of databaseObstacles) {
+    if (obstacle === casingObstacle) continue;
+    const safety = obstacle.exclusion_zone
+      ? resolveLayoutRectangle(dimensions, obstacle.exclusion_zone)
+      : resolveLayoutRectangle(dimensions, obstacle);
+    if (safety && overlaps(footprint, rectangle(safety))) return 'OBSTACLE';
   }
 
   // DB에서 전달되는 추가 제한 구역

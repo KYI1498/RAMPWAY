@@ -9,8 +9,9 @@ async function requireAdmin(role) {
   try {
     await admin.loadSession()
     return admin.hasRole(role) ? true : admin.destination()
-  } catch {
-    admin.clearSession()
+  } catch (error) {
+    // 네트워크 장애에서는 저장된 토큰을 지우지 않아 다시 연결할 수 있게 한다.
+    admin.clearSession([401, 403].includes(error.response?.status))
     return { name: 'login' }
   }
 }

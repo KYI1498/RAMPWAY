@@ -1,10 +1,14 @@
 <script setup>
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { adminList, adminError, dateLabel } from '../../services/adminData'
+import { downloadAdminCsv } from '../../services/adminCsv'
 import { useRoute } from 'vue-router'
 import { VIcon } from 'vuetify/components'
 import AdminLayout from './AdminLayout.vue'
+import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import AdminSectionView from './AdminSectionView.vue'
+import AdminReports from './AdminReports.vue'
 import { useAdminReservations } from './adminReservations'
 
 const route = useRoute()
@@ -16,6 +20,7 @@ const menu = [
   { id: 'payments', label: '결제·환불', icon: 'mdi-credit-card-outline' },
   { id: 'accounts', label: '관리자·권한', icon: 'mdi-account-group-outline' },
   { id: 'audit', label: '감사 로그', icon: 'mdi-text-box-outline' },
+  { id: 'reports', label: '통계 보고서', icon: 'mdi-chart-box-outline' },
 ]
 const metrics = computed(() => [
   { label: '오늘 운항', value: '8편', section: 'voyages', icon: 'mdi-ferry', tone: 'blue' },
@@ -28,49 +33,50 @@ const tasks = computed(() => [
   { label: '담당 배정', value: '2건', section: 'accounts', filter: '미배정' },
   { label: '운항 지연', value: '1편', section: 'voyages', filter: '지연' },
 ])
-const voyages = [
-  { id: 'V-001', time: '08:00', route: '인천 → 자월', ship: '램프웨이 1호', bookings: '96 / 180', status: '운항 완료' },
-  { id: 'V-002', time: '10:30', route: '인천 → 자월', ship: '램프웨이 1호', bookings: '72 / 180', status: '정상' },
-  { id: 'V-003', time: '11:30', route: '인천 → 승봉', ship: '램프웨이 2호', bookings: '115 / 180', status: '지연' },
-  { id: 'V-004', time: '14:30', route: '인천 → 대이작', ship: '램프웨이 1호', bookings: '88 / 180', status: '출항 예정' },
-]
-const accounts = [
-  { id: 'admin_site', name: '김*진', role: '사이트 관리자', assignment: '전체 사이트', status: '정상', date: '2026.12.14 09:21' },
-  { id: 'admin_field', name: '박*호', role: '현장 관리자', assignment: '인천항', status: '정상', date: '2026.12.14 08:57' },
-  { id: 'admin_ship', name: '이*영', role: '선박 관리자', assignment: '램프웨이 1호', status: '정상', date: '2026.12.14 08:43' },
-  { id: 'admin_root', name: '최*민', role: '최고 관리자', assignment: '전체 운영', status: '정상', date: '2026.12.14 09:36' },
-  { id: 'admin_field_02', name: '윤*호', role: '현장 관리자', assignment: '미배정', status: '정상', date: '—' },
-  { id: 'admin_ship_02', name: '정*수', role: '선박 관리자', assignment: '미배정', status: '정상', date: '—' },
-]
-const logs = [
-  { id: 'A-001', account: 'admin_field', date: '2026.12.14 14:23', actor: 'adm*****', type: '담당 배정', detail: '현장 담당을 인천항으로 변경했어요.' },
-  { id: 'A-002', account: '', date: '2026.12.14 11:07', actor: 'adm*****', type: '환불 승인', detail: '예약 RW-20261213-0182의 환불을 승인했어요.' },
-  { id: 'A-003', account: 'admin_field', date: '2026.12.10 09:17', actor: 'adm*****', type: '권한 변경', detail: '현장 관리자 권한을 부여했어요.' },
-]
-const notifications = [
-  '환불 요청이 접수됐어요.',
-  '담당 배정이 필요한 관리자 계정이 있어요.',
-  '인천 → 승봉 운항이 지연됐어요.',
-]
+const voyages = ref([])
+const accounts = ref([])
+const logs = ref([])
+const loadError = ref('')
+const roles = computed(() => [...new Set(accounts.value.map(account => account.role))])
+onMounted(async () => {
+  await reservations.load()
+  const results = await Promise.allSettled([
+    adminList('/voyages', { view: 'CATALOG' }), adminList('/managers'), adminList('/access-audits'),
+  ])
+  if (results[0].status === 'fulfilled') voyages.value = results[0].value.map(r => ({
+    ...r, id: String(r.id ?? r.voyageId), time: r.scheduledDepartureAt ?? '—',
+    route: r.voyageNumber ?? '—', ship: r.vesselName ?? '—', bookings: '—', status: r.status,
+  }))
+  if (results[1].status === 'fulfilled') accounts.value = results[1].value.map(r => ({
+    ...r, id: String(r.id), assignment: '—', date: '—',
+    role: ({ ADMIN: '사이트 관리자', FIELD_MANAGER: '현장 관리자', VESSEL_MANAGER: '선박 관리자', SUPER_ADMIN: '최고 관리자' })[r.role] ?? r.role,
+    status: ({ ACTIVE: '정상', SUSPENDED: '정지' })[r.status] ?? r.status,
+  }))
+  if (results[2].status === 'fulfilled') logs.value = results[2].value.map(r => ({
+    ...r, id: String(r.id), account: String(r.targetMemberId), date: dateLabel(r.createdAt),
+    actor: String(r.actorId), type: r.action, detail: JSON.stringify(r.afterValue ?? {}),
+  }))
+  loadError.value = results.filter(r => r.status === 'rejected').map(r => adminError(r.reason)).join(' · ')
+})
 const voyageColumns = [['time', '출항'], ['route', '항로'], ['ship', '선박'], ['bookings', '예매'], ['status', '상태']]
 const auditColumns = [['date', '일시'], ['actor', '관리자'], ['type', '작업 유형'], ['detail', '내용']]
 const pages = computed(() => ({
-  voyages: { title: '전체 운항 현황', filter: '운항 상태', field: 'status', columns: voyageColumns, rows: voyages },
+  voyages: { title: '전체 운항 현황', filter: '운항 상태', field: 'status', columns: voyageColumns, rows: voyages.value },
   payments: {
     title: '결제·환불 목록',
     filter: '환불 상태',
     field: 'refund',
-    columns: [['id', '예약번호'], ['route', '항로'], ['amount', '결제 금액'], ['payment', '결제 상태'], ['refund', '환불 상태']],
-    rows: reservations.rows,
+    columns: [['id', '환불 번호'], ['paymentId', '결제 번호'], ['amount', '취소 금액'], ['refundAmount', '환불 금액'], ['refund', '환불 상태']],
+    rows: reservations.refunds,
   },
   accounts: {
     title: '관리자 목록',
     filter: '담당 범위',
     field: 'assignment',
     columns: [['id', '관리자 ID'], ['name', '이름'], ['role', '역할'], ['assignment', '담당 범위'], ['status', '상태'], ['date', '최근 접속']],
-    rows: accounts,
+    rows: accounts.value,
   },
-  audit: { title: '감사 로그', filter: '작업 유형', field: 'type', columns: auditColumns, rows: logs },
+  audit: { title: '감사 로그', filter: '작업 유형', field: 'type', columns: auditColumns, rows: logs.value },
 }))
 const active = computed(() => menu.find(item => item.id === route.query.section) ?? menu[0])
 const page = computed(() => pages.value[active.value.id])
@@ -80,7 +86,6 @@ const filter = ref('')
 const roleFilter = ref('')
 const selectedId = ref('')
 const feedback = ref('')
-const roles = [...new Set(accounts.map(account => account.role))]
 const options = computed(() => page.value
   ? [...new Set(page.value.rows.map(row => row[page.value.field]))]
   : [])
@@ -98,10 +103,10 @@ const selected = computed(() => rows.value.find(row => row.id === selectedId.val
 const isAccounts = computed(() => active.value.id === 'accounts')
 const isPayments = computed(() => active.value.id === 'payments')
 const hasDetail = computed(() => isAccounts.value || isPayments.value)
-const history = computed(() => logs.filter(log => log.account === selected.value?.id))
+const history = computed(() => logs.value.filter(log => log.account === selected.value?.id))
 const detailFields = computed(() => isAccounts.value
   ? [['role', '역할'], ['status', '상태'], ['assignment', '담당 범위'], ['date', '최근 접속']]
-  : [['status', '예약 상태'], ['payment', '결제 상태'], ['refund', '환불 상태'], ['amount', '결제 금액'], ['fee', '취소 수수료'], ['refundAmount', '환불 금액']])
+  : [['refund', '환불 상태'], ['paymentId', '결제 번호'], ['amount', '취소 금액'], ['fee', '취소 수수료'], ['refundAmount', '환불 금액']])
 
 watch([() => active.value.id, () => route.query.filter, () => route.query.search], ([, value, search]) => {
   filter.value = options.value.includes(value) ? value : ''
@@ -130,16 +135,15 @@ function pending(action) {
   feedback.value = action + ' 기능은 서버 연동 준비 중이에요.'
 }
 
-function completeRefund(row) {
+async function completeRefund(row) {
   try {
-    reservations.completeRefund(row.id)
-  } catch {
-    feedback.value = '환불 상태를 브라우저에 저장하지 못했어요.'
-    return
-  }
-  filter.value = ''
-  selectedId.value = row.id
-  feedback.value = '미리보기에서 환불 처리를 완료했어요.'
+    await reservations.completeRefund(row.refundId)
+    filter.value = ''
+    feedback.value = '환불 처리 결과를 갱신했어요.'
+  } catch (e) { feedback.value = adminError(e) }
+}
+function exportCsv() {
+  if (page.value) downloadAdminCsv('rampway-' + active.value.id, page.value.columns, rows.value)
 }
 </script>
 
@@ -152,6 +156,8 @@ function completeRefund(row) {
     :notifications="notifications"
     :destination="destination"
   >
+    <AdminLiveDashboard v-if="active.id === 'dashboard'" kind="super" :destination="destination" />
+    <template v-else>
     <template v-if="active.id === 'dashboard'">
       <div class="admin-metrics">
         <RouterLink v-for="metric in metrics" :key="metric.label" class="admin-panel admin-metric" :to="destination(metric.section, metric.filter)">
@@ -209,6 +215,7 @@ function completeRefund(row) {
       </section>
     </template>
 
+    <AdminReports v-else-if="active.id === 'reports'" />
     <AdminSectionView v-else-if="active.id === 'reservations'" section="reservations" />
 
     <template v-else-if="page">
@@ -232,11 +239,15 @@ function completeRefund(row) {
         <button v-if="isAccounts" class="admin-action" type="button" @click="pending('관리자 등록')">관리자 등록</button>
       </div>
 
+      <p v-if="loadError || (isPayments && reservations.refundError)" class="admin-panel" role="alert">{{ loadError || reservations.refundError }}</p>
       <p v-if="feedback" class="admin-panel admin-feedback" role="status">{{ feedback }}</p>
 
       <div class="admin-section-grid" :class="{ 'admin-with-detail': hasDetail && selected }">
         <section class="admin-panel">
-          <h2>{{ page.title }} <small>{{ rows.length }}건</small></h2>
+          <div class="admin-panel-heading">
+            <h2>{{ page.title }} <small>{{ rows.length }}건</small></h2>
+            <button class="admin-outline" :disabled="!rows.length" @click="exportCsv">CSV 다운로드</button>
+          </div>
           <div class="admin-table-scroll">
             <table>
               <thead><tr><th v-for="[key, label] in page.columns" :key="key" :data-column="key" scope="col">{{ label }}</th></tr></thead>
@@ -290,9 +301,8 @@ function completeRefund(row) {
         </section>
       </div>
     </template>
+    </template>
   </AdminLayout>
 </template>
 
-<style scoped>
-.super-admin-actions { margin-top: 16px; }
-</style>
+<style scoped src="../../styles/pages/admin/super.css"></style>

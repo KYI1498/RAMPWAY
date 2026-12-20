@@ -3,10 +3,11 @@ import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { VIcon } from 'vuetify/components'
-import { adminPages, sampleMemberHistory } from './admin-pages'
+import { adminPages } from './admin-pages'
+import { adminRequest, adminList, adminError, dateLabel } from '../../services/adminData'
+import { downloadAdminCsv } from '../../services/adminCsv'
 import { useAdminInquiries } from './adminInquiries'
 import { useAdminReservations } from './adminReservations'
-import { getResourceAttachment, removeResourceAttachment, saveResourceAttachment } from './resourceAttachments'
 
 const props = defineProps({ section: { type: String, required: true } })
 const route = useRoute()
@@ -15,12 +16,43 @@ const inquiries = useAdminInquiries()
 const reservations = useAdminReservations()
 const postKinds = {
   faq: { label: 'FAQ', bodyLabel: '답변', bodyKey: 'answer', initial: { category: '', status: '비공개' } },
-  notices: { label: '공지사항', bodyLabel: '본문', bodyKey: 'body', initial: { status: '초안', pinned: '—', views: 0 } },
-  resources: { label: '자료', bodyLabel: '자료 설명', bodyKey: 'body', initial: { status: '초안', attachment: '', downloads: 0 } },
+  notices: { label: '공지사항', bodyLabel: '본문', bodyKey: 'body', initial: { status: '초안', category: '기타' } },
+  resources: { label: '자료', bodyLabel: '자료 설명', bodyKey: 'body', initial: { status: '초안', category: '기타', attachment: '' } },
 }
 const postKind = computed(() => postKinds[props.section])
-const postStorageKey = `rampway-admin-${props.section}-preview`
-const postRows = ref(loadPostRows())
+const postRows = ref([])
+const liveMembers = ref([])
+const apiError = ref('')
+const loading = ref(false)
+const detailRequest = ref(0)
+const reservationDetail = ref(null)
+const postPath = () => '/' + (props.section === 'faq' ? 'faqs' : props.section)
+const postStatus = { DRAFT: '초안', PUBLISHED: '게시 중', HIDDEN: '비공개' }
+function normalizePost(row) {
+  const attachment = row.attachments?.[0]
+  return { ...row, id: String(row.id), title: row.question ?? row.title,
+    body: row.content ?? '', answer: row.answer ?? '',
+    status: props.section === 'faq' ? (row.status === 'PUBLISHED' ? '공개' : '비공개') : postStatus[row.status],
+    date: dateLabel(row.createdAt), attachment: attachment?.fileName ?? '',
+    attachmentId: attachment?.id, pinned: '—', views: '—', downloads: '—' }
+}
+async function loadSection() {
+  loading.value = true
+  apiError.value = ''
+  try {
+    if (postKind.value) postRows.value = (await adminList(postPath())).map(normalizePost)
+    else if (props.section === 'inquiries') { await inquiries.load(); apiError.value = inquiries.error }
+    else if (props.section === 'members') {
+      liveMembers.value = (await adminList('/members', { role: 'USER' })).map(row => ({
+        ...row, id: String(row.id), phone: row.phoneNumber ?? '—', date: '—',
+        status: ({ ACTIVE: '정상', SUSPENDED: '정지', WITHDRAWN: '탈퇴' })[row.status] ?? row.status,
+      }))
+    } else if (props.section === 'reservations') { await reservations.load(); apiError.value = reservations.error || (isRefunds.value ? reservations.refundError : '') }
+  } catch (e) { apiError.value = adminError(e) }
+  finally { loading.value = false }
+}
+watch(() => props.section, loadSection, { immediate: true })
+
 const postDialog = ref(null)
 const postDraft = ref(null)
 const attachmentFile = ref(null)
@@ -28,8 +60,6 @@ const attachmentError = ref('')
 const savingPost = ref(false)
 const postDeleteDialog = ref(null)
 const postToDelete = ref(null)
-const memberStatusKey = 'rampway-admin-member-status-preview'
-const memberStatuses = ref(loadMemberStatuses())
 const memberStatusDialog = ref(null)
 const memberStatusTarget = ref(null)
 const memberStatusError = ref('')
@@ -37,12 +67,9 @@ const page = computed(() => {
   const definition = adminPages[props.section]
   if (postKind.value) return { ...definition, rows: postRows.value }
   if (props.section === 'inquiries') return { ...definition, rows: inquiries.rows }
-  if (props.section === 'reservations') return { ...definition, rows: reservations.rows }
-  if (props.section === 'members') {
-    return { ...definition, rows: definition.rows.map(row => ({
-      ...row, status: memberStatuses.value[row.id] ?? row.status,
-    })) }
-  }
+  if (props.section === 'reservations') return isRefunds.value
+    ? { ...definition, rows: reservations.refunds } : { ...definition, rows: reservations.rows }
+  if (props.section === 'members') return { ...definition, rows: liveMembers.value }
   return definition
 })
 const bookingTabs = [
@@ -96,7 +123,14 @@ const paymentOptions = computed(() => [...new Set(reservations.rows.map(row => r
 const hasDates = computed(() => ['reservations', 'members'].includes(props.section))
 const hasDetails = computed(() => Boolean(postKind.value) || ['reservations', 'inquiries', 'members'].includes(props.section))
 const isRefunds = computed(() => props.section === 'reservations' && tab.value === 'refunds')
-const columns = computed(() => page.value.columns.filter(([key]) => key !== 'refund' || isRefunds.value))
+const columns = computed(() => {
+  if (isRefunds.value) return [['id', '환불 번호'], ['paymentId', '결제 번호'], ['amount', '취소 금액'], ['refundAmount', '환불 금액'], ['refund', '환불 상태'], ['date', '요청일']]
+  if (props.section === 'members') return [['id', '회원번호'], ['name', '이름'], ['email', '이메일'], ['role', '역할'], ['status', '회원 상태']]
+  if (props.section === 'notices') return [['title', '제목'], ['category', '분류'], ['status', '게시 상태'], ['date', '등록일']]
+  if (props.section === 'resources') return [['title', '제목'], ['category', '분류'], ['status', '게시 상태'], ['date', '등록일']]
+  if (props.section === 'reservations') return [['reservationNumber', '예약번호'], ['kind', '예약 구분'], ['name', '예약자'], ['date', '예약일'], ['status', '예약 상태']]
+  return page.value.columns.filter(([key]) => key !== 'refund' && !(props.section === 'reservations' && key === 'payment'))
+})
 const dateError = computed(() => startDate.value && endDate.value && startDate.value > endDate.value)
 const rows = computed(() => {
   if (dateError.value) return []
@@ -105,7 +139,7 @@ const rows = computed(() => {
   return page.value.rows.filter(row => {
     if (props.section === 'reservations') {
       if (tab.value === 'cancellations' && row.status !== '취소 요청') return false
-      if (isRefunds.value && row.refund === '해당 없음') return false
+
       if (payment.value && row.payment !== payment.value) return false
     }
     if (props.section === 'inquiries' && tab.value && row.status !== tab.value) return false
@@ -115,25 +149,35 @@ const rows = computed(() => {
     const date = row.date.slice(0, 10).replaceAll('.', '-')
     if (startDate.value && date < startDate.value) return false
     if (endDate.value && date > endDate.value) return false
-    return [row.id, row.title, row.name].some(value => value?.toLocaleLowerCase().includes(term))
+    return [row.id, row.title, row.name, row.email, row.reservationNumber].some(value => value?.toLocaleLowerCase().includes(term))
   })
 })
 const selected = computed(() => rows.value.find(row => row.id === selectedId.value) ?? rows.value[0])
-const memberHistory = computed(() => {
-  if (props.section !== 'members' || memberTab.value === 'profile') return []
-
-  const ids = sampleMemberHistory[selected.value?.id]?.[memberTab.value] ?? []
-  const history = memberTab.value === 'inquiries' ? inquiries.rows : reservations.rows
-  return history.filter(row => ids.includes(row.id))
+const memberHistory = ref([])
+const historyError = ref('')
+watch([() => selected.value?.id, memberTab], async ([id, tab], _, onCleanup) => {
+  memberHistory.value = []
+  historyError.value = ''
+  if (props.section !== 'members' || !id || tab === 'profile') return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const data = tab === 'reservations'
+      ? await adminList('/reservations', { memberId: id })
+      : (await adminList('/inquiries')).filter(row => String(row.memberId) === id)
+    if (active) memberHistory.value = data.map(row => ({
+      id: String(row.id), title: row.title ?? row.reservationNumber, status: row.status,
+    }))
+  } catch (e) { if (active) historyError.value = adminError(e) }
 })
 const detailFields = computed(() => {
+  if (isRefunds.value) return [['paymentId', '결제 번호'], ['amount', '취소 금액'], ['fee', '수수료'], ['refundAmount', '환불 금액'], ['refund', '환불 상태']]
   if (props.section === 'members') {
     return [['id', '회원번호'], ['name', '이름'], ['email', '이메일'], ['phone', '연락처'], ['date', '가입일'], ['status', '회원 상태']]
   }
   const fields = [
-    ['kind', '예약 구분'], ['name', '예약자명'], ['route', '항로'], ['date', '출항일'],
-    ['passengers', '예약 인원'], ['status', '예약 상태'], ['payment', '결제 상태'],
-    ['refund', '환불 상태'], ['amount', '결제 금액'],
+    ['reservationNumber', '예약번호'], ['kind', '예약 구분'], ['name', '예약자명'], ['date', '예약일'],
+    ['status', '예약 상태'],
   ]
   if (selected.value?.refundAmount) fields.push(['fee', '취소 수수료'], ['refundAmount', '환불 금액'])
   return fields
@@ -143,6 +187,7 @@ watch(tab, () => {
   status.value = ''
   selectedId.value = ''
   feedback.value = ''
+  if (props.section === 'reservations') apiError.value = tab.value === 'refunds' ? reservations.refundError : reservations.error
 })
 
 watch(() => selected.value?.id, () => {
@@ -150,6 +195,17 @@ watch(() => selected.value?.id, () => {
   editingAnswer.value = false
   memberTab.value = 'profile'
 })
+
+watch([() => selected.value?.id, isRefunds], async ([id, refunds], _, onCleanup) => {
+  reservationDetail.value = null
+  if (props.section !== 'reservations' || !id || refunds) return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const detail = await adminRequest('get', '/reservations/' + id)
+    if (active) reservationDetail.value = detail
+  } catch (e) { if (active) feedback.value = adminError(e) }
+}, { immediate: true })
 
 function tabTarget(value) {
   return {
@@ -172,70 +228,32 @@ function pending(label) {
   feedback.value = label + ' 기능은 서버 연동 준비 중이에요.'
 }
 
-function loadMemberStatuses() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(memberStatusKey))
-    return Object.fromEntries(adminPages.members.rows.flatMap(({ id }) =>
-      ['정상', '정지'].includes(saved?.[id]) ? [[id, saved[id]]] : [],
-    ))
-  } catch {
-    return {}
-  }
-}
-
 async function openMemberStatus(row) {
   memberStatusTarget.value = { id: row.id, name: row.name, next: row.status === '정지' ? '정상' : '정지' }
   memberStatusError.value = ''
   await nextTick()
   if (memberStatusDialog.value && !memberStatusDialog.value.open) memberStatusDialog.value.showModal()
 }
-
-function confirmMemberStatus() {
+async function confirmMemberStatus() {
   const target = memberStatusTarget.value
   if (!target) return
-  const next = { ...memberStatuses.value, [target.id]: target.next }
   try {
-    localStorage.setItem(memberStatusKey, JSON.stringify(next))
-  } catch {
-    memberStatusError.value = '회원 상태를 브라우저에 저장하지 못했어요. 다시 시도해 주세요.'
-    return
-  }
-  memberStatuses.value = next
-  if (status.value && status.value !== target.next) status.value = ''
-  selectedId.value = target.id
-  feedback.value = target.next === '정지' ? '회원 상태를 정지로 변경했어요.' : '회원 정지를 해제했어요.'
-  memberStatusDialog.value.close()
+    await adminRequest('patch', '/members/' + target.id + '/status', {
+      data: { status: target.next === '정지' ? 'SUSPENDED' : 'ACTIVE' },
+    })
+    await loadSection()
+    memberStatusDialog.value.close()
+    feedback.value = '회원 상태를 변경했어요.'
+  } catch (e) { memberStatusError.value = adminError(e) }
 }
-
-async function approveCancellation(row) {
-  try {
-    reservations.approveCancellation(row.id)
-  } catch {
-    feedback.value = '취소 상태를 브라우저에 저장하지 못했어요.'
-    return
-  }
-  if (tab.value === 'cancellations') {
-    await router.replace({ name: route.name, query: { section: 'reservations', item: row.id } })
-  }
-  status.value = ''
-  selectedId.value = row.id
-  const updated = reservations.rows.find(item => item.id === row.id)
-  feedback.value = updated.refund === '처리 대기'
-    ? '취소를 승인했어요. 환불 관리에서 처리할 수 있어요.'
-    : '취소를 승인했어요.'
+async function approveCancellation() {
+  feedback.value = '관리자 취소 승인 API가 확인되지 않았습니다.'
 }
-
-function completeRefund(row) {
+async function completeRefund(row) {
   try {
-    reservations.completeRefund(row.id)
-  } catch {
-    feedback.value = '환불 상태를 브라우저에 저장하지 못했어요.'
-    return
-  }
-  status.value = ''
-  payment.value = ''
-  selectedId.value = row.id
-  feedback.value = '미리보기에서 환불 처리를 완료했어요.'
+    await reservations.completeRefund(row.refundId)
+    feedback.value = '환불 처리 결과를 갱신했어요.'
+  } catch (e) { feedback.value = adminError(e) }
 }
 
 function openAnswerEditor() {
@@ -249,9 +267,9 @@ async function submitAnswer() {
   if (!item || !text) return
 
   try {
-    inquiries.saveAnswer(item.id, text)
-  } catch {
-    feedback.value = '브라우저에 답변을 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.'
+    await inquiries.saveAnswer(item.id, text)
+  } catch (error) {
+    feedback.value = adminError(error)
     return
   }
   editingAnswer.value = false
@@ -266,139 +284,107 @@ async function submitAnswer() {
   feedback.value = item.answer ? '답변을 수정했어요.' : '답변을 등록했어요.'
 }
 
-function loadPostRows() {
-  if (!postKind.value) return []
-  const { bodyKey } = postKind.value
-  try {
-    const stored = JSON.parse(localStorage.getItem(postStorageKey))
-    const requiredKeys = ['title', 'status', 'date']
-    if (Array.isArray(stored) && stored.every(row =>
-      row && typeof row.id === 'string' && requiredKeys.every(key => typeof row[key] === 'string'),
-    )) return stored.map(row => ({ [bodyKey]: '', ...row }))
-  } catch {
-    // 저장된 미리보기 데이터를 읽을 수 없으면 기본 목록을 사용한다.
-  }
-  return adminPages[props.section].rows.map(row => ({ [bodyKey]: '', ...row }))
-}
-
 async function openPostEditor(row) {
   const { bodyKey, initial } = postKind.value
   attachmentFile.value = null
   attachmentError.value = ''
+  if (row) {
+    try { row = normalizePost(await adminRequest('get', postPath() + '/' + row.id)) }
+    catch (e) { feedback.value = adminError(e); return }
+  }
   postDraft.value = row
     ? { [bodyKey]: '', ...row }
     : { ...initial, title: '', [bodyKey]: '' }
-  if (!row && props.section === 'faq') postDraft.value.category = category.value
+  if (!row && props.section === 'faq') postDraft.value.category = category.value || '기타'
   await nextTick()
   if (postDialog.value && !postDialog.value.open) postDialog.value.showModal()
 }
 
 async function savePost() {
   const draft = postDraft.value
-  const { bodyKey, label } = postKind.value
+  const { bodyKey } = postKind.value
   if (savingPost.value || !draft?.title.trim() || !draft[bodyKey].trim()) return
-
-  const row = {
-    ...draft,
-    id: draft.id ?? crypto.randomUUID(),
-    title: draft.title.trim(),
-    [bodyKey]: draft[bodyKey].trim(),
-    date: postDate(draft),
-  }
-  if (props.section === 'faq' && row.order == null) {
-    row.order = Math.max(0, ...postRows.value.map(item => item.order)) + 1
-  }
-  const file = attachmentFile.value
-  if (file) {
-    savingPost.value = true
-    attachmentError.value = ''
-    row.attachmentId = crypto.randomUUID()
-    row.attachment = file.name
-    try {
-      await saveResourceAttachment(row.attachmentId, file)
-    } catch {
-      attachmentError.value = '파일을 브라우저에 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.'
-      return
-    } finally {
-      savingPost.value = false
-    }
-  }
-  const next = draft.id ? postRows.value.map(item => item.id === row.id ? row : item) : [...postRows.value, row]
-  const saved = storePostRows(next, Boolean(file))
-  if (file && !saved) {
-    discardAttachment(row.attachmentId)
-    attachmentError.value = '자료 목록을 저장하지 못했어요. 브라우저 저장 공간을 확인한 뒤 다시 시도해 주세요.'
-    return
-  }
-  if (file) discardAttachment(draft.attachmentId)
-  // 저장으로 질문이나 공개 상태가 바뀌어도 방금 저장한 행을 바로 보여준다.
-  if (!rows.value.some(item => item.id === row.id)) clearFilters()
-  selectedId.value = row.id
-  postFeedback(draft.id ? `${label} 수정이 완료됐어요.` : `${label} 등록이 완료됐어요.`, saved)
-  postDialog.value.close()
-}
-
-function postDate(draft) {
-  if (draft.status === '초안') return '—'
-  if (props.section !== 'faq' && draft.date && draft.date !== '—') return draft.date
-  return new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Seoul' }).format().replaceAll('-', '.')
-}
-
-function storePostRows(rows, requirePersistence = false) {
+  const status = ({ '초안': 'DRAFT', '게시 중': 'PUBLISHED', '공개': 'PUBLISHED', '비공개': 'HIDDEN' })[draft.status]
+  const data = props.section === 'faq'
+    ? { question: draft.title.trim(), answer: draft.answer.trim(), category: draft.category, status }
+    : { title: draft.title.trim(), content: draft.body.trim(), category: draft.category || '기타', status }
+  savingPost.value = true
+  attachmentError.value = ''
   try {
-    localStorage.setItem(postStorageKey, JSON.stringify(rows))
-    postRows.value = rows
-    return true
-  } catch {
-    if (!requirePersistence) postRows.value = rows
-    return false
-  }
+    const result = await adminRequest(draft.id ? 'patch' : 'post',
+      postPath() + (draft.id ? '/' + draft.id : ''), { data })
+    if (attachmentFile.value) {
+      const form = new FormData()
+      form.append('file', attachmentFile.value)
+      try {
+        await adminRequest('post', '/attachments', { params: { resourceId: result.id }, data: form })
+        if (draft.attachmentId) {
+          try { await adminRequest('delete', '/attachments/' + draft.attachmentId) }
+          catch (e) {
+            attachmentError.value = '새 파일은 등록됐지만 이전 파일을 제거하지 못했어요. ' + adminError(e)
+            await loadSection()
+            return
+          }
+        }
+      } catch (e) {
+        draft.id = String(result.id)
+        attachmentError.value = '게시물은 저장됐지만 파일 업로드에 실패했어요. ' + adminError(e)
+        await loadSection()
+        return
+      }
+    }
+    await loadSection()
+    clearFilters()
+    selectedId.value = String(result.id)
+    feedback.value = '저장했어요.'
+    postDialog.value.close()
+  } catch (e) { attachmentError.value = adminError(e) }
+  finally { savingPost.value = false }
 }
-
-function discardAttachment(id) {
-  if (id) void removeResourceAttachment(id).catch(() => {})
-}
-
 function chooseAttachment(event) {
   attachmentFile.value = event.target.files[0] ?? null
   attachmentError.value = ''
 }
-
 async function downloadAttachment(row) {
   try {
-    const file = await getResourceAttachment(row.attachmentId)
-    if (!(file instanceof Blob)) throw new Error('Attachment missing')
-    const url = URL.createObjectURL(file)
+    const blob = await adminRequest('get', '/attachments/' + row.attachmentId + '/download', { responseType: 'blob' })
+    const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
     link.download = row.attachment
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 10000)
-  } catch {
-    feedback.value = '이 브라우저에서 첨부파일을 찾을 수 없어요. 수정에서 파일을 다시 올려 주세요.'
-  }
+  } catch (e) { feedback.value = adminError(e) }
 }
-
-function postFeedback(message, persisted) {
-  feedback.value = persisted ? message : message + ' 브라우저 저장 공간을 사용할 수 없어 현재 화면에만 반영됐어요.'
-}
-
 async function openPostDelete(row) {
   postToDelete.value = { id: row.id, title: row.title }
   await nextTick()
   if (postDeleteDialog.value && !postDeleteDialog.value.open) postDeleteDialog.value.showModal()
 }
 
-function deletePost() {
+async function deletePost() {
   const id = postToDelete.value?.id
   if (!id) return
-  const deleted = postRows.value.find(row => row.id === id)
-  const remaining = postRows.value.filter(row => row.id !== id)
-  const saved = storePostRows(remaining)
-  if (saved) discardAttachment(deleted?.attachmentId)
-  if (selectedId.value === id) selectedId.value = ''
-  postFeedback(`${postKind.value.label} 삭제가 완료됐어요.`, saved)
-  postDeleteDialog.value.close()
+  try {
+    await adminRequest('delete', postPath() + '/' + id)
+    await loadSection()
+    selectedId.value = ''
+    feedback.value = '삭제했어요.'
+    postDeleteDialog.value.close()
+  } catch (e) { feedback.value = adminError(e); postDeleteDialog.value.close() }
+}
+async function loadSelectedDetail(id) {
+  if (!id || !postKind.value) return
+  const sequence = ++detailRequest.value
+  try {
+    const detail = normalizePost(await adminRequest('get', postPath() + '/' + id))
+    if (sequence !== detailRequest.value || selected.value?.id !== id) return
+    postRows.value = postRows.value.map(row => row.id === id ? detail : row)
+  } catch (e) { if (sequence === detailRequest.value) feedback.value = adminError(e) }
+}
+watch(() => selected.value?.id, loadSelectedDetail, { immediate: true })
+function exportCsv() {
+  downloadAdminCsv('rampway-' + props.section, columns.value, rows.value)
 }
 
 function openHistory(row) {
@@ -467,12 +453,16 @@ watch(() => route.query.item, (id) => {
         <VIcon icon="mdi-plus" size="18" /> {{ page.action }}
       </button>
     </div>
+    <p v-if="apiError" class="admin-panel admin-feedback" role="alert">{{ apiError }} <button class="admin-outline" @click="loadSection">다시 조회</button></p>
     <p v-if="dateError" role="alert">종료일은 시작일과 같거나 이후여야 해요.</p>
     <p v-if="feedback" class="admin-panel admin-feedback" role="status">{{ feedback }}</p>
 
     <div class="admin-section-grid" :class="{ 'admin-with-detail': hasDetails && selected }">
       <section class="admin-panel">
-        <h2>{{ isRefunds ? '환불 목록' : page.title }} <small>{{ rows.length }}건</small></h2>
+        <div class="admin-panel-heading">
+          <h2>{{ isRefunds ? '환불 목록' : page.title }} <small>{{ rows.length }}건</small></h2>
+          <button class="admin-outline" type="button" :disabled="loading || !rows.length" @click="exportCsv">CSV 다운로드</button>
+        </div>
         <div class="admin-table-scroll">
           <table>
             <thead>
@@ -529,7 +519,7 @@ watch(() => route.query.item, (id) => {
           <template v-if="selected.answer && !editingAnswer">
             <h3>답변 내용</h3>
             <p class="admin-post-body">{{ selected.answer }}</p>
-            <button class="admin-outline" type="button" @click="openAnswerEditor">답변 수정</button>
+            <p class="admin-detail-meta">등록된 답변 수정은 서버에서 아직 지원하지 않습니다.</p>
           </template>
           <form v-else class="admin-answer" @submit.prevent="submitAnswer">
             <label>
@@ -586,13 +576,23 @@ watch(() => route.query.item, (id) => {
               </dd>
             </div>
           </dl>
+          <template v-if="section === 'reservations' && !isRefunds && reservationDetail">
+            <h3>승객</h3>
+            <p v-for="person in reservationDetail.passengers" :key="person.id">{{ person.name }} · {{ person.status }}</p>
+            <h3>차량</h3>
+            <p v-for="vehicle in reservationDetail.vehicles" :key="vehicle.id">{{ vehicle.plateNumber }} · {{ vehicle.status }}</p>
+            <h3>결제</h3>
+            <p v-for="payment in reservationDetail.payments" :key="payment.paymentId">
+              {{ Number(payment.amount).toLocaleString('ko-KR') }}원 · {{ payment.status }}
+            </p>
+          </template>
           <ul v-else-if="memberHistory.length" class="admin-list">
             <li v-for="row in memberHistory" :key="row.id" class="admin-list-row">
               <button type="button" class="admin-row-button" @click="openHistory(row)">{{ row.title || row.id }}</button>
               <span>{{ row.status }}</span>
             </li>
           </ul>
-          <p v-else>표시할 이력이 없어요.</p>
+          <p v-else>{{ historyError || '표시할 이력이 없어요.' }}</p>
           <button v-if="section === 'members'" type="button"
             :class="selected.status === '정지' ? 'admin-outline' : 'admin-outline admin-delete'"
             @click="openMemberStatus(selected)">
@@ -602,7 +602,7 @@ watch(() => route.query.item, (id) => {
             class="admin-action" type="button" @click="approveCancellation(selected)">
             취소 승인
           </button>
-          <button v-if="section === 'reservations' && selected.refund === '처리 대기'"
+          <button v-if="isRefunds && selected.refund === '처리 대기'"
             class="admin-action" type="button" @click="completeRefund(selected)">
             환불 처리
           </button>
@@ -627,10 +627,6 @@ watch(() => route.query.item, (id) => {
             </select>
           </label>
         </div>
-        <label v-if="section === 'notices'">
-          상단 고정
-          <input v-model="postDraft.pinned" type="checkbox" true-value="고정" false-value="—" />
-        </label>
         <label>
           {{ section === 'faq' ? '질문' : '제목' }}
           <input v-model.trim="postDraft.title" class="admin-faq-question" autofocus required maxlength="200" />

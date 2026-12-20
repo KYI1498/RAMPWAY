@@ -1,8 +1,10 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { adminList, adminError, dateLabel } from '../../services/adminData'
 import { useRoute } from 'vue-router'
 import { VIcon } from 'vuetify/components'
 import AdminLayout from './AdminLayout.vue'
+import AdminStatusChart from './AdminStatusChart.vue'
 import AdminSectionView from './AdminSectionView.vue'
 import { useAdminInquiries } from './adminInquiries'
 import { useAdminReservations } from './adminReservations'
@@ -19,29 +21,38 @@ const menu = [
 ]
 const inquiries = useAdminInquiries()
 const reservations = useAdminReservations()
+const recentNotices = ref([])
+const noticeError = ref('')
+onMounted(async () => {
+  await Promise.all([inquiries.load(), reservations.load()])
+  try {
+    recentNotices.value = (await adminList('/notices', { status: 'PUBLISHED' })).slice(0, 5)
+      .map(r => ({ id: String(r.id), title: r.title, date: dateLabel(r.createdAt) }))
+  } catch (e) { noticeError.value = adminError(e) }
+})
 const pendingInquiries = computed(() => inquiries.rows
   .filter(inquiry => inquiry.status === '답변 대기')
   .sort((first, second) => second.date.localeCompare(first.date)))
 const metrics = computed(() => [
-  { label: '오늘 예약', value: '126건', icon: 'mdi-calendar-blank-outline', tone: 'blue', section: 'reservations' },
+  { label: '표시 예약', value: `${reservations.rows.length}건`, icon: 'mdi-calendar-blank-outline', tone: 'blue', section: 'reservations' },
   { label: '취소 요청', value: `${reservations.pendingCancellations}건`, icon: 'mdi-close-circle-outline', tone: 'red', section: 'reservations', filter: 'cancellations' },
   { label: '환불 처리 대기', value: `${reservations.pendingRefunds}건`, icon: 'mdi-restore', tone: 'amber', section: 'reservations', filter: 'refunds' },
   { label: '미답변 문의', value: `${pendingInquiries.value.length}건`, icon: 'mdi-message-processing-outline', tone: 'purple', section: 'inquiries', filter: '답변 대기' },
 ])
 const bookingTones = { '예약 확정': 'green', '취소 요청': 'red', '취소 완료': 'amber' }
 const bookings = computed(() => reservations.rows.slice(0, 3))
+const bookingDistribution = computed(() => ['예약 확정', '취소 요청', '취소 완료'].map(label => ({
+  label, value: reservations.rows.filter(row => row.status === label).length,
+})))
 const content = computed(() => ({
-  notices: [
-    { title: '동절기(12~2월) 운항 시간 변경 안내', date: '2026.12.10' },
-    { title: '연말·연시 특별 수송 기간 운영 안내', date: '2026.12.05' },
-  ],
+  notices: recentNotices.value,
   inquiries: pendingInquiries.value.slice(0, 5),
 }))
 const summaries = [
   { id: 'notices', title: '최근 공지사항', tag: '공지' },
   { id: 'inquiries', title: '답변 대기 중인 1:1 문의', tag: '답변 대기', filter: '답변 대기' },
 ]
-const notifications = ['환불 요청이 접수됐어요.', '새 1:1 문의가 등록됐어요.', '예약 취소 요청이 접수됐어요.']
+const notifications = computed(() => pendingInquiries.value.slice(0, 5).map(r => r.title))
 const active = computed(() => menu.find(item => item.id === route.query.section) ?? menu[0])
 const isDashboard = computed(() => active.value.id === 'dashboard')
 function destination(section, filter, item) {
@@ -61,6 +72,9 @@ function destination(section, filter, item) {
     :notifications="notifications"
     :destination="destination"
   >
+    <p v-if="isDashboard && (inquiries.error || reservations.error || noticeError)" class="admin-panel" role="alert">
+      {{ inquiries.error || reservations.error || noticeError }}
+    </p>
     <div v-if="isDashboard" class="admin-metrics">
       <RouterLink
         v-for="metric in metrics"
@@ -116,6 +130,7 @@ function destination(section, filter, item) {
       </section>
     </div>
 
+    <AdminStatusChart v-if="isDashboard" title="예약 상태 분포" :items="bookingDistribution" />
     <div v-if="isDashboard" class="admin-secondary">
       <section v-for="summary in summaries" :key="summary.id" class="admin-panel">
         <div class="admin-panel-heading">
@@ -134,7 +149,7 @@ function destination(section, filter, item) {
               <time>{{ item.date }}</time>
             </div>
           </li>
-          <li v-if="!content[summary.id].length" class="admin-list-row">답변 대기 중인 문의가 없어요.</li>
+          <li v-if="!content[summary.id].length" class="admin-list-row">표시할 항목이 없어요.</li>
         </ul>
       </section>
     </div>

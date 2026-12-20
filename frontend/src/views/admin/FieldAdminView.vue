@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { VIcon } from 'vuetify/components'
 import AdminLayout from './AdminLayout.vue'
+import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import CameraDetectionPreview from './CameraDetectionPreview.vue'
 
 const route = useRoute()
@@ -135,6 +136,8 @@ function pending(label) {
     :notifications="notifications"
     :destination="destination"
   >
+    <AdminLiveDashboard v-if="isDashboard" kind="field" :destination="destination" />
+    <template v-else>
     <div v-if="isDashboard" class="admin-metrics">
       <RouterLink
         v-for="metric in metrics"
@@ -149,7 +152,7 @@ function pending(label) {
       </RouterLink>
     </div>
 
-    <div v-if="isDashboard || isOperations" :class="{ 'admin-primary': isDashboard }">
+    <div v-if="isDashboard || isOperations" :class="isDashboard ? 'admin-primary' : 'admin-section-grid'">
       <section class="admin-panel">
         <div class="admin-panel-heading">
           <h2>오늘 출항</h2>
@@ -301,6 +304,7 @@ function pending(label) {
           <p v-if="feedback" class="admin-feedback" role="status">{{ feedback }}</p>
         </section>
       </div>
+    </template>
     </template>
   </AdminLayout>
 </template>

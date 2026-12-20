@@ -5,6 +5,7 @@ import { clearCheckout } from '../services/bookingPayment'
 import { ADMIN_ROUTES, useAdminAuthStore } from './adminAuth'
 
 const demoSessionKey = 'rampway-demo-login'
+const refreshSessionKey = 'rampway-member-refresh-token'
 
 export const useAuthStore = defineStore('auth', () => {
   const loginId = ref(null)
@@ -38,6 +39,8 @@ export const useAuthStore = defineStore('auth', () => {
     accessToken.value = data.accessToken
     accessExpiresAt.value = data.expiresAt
     refreshToken = data.refreshToken
+    // 새로고침 후 한 번만 갱신할 수 있도록 탭 세션에 리프레시 토큰을 보관한다.
+    if (refreshToken) sessionStorage.setItem(refreshSessionKey, refreshToken)
     loginId.value = data.member.loginId
   }
 
@@ -66,6 +69,17 @@ export const useAuthStore = defineStore('auth', () => {
     return token
   }
 
+  async function restoreSession() {
+    refreshToken = sessionStorage.getItem(refreshSessionKey)
+    if (!refreshToken) return
+    try {
+      await refreshMemberSession()
+    } catch (error) {
+      refreshToken = null
+      if ([401, 403].includes(error.response?.status)) sessionStorage.removeItem(refreshSessionKey)
+    }
+  }
+
   function endSession() {
     if (logoutRequest) return logoutRequest
     const pendingRefresh = refreshRequest?.promise
@@ -74,6 +88,7 @@ export const useAuthStore = defineStore('auth', () => {
       const token = refreshToken ?? originalToken
       clearCheckout()
       refreshToken = null
+      sessionStorage.removeItem(refreshSessionKey)
       accessToken.value = null
       accessExpiresAt.value = null
       if (import.meta.env.DEV) sessionStorage.removeItem(demoSessionKey)
@@ -83,5 +98,5 @@ export const useAuthStore = defineStore('auth', () => {
     return logoutRequest
   }
 
-  return { loginId, signIn, acceptSession, memberAccessToken, refreshMemberSession, ensureMemberAccessToken, endSession }
+  return { loginId, signIn, acceptSession, memberAccessToken, refreshMemberSession, ensureMemberAccessToken, restoreSession, endSession }
 })

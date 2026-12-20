@@ -102,7 +102,7 @@ async function logout() {
           </RouterLink>
         </nav>
       </aside>
-      <section class="admin-workspace" aria-labelledby="site-admin-title">
+      <section class="admin-workspace" :class="{ 'admin-dashboard': active === 'dashboard' }" aria-labelledby="site-admin-title">
         <div class="admin-heading">
           <h1 id="site-admin-title">{{ title }}</h1>
         </div>
@@ -112,5 +112,5 @@ async function logout() {
   </div>
 </template>
 
-<style src="./site-admin.css"></style>
-<style src="./site-admin-sidebar-override.css"></style>
+<style src="../../styles/layouts/admin.css"></style>
+<style src="../../styles/layouts/admin-sidebar.css"></style>
