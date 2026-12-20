@@ -92,7 +92,7 @@ class DatabaseTests(unittest.TestCase):
         for kind,state in [('ENTRY','RESERVED'),('LOADING','CHECKED_IN'),('UNLOADING','LOADED')]:
             with self.subTest(kind=kind):
                 cursor=FakeCursor([(5,)])
-                db=PlateDatabase('test', {'camera_id':'0','recognition_type':kind,'port_id':1,'voyage_id':2,'voyage_stop_id':3},lambda _:FakeConnection(cursor))
+                db=PlateDatabase('test', {'camera_code':'0','recognition_type':kind,'port_id':1,'voyage_id':2,'voyage_stop_id':3},lambda _:FakeConnection(cursor))
                 event={'status':'confirmed','analysis':{'plate_number':'12가3456','ocr_confidence':.9,'reasons':[]},
                        'session_id':'s1','recognized_at':'2026-01-01','retry_attempts':0,'duration_ms':50}
                 self.assertEqual(db.save(event,b'crop')['status'],'SUCCESS')
@@ -105,7 +105,7 @@ class DatabaseTests(unittest.TestCase):
 
     def test_no_match_goes_to_manual_review_and_stores_only_jpeg(self):
         cursor=FakeCursor([])
-        db=PlateDatabase('test', {'camera_id':'1','recognition_type':'ENTRY','port_id':1,'voyage_id':2,'voyage_stop_id':3},lambda _:FakeConnection(cursor))
+        db=PlateDatabase('test', {'camera_code':'1','recognition_type':'ENTRY','port_id':1,'voyage_id':2,'voyage_stop_id':3},lambda _:FakeConnection(cursor))
         event={'status':'confirmed','analysis':{'plate_number':'12가3456','ocr_confidence':.9,'reasons':[]},
                'session_id':'s1','recognized_at':'2026-01-01','retry_attempts':0,'duration_ms':50}
         result=db.save(event,b'jpeg-crop')
@@ -113,10 +113,22 @@ class DatabaseTests(unittest.TestCase):
         self.assertIn('no_matching_vehicle',result['reasons'])
         self.assertIn(b'jpeg-crop',cursor.commands[-1][1])
         self.assertIn('ON CONFLICT (recognition_session_id) DO NOTHING',cursor.commands[-1][0])
+        insert_sql, insert_args = cursor.commands[-1]
+        self.assertIn('camera_code', insert_sql)
+        self.assertNotIn('camera_id', insert_sql)
+        self.assertEqual(insert_args[1], '1')
+
+    def test_saved_crop_uses_camera_code_only(self):
+        cursor=FakeCursor([])
+        cursor.fetchone=lambda: (b'crop', 'image/jpeg')
+        db=PlateDatabase('test', {'camera_code':'0','recognition_type':'ENTRY','port_id':1,'voyage_id':2,'voyage_stop_id':3},lambda _:FakeConnection(cursor))
+        self.assertEqual(db.read_crop('s1'),(b'crop','image/jpeg'))
+        self.assertIn('camera_code=%s',cursor.commands[0][0])
+        self.assertNotIn('camera_id',cursor.commands[0][0])
 
     def test_unique_match_is_candidate_for_backend(self):
         cursor=FakeCursor([(5,)])
-        db=PlateDatabase('test', {'camera_id':'1','recognition_type':'ENTRY','port_id':1,'voyage_id':2,'voyage_stop_id':3},lambda _:FakeConnection(cursor))
+        db=PlateDatabase('test', {'camera_code':'1','recognition_type':'ENTRY','port_id':1,'voyage_id':2,'voyage_stop_id':3},lambda _:FakeConnection(cursor))
         event={'status':'confirmed','analysis':{'plate_number':'12가3456','ocr_confidence':.9,'reasons':[]},
                'session_id':'s1','recognized_at':'2026-01-01','retry_attempts':0,'duration_ms':50}
         self.assertEqual(db.save(event,b'jpeg')['status'],'SUCCESS')

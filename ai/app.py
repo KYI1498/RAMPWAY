@@ -27,18 +27,18 @@ spec.loader.exec_module(trial_module)
 
 class CameraService:
     """카메라 수신과 기존 판독 작업을 제어한다. 장비 전원은 제어하지 않는다."""
-    def __init__(self, trial, camera_id='1'):
+    def __init__(self, trial, camera_code='1'):
         self.trial = trial
-        self.camera_id = str(camera_id)
+        self.camera_code = str(camera_code)
         self.control_lock = threading.Lock()
 
-    def check_id(self, camera_id):
-        if camera_id != self.camera_id:
+    def check_id(self, camera_code):
+        if camera_code != self.camera_code:
             raise HTTPException(404, '등록되지 않은 카메라입니다.')
 
     def status(self):
         status = self.trial.status()
-        return {'cameraId': self.camera_id, 'camera': status, 'models': {
+        return {'cameraCode': self.camera_code, 'camera': status, 'models': {
             'detectorLoaded': self.trial.detector is not None,
             'ocrLoaded': self.trial.reader is not None,
             'retryOcrLoaded': bool(self.trial.retry_reader and self.trial.retry_reader.reader),
@@ -114,9 +114,9 @@ class CameraService:
 
 
 def create_app(service, allowed_origins):
-    services = service if isinstance(service, dict) else {service.camera_id: service}
-    def get_service(camera_id):
-        selected = services.get(str(camera_id))
+    services = service if isinstance(service, dict) else {service.camera_code: service}
+    def get_service(camera_code):
+        selected = services.get(str(camera_code))
         if selected is None:
             raise HTTPException(404, '등록되지 않은 카메라입니다.')
         return selected
@@ -169,51 +169,51 @@ def create_app(service, allowed_origins):
         image = await read_image(request)
         return await run_in_threadpool(default_service.recognize_image, image, True)
 
-    @app.post('/api/cameras/{camera_id}/on')
-    def camera_on(camera_id: str):
-        service = get_service(camera_id)
-        service.check_id(camera_id)
+    @app.post('/api/cameras/{camera_code}/on')
+    def camera_on(camera_code: str):
+        service = get_service(camera_code)
+        service.check_id(camera_code)
         return service.on()
 
-    @app.post('/api/cameras/{camera_id}/off')
-    def camera_off(camera_id: str):
-        service = get_service(camera_id)
-        service.check_id(camera_id)
+    @app.post('/api/cameras/{camera_code}/off')
+    def camera_off(camera_code: str):
+        service = get_service(camera_code)
+        service.check_id(camera_code)
         return service.off()
 
-    @app.post('/api/cameras/{camera_id}/recognition/start')
-    def recognition_start(camera_id: str):
-        service = get_service(camera_id)
-        service.check_id(camera_id)
+    @app.post('/api/cameras/{camera_code}/recognition/start')
+    def recognition_start(camera_code: str):
+        service = get_service(camera_code)
+        service.check_id(camera_code)
         with service.control_lock:
             service.trial.start()
             return service.status()
 
-    @app.post('/api/cameras/{camera_id}/recognition/stop')
-    def recognition_stop(camera_id: str):
-        service = get_service(camera_id)
-        service.check_id(camera_id)
+    @app.post('/api/cameras/{camera_code}/recognition/stop')
+    def recognition_stop(camera_code: str):
+        service = get_service(camera_code)
+        service.check_id(camera_code)
         with service.control_lock:
             service.trial.stop()
             return service.status()
 
-    @app.get('/api/cameras/{camera_id}/status')
-    def camera_status(camera_id: str):
-        service = get_service(camera_id)
-        service.check_id(camera_id)
+    @app.get('/api/cameras/{camera_code}/status')
+    def camera_status(camera_code: str):
+        service = get_service(camera_code)
+        service.check_id(camera_code)
         return service.status()
 
-    @app.get('/api/cameras/{camera_id}/results')
-    def camera_results(camera_id: str):
-        service = get_service(camera_id)
-        service.check_id(camera_id)
-        return service.trial.snapshot()
+    @app.get('/api/cameras/{camera_code}/results')
+    def camera_results(camera_code: str):
+        service = get_service(camera_code)
+        service.check_id(camera_code)
+        return {'cameraCode': service.camera_code, **service.trial.snapshot()}
 
-    @app.get('/api/cameras/{camera_id}/tracks/{track_id}/crop')
-    def camera_plate_crop(camera_id: str, track_id: int):
-        service = get_service(camera_id)
+    @app.get('/api/cameras/{camera_code}/tracks/{track_id}/crop')
+    def camera_plate_crop(camera_code: str, track_id: int):
+        service = get_service(camera_code)
         # 현재 탐지 영역만 JPEG로 전송하고 서버에 파일로 저장하지 않습니다.
-        service.check_id(camera_id)
+        service.check_id(camera_code)
         crop = service.trial.current_crop(track_id)
         if crop is None:
             raise HTTPException(404, '현재 표시할 번호판 이미지가 없습니다.')
@@ -223,19 +223,19 @@ def create_app(service, allowed_origins):
             raise HTTPException(500, '번호판 이미지를 만들지 못했습니다.')
         return Response(encoded.tobytes(), media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
 
-    @app.get('/api/cameras/{camera_id}/stream')
-    def camera_stream(camera_id: str):
-        service = get_service(camera_id)
-        service.check_id(camera_id)
+    @app.get('/api/cameras/{camera_code}/stream')
+    def camera_stream(camera_code: str):
+        service = get_service(camera_code)
+        service.check_id(camera_code)
         if not service.trial.status()['camera_ready']:
             raise HTTPException(503, '카메라가 준비되지 않았습니다.')
         return StreamingResponse(service.trial.stream(),
                                  media_type='multipart/x-mixed-replace; boundary=frame',
                                  headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
 
-    @app.get('/api/cameras/{camera_id}/results/{session_id}/crop')
-    def saved_plate_crop(camera_id: str, session_id: str):
-        service = get_service(camera_id)
+    @app.get('/api/cameras/{camera_code}/results/{session_id}/crop')
+    def saved_plate_crop(camera_code: str, session_id: str):
+        service = get_service(camera_code)
         worker = service.trial.db_worker
         if worker is None:
             raise HTTPException(503, 'DB가 설정되지 않았습니다.')
@@ -263,7 +263,7 @@ def main():
     p.add_argument('--device', default='cuda:0')
     p.add_argument('--imgsz', type=int, default=960)
     p.add_argument('--conf', type=float, default=.25)
-    p.add_argument('--camera-id', default='1')
+    p.add_argument('--camera-code', default='1')
     p.add_argument('--camera-config', type=Path, help='카메라별 입력 주소 및 DB 운항 정보 JSON')
     p.add_argument('--host', default='127.0.0.1')
     p.add_argument('--port', type=int, default=8001)
@@ -280,21 +280,23 @@ def main():
         from rampway_db import PlateDatabase
         dsn = os.environ.get('RAMPWAY_DATABASE_URL', '')
         entries = json.loads(args.camera_config.read_text(encoding='utf8'))['cameras']
-        if not entries or len({str(x['camera_id']) for x in entries}) != len(entries):
+        if any('camera_code' not in x for x in entries):
+            p.error('카메라 설정의 camera_id를 camera_code로 변경하세요.')
+        if not entries or len({str(x['camera_code']) for x in entries}) != len(entries):
             p.error('카메라 설정은 비어 있거나 중복될 수 없습니다.')
         services = {}
         for entry in entries:
-            camera_id = str(entry['camera_id'])
+            camera_code = str(entry['camera_code'])
             if not isinstance(entry.get('source'), str) or not entry['source'].strip():
-                p.error(f'카메라 {camera_id}의 source가 필요합니다.')
+                p.error(f'카메라 {camera_code}의 source가 필요합니다.')
             database = PlateDatabase(dsn, entry)
             trial = trial_module.Trial(entry['source'], args.project, args.yolo, args.ocr, args.retry_ocr,
                                        args.device, args.imgsz, args.conf, database=database)
-            services[camera_id] = CameraService(trial, camera_id)
+            services[camera_code] = CameraService(trial, camera_code)
     else:
         trial = trial_module.Trial(args.source, args.project, args.yolo, args.ocr, args.retry_ocr,
                                    args.device, args.imgsz, args.conf)
-        services = {args.camera_id: CameraService(trial, args.camera_id)}
+        services = {args.camera_code: CameraService(trial, args.camera_code)}
     import uvicorn
     # 실시간 영상 연결이 열려 있어도 종료 시 무한정 기다리지 않습니다.
     uvicorn.run(create_app(services, origins),

@@ -1,7 +1,7 @@
 {
   "cameras": [
-    {"camera_id": "0", "source": null, "recognition_type": "ENTRY", "port_id": null, "voyage_id": null, "voyage_stop_id": null},
-    {"camera_id": "1", "source": null, "recognition_type": "LOADING", "port_id": null, "voyage_id": null, "voyage_stop_id": null},
-    {"camera_id": "2", "source": null, "recognition_type": "UNLOADING", "port_id": null, "voyage_id": null, "voyage_stop_id": null}
+    {"camera_code": "0", "source": null, "recognition_type": "ENTRY", "port_id": null, "voyage_id": null, "voyage_stop_id": null},
+    {"camera_code": "1", "source": null, "recognition_type": "LOADING", "port_id": null, "voyage_id": null, "voyage_stop_id": null},
+    {"camera_code": "2", "source": null, "recognition_type": "UNLOADING", "port_id": null, "voyage_id": null, "voyage_stop_id": null}
   ]
 }
