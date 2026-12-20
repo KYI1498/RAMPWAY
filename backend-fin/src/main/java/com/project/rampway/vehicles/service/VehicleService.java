@@ -1,0 +1,232 @@
+package com.project.rampway.vehicles.service;
+
+import com.project.rampway.common.dto.ListPaging;
+import com.project.rampway.common.dto.PageResponse;
+import com.project.rampway.common.exception.ApiException;
+import com.project.rampway.common.exception.ErrorCode;
+import com.project.rampway.members.repository.MemberRepository;
+import com.project.rampway.security.Role;
+import com.project.rampway.security.SessionPrincipal;
+import com.project.rampway.vehicles.dto.VehicleDtos;
+import com.project.rampway.vehicles.entity.Vehicle;
+import com.project.rampway.vehicles.entity.VehicleModel;
+import com.project.rampway.vehicles.repository.VehicleModelRepository;
+import com.project.rampway.vehicles.repository.VehicleRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+// 로그인한 회원의 등록 차량을 관리
+@Service
+@Transactional(readOnly = true)
+public class VehicleService {
+
+    private final VehicleRepository vehicleRepository;
+    private final VehicleModelRepository vehicleModelRepository;
+    private final MemberRepository memberRepository;
+    private final Map<String, Long> approvedBookingModels;
+
+    // 차량, 차량 모델, 회원 저장소를 생성자로 주입받음
+    public VehicleService(
+            VehicleRepository vehicleRepository,
+            VehicleModelRepository vehicleModelRepository,
+            MemberRepository memberRepository,
+            BookingVehicleLookupProperties lookupProperties
+    ) {
+        this.vehicleRepository = vehicleRepository;
+        this.vehicleModelRepository = vehicleModelRepository;
+        this.memberRepository = memberRepository;
+        // 승인 목록을 등록 차량과 같은 기준으로 정규화해서 조회 시 동일한 번호판으로 비교한다.
+        this.approvedBookingModels = lookupProperties.approvedVehicles().stream()
+                .collect(Collectors.toUnmodifiableMap(vehicle -> normalizePlate(vehicle.plateNumber()),
+                        BookingVehicleLookupProperties.ApprovedVehicle::vehicleModelId));
+    }
+
+    // 회원은 본인 등록 차량을 먼저 조회하고, 회원과 인증된 비회원은 승인 목록을 사용할 수 있다.
+    public VehicleDtos.LookupResult lookupForBooking(SessionPrincipal actor, VehicleDtos.Lookup request) {
+        String plate = normalizePlate(request.plateNumber());
+        boolean member = actor != null && actor.role() == Role.USER && actor.memberId() != null;
+        boolean guest = actor != null && actor.role() == Role.GUEST && "CREATE".equals(actor.guestPurpose());
+        if (!member && !guest) {
+            return VehicleDtos.LookupResult.unmatched();
+        }
+        if (member) {
+            var ownedModel = vehicleRepository
+                    .findFirstByMemberIdAndPlateNumberAndDeletedAtIsNullOrderByIdDesc(actor.memberId(), plate)
+                    .map(Vehicle::getVehicleModelIdReference)
+                    .filter(this::hasFareClass);
+            if (ownedModel.isPresent()) {
+                return toLookupResult(ownedModel.get());
+            }
+        }
+
+        // 비회원과 승인 목록 조회에서는 다른 회원 차량이나 내부 번호판 인식 기록을 검색하지 않는다.
+        Long approvedModelId = approvedBookingModels.get(plate);
+        if (approvedModelId == null) {
+            return VehicleDtos.LookupResult.unmatched();
+        }
+        return vehicleModelRepository.findById(approvedModelId).filter(this::hasFareClass)
+                .map(this::toLookupResult).orElseGet(VehicleDtos.LookupResult::unmatched);
+    }
+
+    // 모델을 알아도 연결된 운임 분류가 없으면 예매 조회에서는 미매칭으로 표시한다.
+    private boolean hasFareClass(VehicleModel model) {
+        return model.getFareClassCode() != null && !model.getFareClassCode().isBlank();
+    }
+
+    private VehicleDtos.LookupResult toLookupResult(VehicleModel model) {
+        return new VehicleDtos.LookupResult(true, model.getId(), model.getModelName(), model.getFareClassCode());
+    }
+
+    // 같은 회원의 등록, 수정, 삭제가 동시에 진행되지 않도록 회원 행을 잠금
+    private void lockActiveMember(Long memberId) {
+        memberRepository.lockById(memberId)
+                .filter(member -> "ACTIVE".equals(member.getStatus()) && member.getDeletedAt() == null)
+                .orElseThrow(ApiException::unauthorized);
+    }
+
+    private Vehicle requireOwnedVehicle(Long memberId, Long vehicleId) {
+        return vehicleRepository
+                .findByIdAndMemberIdAndDeletedAtIsNull(vehicleId, memberId)
+                .orElseThrow(this::notFound);
+    }
+
+    private VehicleModel requireModel(Long modelId) {
+        if (modelId == null) {
+            throw invalidInput();
+        }
+        return vehicleModelRepository.findById(modelId).orElseThrow(this::notFound);
+    }
+
+    // 입력 형식이 달라도 같은 번호판은 같은 값으로 저장함
+    public static String normalizePlate(String plateNumber) {
+        String normalized = plateNumber
+                .replaceAll("[\\p{javaWhitespace}\\p{Z}-]+", "")
+                .toUpperCase(Locale.ROOT);
+
+        if (normalized.isEmpty() || normalized.length() > 20) {
+            throw invalidInput();
+        }
+        return normalized;
+    }
+
+    // 본인의 등록 차량 중 다른 차량이 같은 번호판을 쓰고 있는지 확인함
+    private void checkPlateAvailable(Long memberId, String plateNumber, Long currentVehicleId) {
+        boolean duplicate = vehicleRepository
+                .findFirstByMemberIdAndPlateNumberAndDeletedAtIsNullOrderByIdDesc(memberId, plateNumber)
+                .filter(vehicle -> !Objects.equals(vehicle.getId(), currentVehicleId))
+                .isPresent();
+
+        if (duplicate) {
+            throw new ApiException(ErrorCode.CONFLICT, "이미 등록한 차량 번호입니다.");
+        }
+    }
+
+    // 새 대표 차량을 지정하기 전에 기존 대표 차량의 지정을 먼저 해제하기
+    private void clearOtherPrimary(Long memberId, Long currentVehicleId) {
+        vehicleRepository.findByMemberIdAndIsPrimaryTrueAndDeletedAtIsNull(memberId)
+                .filter(vehicle -> !Objects.equals(vehicle.getId(), currentVehicleId))
+                .ifPresent(vehicle -> {
+                    vehicle.changePrimary(false);
+                    // DB의 대표 차량 유일성 제약에 맞춰 해제를 먼저 반영
+                    vehicleRepository.flush();
+                });
+    }
+
+    // 기존 다국어 입력 오류 코드를 사용
+    private static ApiException invalidInput() {
+        return new ApiException(ErrorCode.INVALID_INPUT, "차량 입력값을 확인해 주세요.");
+    }
+
+    // 미등록 차량과 타인 소유 차량을 같은 404로 처리
+    private ApiException notFound() {
+        return new ApiException(ErrorCode.HTTP_404);
+    }
+
+    // 내부 회원 ID를 제외한 차량 응답을 만듦
+    private VehicleDtos.SavedVehicle toSavedVehicle(Vehicle vehicle) {
+        VehicleModel model = vehicle.getVehicleModelIdReference();
+
+        return new VehicleDtos.SavedVehicle(
+                vehicle.getId(),
+                vehicle.getPlateNumber(),
+                vehicle.getVehicleModelId(),
+                vehicle.getVehicleType(),
+                vehicle.getLengthMm(),
+                vehicle.getWidthMm(),
+                vehicle.getHeightMm(),
+                vehicle.getCurbWeightKg(),
+                model == null ? null : model.getModelName(),
+                vehicle.getIsPrimary()
+        );
+    }
+
+    // 본인 차량 목록을 대표 차량 우선으로 10건씩 조회함
+    public PageResponse<VehicleDtos.SavedVehicle> getMyVehicles(Long memberId, Integer page) {
+        var vehicles = vehicleRepository
+                .findByMemberIdAndDeletedAtIsNullOrderByIsPrimaryDescIdDesc(
+                        memberId, ListPaging.request(page))
+                .map(this::toSavedVehicle);
+
+        return PageResponse.from(vehicles);
+    }
+
+    // 모델 규격을 복사해 본인의 차량을 등록함
+    @Transactional
+    public VehicleDtos.SavedVehicle registerMyVehicle(Long memberId, VehicleDtos.Save request) {
+        lockActiveMember(memberId);
+
+        String plateNumber = normalizePlate(request.plateNumber());
+        checkPlateAvailable(memberId, plateNumber, null);
+        VehicleModel model = requireModel(request.vehicleModelId());
+        boolean primary = Boolean.TRUE.equals(request.isPrimary());
+
+        if (primary) {
+            clearOtherPrimary(memberId, null);
+        }
+
+        Vehicle vehicle = new Vehicle(memberId, plateNumber, model, primary);
+        return toSavedVehicle(vehicleRepository.save(vehicle));
+    }
+
+    // 요청에 값이 있는 필드만 수정함
+    @Transactional
+    public VehicleDtos.SavedVehicle updateMyVehicle(
+            Long memberId, Long vehicleId, VehicleDtos.Patch request
+    ) {
+        lockActiveMember(memberId);
+        Vehicle vehicle = requireOwnedVehicle(memberId, vehicleId);
+
+        if (request.plateNumber() != null) {
+            String plateNumber = normalizePlate(request.plateNumber());
+            checkPlateAvailable(memberId, plateNumber, vehicleId);
+            vehicle.changePlateNumber(plateNumber);
+        }
+
+        if (request.vehicleModelId() != null
+                && !Objects.equals(request.vehicleModelId(), vehicle.getVehicleModelId())) {
+            vehicle.changeModel(requireModel(request.vehicleModelId()));
+        }
+
+        if (request.isPrimary() != null) {
+            if (request.isPrimary()) {
+                clearOtherPrimary(memberId, vehicleId);
+            }
+            vehicle.changePrimary(request.isPrimary());
+        }
+
+        return toSavedVehicle(vehicle);
+    }
+
+    // 과거 예약과의 관계를 보존하면서 내 차량 목록에서 제외함
+    @Transactional
+    public void deleteMyVehicle(Long memberId, Long vehicleId) {
+        lockActiveMember(memberId);
+        requireOwnedVehicle(memberId, vehicleId).delete(Instant.now());
+    }
+}
