@@ -27,6 +27,20 @@ public class TimetableService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
+    public record Reference(LocalDate date, PageResponse<Detail> timetable) {}
+
+    // 기항지가 등록된 항차 중 가장 가까운 예정일을 우선하고, 없으면 최근 운항일을 안내한다.
+    public Reference reference(Integer page) {
+        LocalDate today = LocalDate.now(SEOUL);
+        LocalDate date = jdbc.queryForObject("""
+                select coalesce(min(v.operation_date) filter (where v.operation_date >= :today),
+                                max(v.operation_date))
+                from voyages v where v.status <> 'CANCELLED'
+                  and exists (select 1 from voyage_stops s where s.voyage_id = v.id)
+                """, java.util.Map.of("today", java.sql.Date.valueOf(today)), LocalDate.class);
+        return new Reference(date, date == null ? null : list(date, null, null, page));
+    }
+
     // 실제 항차의 첫·마지막 기항지를 기존 시간표 API의 노선 필터에 사용한다.
     private static final String FILTER = """
             from voyages t join vessels v on v.id = t.vessel_id

@@ -29,6 +29,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.math.BigDecimal;
 
 // 배치 초안·추천·수정·검증·승인을 처리하고 저장 직전에 권한·입력·수정 버전을 재확인한다.
 @Service
@@ -77,8 +78,8 @@ public class PlacementService {
     public record Move(
             @NotNull @Positive Long reservationVehicleId,
             @NotNull @Positive Long deckId,
-            @NotNull @PositiveOrZero Integer xMm,
-            @NotNull @PositiveOrZero Integer yMm,
+            @NotNull @PositiveOrZero BigDecimal xMm,
+            @NotNull @PositiveOrZero BigDecimal yMm,
             Integer rotationDeg,
             boolean isFixed,
             @Positive Integer loadingOrder,
@@ -144,6 +145,7 @@ public class PlacementService {
                 position.set("xMm", placement.get("xMm"));
                 position.set("yMm", placement.get("yMm"));
                 position.put("rotationDeg", 0);
+                position.set("loadingOrder", placement.get("loadingOrder"));
                 positions.put(placement.path("reservationVehicleId").asLong(), position);
             }
         } else {
@@ -208,10 +210,37 @@ public class PlacementService {
         var stop = writable(scopeForUpdate(actor, plan(id).stop));
         var current = plan(id);
         requireRevision(current, request.revision);
+        requireDraft(current);
         inputs.lockLayout(stop.vessel);
+        var originalIds = new HashSet<Long>();
+        for (var row : detail(id).path("placements"))
+            originalIds.add(row.path("reservationVehicleId").asLong(-1));
+        var submittedIds = new HashSet<Long>();
+        for (var move : request.placements)
+            if (move != null && move.reservationVehicleId != null) submittedIds.add(move.reservationVehicleId);
+        if (!originalIds.equals(submittedIds) || submittedIds.size() != request.placements.size())
+            throw conflict("PLACEMENT_SET_CHANGED", "Manual edits must retain the original placed vehicles.");
+        // Validate the submitted coordinates before creating or replacing any placement rows.
+        ObjectNode input = recommendationInput(stop, current.mode);
+        ObjectNode draft = input.putObject("plan");
+        var rows = draft.putArray("placements");
+        for (var move : request.placements) {
+            if (move == null || move.rotationDeg == null || move.rotationDeg != 0)
+                throw conflict("UNSUPPORTED_ROTATION", "Only zero-degree rotation is supported.");
+            var row = rows.addObject();
+            row.put("reservationVehicleId", move.reservationVehicleId);
+            row.put("vesselDeckId", move.deckId);
+            row.put("xMm", move.xMm);
+            row.put("yMm", move.yMm);
+            row.put("rotationDeg", move.rotationDeg);
+            row.put("loadingOrder", move.loadingOrder);
+        }
+        JsonNode verdict = engine.request("validate-manual", input);
+        if (!verdict.path("safe").asBoolean(false))
+            throw conflict("PLACEMENT_INVALID", "Manual placement failed safety validation: "
+                    + verdict.path("reason").asString("UNKNOWN"));
         if (newVersion) {
-            return detail(
-                    insert(
+            long revision = insert(
                             actor,
                             stop,
                             current.mode,
@@ -219,12 +248,14 @@ public class PlacementService {
                             null,
                             null,
                             request.placements,
-                            snapshot(stop)));
+                            snapshot(stop));
+            placementPlans.saveValidation(revision, verdict);
+            return detail(revision);
         }
-        requireDraft(current);
         placementPlans.deletePlacements(id);
         saveMoves(stop, id, request.placements, true);
         placementPlans.advanceRevision(id);
+        placementPlans.saveValidation(id, verdict);
         return detail(id);
     }
 
@@ -471,10 +502,15 @@ public class PlacementService {
         result.put("voyageStopId", stop.id);
         result.put("voyageId", stop.voyage);
         result.put("vesselId", stop.vessel);
+        result.put("currentStopOrder", stop.order);
+        var route = result.putArray("route");
+        inputs.findRoute(stop.voyage).forEach(route::add);
         result.set("vessel", camel(inputs.findVessel(stop.vessel)));
         result.set("decks", camelRows(inputs.findActiveDecks(stop.vessel)));
         var vehicles = result.putArray("vehicles");
         inputs.findVehicles(stop.voyage, stop.order).forEach(vehicles::add);
+        inputs.attachVirtualContract(result.path("decks"), vehicles);
+        result.set("fullManifest", vehicles.deepCopy());
         return result;
     }
 
@@ -545,7 +581,10 @@ public class PlacementService {
     private JsonNode validateAndSave(long actor, long id, int revision, boolean approve) {
         // AI 응답 대기 중에는 DB 잠금을 유지하지 않고 저장 직전에 같은 입력인지 다시 확인한다.
         var input = transaction.execute(status -> validationInput(actor, id, revision, approve));
-        JsonNode validation = engine.request("validate", input);
+        boolean manual = false;
+        for (var row : input.path("plan").path("placements"))
+            manual |= row.path("isManuallyModified").asBoolean(false);
+        JsonNode validation = engine.request(manual ? "validate-manual" : "validate", input);
         if (!validation.path("valid").isBoolean()) {
             throw new AdminRequestException(
                     HttpStatus.BAD_GATEWAY,

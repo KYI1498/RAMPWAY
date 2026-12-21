@@ -92,9 +92,6 @@ public class PlateLog {
     @Column(name = "camera_id", length = 50)
     private String cameraId;
 
-    @Column(name = "camera_code", length = 50)
-    private String cameraCode;
-
     @com.fasterxml.jackson.annotation.JsonIgnore
     @Column(name = "plate_crop", columnDefinition = "bytea")
     private byte[] plateCrop;

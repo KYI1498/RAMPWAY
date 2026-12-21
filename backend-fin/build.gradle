@@ -24,6 +24,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-mail'
     implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
     implementation 'com.fasterxml.jackson.core:jackson-databind'
+    implementation 'com.google.code.gson:gson:2.13.2'
     // 관리자 문서와 기존 관리자 JWT 검증에 필요한 의존성
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'
     implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
@@ -41,4 +42,55 @@ tasks.named('test') { useJUnitPlatform() }
 // MVC와 Spring Data가 메서드 파라미터 이름을 참조할 수 있게 한다.
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs.add('-parameters')
+}
+
+// Safe local regression suite. Database-backed tests are run separately.
+tasks.register('regressionTest', Test) {
+    description = 'Runs regression tests without connecting to a database.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    exclude '**/EquipmentPlateIntegrationTest.class'
+    exclude '**/AdminCustomerCareIntegrationTest.class'
+    exclude '**/FrontendContractPersistenceTest.class'
+    exclude '**/MemberEmailChangePersistenceTest.class'
+    environment 'DB_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
+    environment 'SPRING_DATASOURCE_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
+    doFirst {
+        def agent = configurations.testRuntimeClasspath.files.find {
+            it.name.startsWith('mockito-core-') && it.name.endsWith('.jar')
+        }
+        if (agent == null) throw new GradleException('Mockito agent not found')
+        jvmArgs "-javaagent:" + agent.absolutePath
+    }
+}
+
+// Explicitly opt in to a disposable, separately provisioned PostgreSQL database.
+tasks.register('isolatedDbTest', Test) {
+    description = 'Runs the four PostgreSQL integration suites on a named isolated DB.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/EquipmentPlateIntegrationTest.class'
+    include '**/AdminCustomerCareIntegrationTest.class'
+    include '**/FrontendContractPersistenceTest.class'
+    include '**/MemberEmailChangePersistenceTest.class'
+    def dbUrl = providers.environmentVariable('DB_URL').orNull
+    environment 'RAMPWAY_EQUIPMENT_DB', 'true'
+    environment 'RAMPWAY_CONTRACT_DB', 'true'
+    environment 'SPRING_JPA_HIBERNATE_DDL_AUTO', 'validate'
+    environment 'SPRING_SQL_INIT_MODE', 'never'
+    doFirst {
+        if (dbUrl == null || !(dbUrl ==~ /jdbc:postgresql:\/\/(localhost|127\.0\.0\.1):5432\/rampway_codex_it_[0-9_]+/)) {
+            throw new GradleException('DB_URL must name a local rampway_codex_it_ isolated database.')
+        }
+        environment 'SPRING_DATASOURCE_URL', dbUrl
+        def agent = configurations.testRuntimeClasspath.files.find {
+            it.name.startsWith('mockito-core-') && it.name.endsWith('.jar')
+        }
+        if (agent == null) throw new GradleException('Mockito agent not found')
+        jvmArgs '-javaagent:' + agent.absolutePath
+    }
 }

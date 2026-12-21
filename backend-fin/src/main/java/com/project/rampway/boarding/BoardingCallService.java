@@ -34,6 +34,21 @@ public class BoardingCallService {
         scope.requireStop(actor, stop, false);
     }
 
+    // 승선 호출 화면의 조회 권한은 활성 선박 관리자 역할로 판단한다.
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> boardingStops(long actor) {
+        if (scope.role(actor) != AdminRole.VESSEL_MANAGER) throw AdminScopeService.forbidden();
+        return db.queryForList("""
+            select s.id as "stopId", v.id as "voyageId", ship.name as "vesselName"
+            from voyage_stops s join voyages v on v.id=s.voyage_id
+            join vessels ship on ship.id=v.vessel_id
+            join vessel_assignments a on a.vessel_id=ship.id and a.member_id=? and a.ended_at is null
+            where s.status='BOARDING' and s.boarding_allowed
+              and s.actual_arrival_at is not null and s.actual_departure_at is null
+            order by ship.name, v.id, s.id
+            """, actor);
+    }
+
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(long actor, long stop) {
         authorize(actor, stop);
@@ -118,7 +133,7 @@ public class BoardingCallService {
         if (!loadingCameras.isEmpty()) {
             // AI 예비 매칭만 신뢰하지 않고 담당 카메라와 호출 시각을 함께 확인한다.
             var logs = db.queryForList("""
-                select id, reservation_vehicle_id, coalesce(camera_id,camera_code) as camera_id from plate_logs where (reservation_vehicle_id=? or reservation_vehicle_id is null) and voyage_stop_id=?
+                select id, reservation_vehicle_id, camera_id from plate_logs where (reservation_vehicle_id=? or reservation_vehicle_id is null) and voyage_stop_id=?
                   and recognition_type='LOADING' and status='SUCCESS' and recognized_at >= ?
                   and replace(upper(coalesce(corrected_plate_number,plate_number)),' ','') = replace(upper(?),' ','')
                 order by recognized_at desc limit 20
