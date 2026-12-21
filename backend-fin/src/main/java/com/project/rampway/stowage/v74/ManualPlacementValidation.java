@@ -31,7 +31,7 @@ final class ManualPlacementValidation {
                 var car = new ZonePlan.Car(v, x, z, 0, List.of());
                 if (car.left() < -5800 || car.right() > 5800 || car.lo() < 6600
                         || car.hi() > 49600 || v.height() > 4500
-                        || (v.height() > 3000 && car.hi() > 32400)
+                        || (v.height() > HeightZoneProfile.JOB.coveredMaxHeightMm && car.hi() > HeightZoneProfile.JOB.heightBoundaryMm)
                         || (car.left() < 1400 && car.right() > -1400 && car.hi() > 41900))
                     return "BOUNDARY_HEIGHT_OR_CASING";
                 for (var other : ordered.values())

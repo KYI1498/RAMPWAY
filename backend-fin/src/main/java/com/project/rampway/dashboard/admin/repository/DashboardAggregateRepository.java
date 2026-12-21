@@ -194,6 +194,21 @@ public class DashboardAggregateRepository {
         return count == null ? 0 : count;
     }
 
+    // 현장 담당자의 배정 중 조회 날짜와 가장 가까운 운항일을 찾는다.
+    public Optional<LocalDate> nearestFieldDate(long actor, LocalDate day) {
+        return db.query("""
+            select (s.scheduled_departure_at at time zone 'Asia/Seoul')::date as operation_date
+            from stop_assignments a join voyage_stops s on s.id=a.voyage_stop_id
+            join voyages v on v.id=s.voyage_id
+            where a.member_id=:actor and a.ended_at is null and s.boarding_allowed
+              and s.status <> 'CANCELLED' and v.status <> 'CANCELLED'
+              and s.scheduled_departure_at is not null
+            order by abs((s.scheduled_departure_at at time zone 'Asia/Seoul')::date - cast(:day as date)), s.scheduled_departure_at desc
+            limit 1
+            """, Map.of("actor", actor, "day", java.sql.Date.valueOf(day)),
+            (rs, n) -> rs.getObject("operation_date", LocalDate.class)).stream().findFirst();
+    }
+
     public record Departure(long voyage, long stop, long vessel, String number, String port, Instant departure) {}
 
     // 담당 선박의 오늘 이후 가장 빠른 미출항 기항지만 조회한다.

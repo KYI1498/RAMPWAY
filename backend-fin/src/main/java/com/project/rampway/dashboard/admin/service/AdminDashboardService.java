@@ -112,7 +112,8 @@ public class AdminDashboardService {
         return new FieldSummary(AdminRole.FIELD_MANAGER, day, KOREA.getId(),
                 new FieldCounts(totals.stops(), totals.reserved(), totals.verification(), totals.awaiting(),
                         totals.noShow(), totals.boarded()), rows, page, size, totals.stops(),
-                (int) ((totals.stops() + size - 1) / size));
+                (int) ((totals.stops() + size - 1) / size),
+                aggregates.nearestFieldDate(actor, day).orElse(null));
     }
 
     // 담당 선박의 날짜별 운항·정원·대기·선적 현황과 다음 출항을 조회한다.
@@ -250,7 +251,8 @@ public class AdminDashboardService {
             LocalDate date,
             String timezone,
             FieldCounts counts,
-            List<FieldStop> stops, int page, int size, long totalElements, int totalPages) {}
+            List<FieldStop> stops, int page, int size, long totalElements, int totalPages,
+            LocalDate nearestAssignedDate) {}
 
     public record FieldCounts(
             long departures,

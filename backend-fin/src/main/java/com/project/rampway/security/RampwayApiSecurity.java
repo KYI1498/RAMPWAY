@@ -97,10 +97,14 @@ public class RampwayApiSecurity {
                                                 "VESSEL_MANAGER",
                                                 "ADMIN",
                                                 "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.POST,
+                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/board",
+                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/no-show")
+                                                .hasRole("FIELD_MANAGER")
                                         .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/boarding-notifications", "/api/admin/boarding-stops",
                                                 "/api/admin/voyage-stops/{stop}/boarding-calls")
-                                                .hasRole("VESSEL_MANAGER")
+                                                .hasAnyRole("VESSEL_MANAGER", "FIELD_MANAGER")
                                         .requestMatchers(HttpMethod.POST,
                                                 "/api/admin/voyage-stops/{stop}/boarding-calls",
                                                 "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/recall",
@@ -109,9 +113,16 @@ public class RampwayApiSecurity {
                                         .requestMatchers("/api/admin/plate-logs/**")
                                         .hasAnyRole(
                                                 "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
-                                        // 고객 상담·심사·환불과 게시물은 현재 최고관리자 정책을 유지한다.
+                                        // 사이트 관리자와 최고관리자는 1:1 문의를 처리한다.
                                         .requestMatchers(HttpMethod.GET,
-                                                "/api/admin/inquiries", "/api/admin/inquiries/**",
+                                                "/api/admin/inquiries", "/api/admin/inquiries/{id}")
+                                                .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/inquiries/{id}/answer")
+                                                .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.PATCH, "/api/admin/inquiries/{id}/answer")
+                                                .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        // 도서민 심사와 환불은 최고관리자 정책을 유지한다.
+                                        .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/resident-applications", "/api/admin/resident-applications/**",
                                                 "/api/admin/refunds", "/api/admin/refunds/**",
                                                 "/api/admin/reports/**").hasRole("SUPER_ADMIN")
@@ -128,14 +139,11 @@ public class RampwayApiSecurity {
                                                 "/api/admin/notices/{id}", "/api/admin/faqs/{id}",
                                                 "/api/admin/resources/{id}").hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         .requestMatchers(HttpMethod.POST,
-                                                "/api/admin/inquiries/{id}/answer",
                                                 "/api/admin/resident-applications/{id}/approve",
                                                 "/api/admin/resident-applications/{id}/reject",
                                                 "/api/admin/refunds/{id}/execute",
                                                 "/api/admin/refunds/{id}/reconcile",
                                                 "/api/admin/refunds/{id}/reject").hasRole("SUPER_ADMIN")
-                                        .requestMatchers(HttpMethod.PATCH,
-                                                "/api/admin/inquiries/{id}/answer").hasRole("SUPER_ADMIN")
                                         .requestMatchers("/api/admin/voyages/{id}/reservations")
                                         .hasAnyRole(
                                                 "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")

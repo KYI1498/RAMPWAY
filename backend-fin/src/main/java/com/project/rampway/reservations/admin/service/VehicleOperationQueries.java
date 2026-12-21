@@ -224,13 +224,18 @@ public class VehicleOperationQueries {
 
     // 활성 선박 배정에 포함된 차량을 찾으며 변경 시 운항·예약·차량을 잠근다.
     public Optional<VehicleTarget> findAssignedTarget(long actor, long vehicle, boolean lock) {
+        return findAssignedTarget(actor, vehicle, lock, false);
+    }
+
+    // 호출자가 담당 기항지 권한을 검증한 현장 승선 처리에만 사용한다.
+    Optional<VehicleTarget> findAssignedTarget(long actor, long vehicle, boolean lock, boolean fieldAuthorized) {
         var initial = vehicles.findById(vehicle);
         if (initial.isEmpty()) return Optional.empty();
         var voyage =
                 lock
                         ? voyages.findByIdForUpdate(initial.get().getVoyageId()).orElseThrow()
                         : voyages.findById(initial.get().getVoyageId()).orElseThrow();
-        if (!vesselAssignments.existsByMemberIdAndVesselIdAndEndedAtIsNull(
+        if (!fieldAuthorized && !vesselAssignments.existsByMemberIdAndVesselIdAndEndedAtIsNull(
                 actor, voyage.getVesselId())) return Optional.empty();
         var r =
                 lock

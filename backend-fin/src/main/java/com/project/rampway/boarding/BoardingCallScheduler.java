@@ -14,6 +14,14 @@ public class BoardingCallScheduler {
 
     @Scheduled(fixedDelay = 1000)
     public void tick() {
+        if (!calls.schemaReady()) return;
+        for (var row : calls.resumableStops()) {
+            try {
+                calls.start(((Number) row.get("actor")).longValue(), ((Number) row.get("stop")).longValue());
+            } catch (RuntimeException failure) {
+                log.warn("재배치 후 승선 호출 재개 실패: {}", failure.getMessage());
+            }
+        }
         for (long id : calls.activeIds()) {
             try {
                 if (calls.advance(id)) calls.continueAfter(id);

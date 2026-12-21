@@ -125,6 +125,7 @@ public class SecurityConfig {
                                 "/api/voyages",
                                 "/api/voyages/status",
                                 "/api/voyages/timetables",
+                                "/api/voyages/timetables/reference",
                                 "/api/voyages/{id}",
                                 "/api/vehicle-models",
                                 "/api/vehicle-models/{id}",
@@ -206,8 +207,14 @@ public class SecurityConfig {
                                 "/api/payments/{id}/refunds",
                                 "/api/refunds/{id}")
                                 .access((authentication, context) -> new AuthorizationDecision(scopes.customer(authentication.get(), context.getRequest())))
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/board",
+                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/no-show")
+                                .hasRole("FIELD_MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/boarding-stops")
+                                .hasAnyRole("VESSEL_MANAGER", "FIELD_MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/admin/voyage-stops/{stop}/boarding-calls", "/api/admin/boarding-notifications")
-                                .hasRole("VESSEL_MANAGER")
+                                .hasAnyRole("VESSEL_MANAGER", "FIELD_MANAGER")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/admin/voyage-stops/{stop}/boarding-calls",
                                 "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/recall",

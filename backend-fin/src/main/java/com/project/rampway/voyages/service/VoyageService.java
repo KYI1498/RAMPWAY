@@ -4,6 +4,7 @@ import com.project.rampway.common.dto.ListPaging;
 import com.project.rampway.common.dto.PageResponse;
 import com.project.rampway.common.exception.ApiException;
 import com.project.rampway.common.exception.ErrorCode;
+import com.project.rampway.members.admin.service.AdminScopeService;
 import com.project.rampway.ports.entity.Port;
 import com.project.rampway.ports.repository.PortRepository;
 import com.project.rampway.voyages.dto.VoyageDtos;
@@ -30,18 +31,21 @@ public class VoyageService {
     private final VoyageStopRepository stopRepository;
     private final VoyageSegmentRepository segmentRepository;
     private final PortRepository portRepository;
+    private final AdminScopeService adminScopes;
 
     // 운항, 기항지, 운항 구간, 항구 저장소를 생성자로 주입
     public VoyageService(
             VoyageRepository voyageRepository,
             VoyageStopRepository stopRepository,
             VoyageSegmentRepository segmentRepository,
-            PortRepository portRepository
+            PortRepository portRepository,
+            AdminScopeService adminScopes
     ) {
         this.voyageRepository = voyageRepository;
         this.stopRepository = stopRepository;
         this.segmentRepository = segmentRepository;
         this.portRepository = portRepository;
+        this.adminScopes = adminScopes;
     }
 
     // 운항 조회
@@ -135,7 +139,7 @@ public class VoyageService {
                 stop.getPortId(), stop.getPortIdReference().getName(), stop.getStopOrder())).toList();
         var from = route.isEmpty() ? null : route.getFirst();
         var to = route.isEmpty() ? null : route.getLast();
-        return new VoyageDtos.StatusRow(voyage.getId(), voyage.getVoyageNumber(), voyage.getVesselId(),
+        return new VoyageDtos.StatusRow(voyage.getId(), voyage.getVoyageNumber(), voyage.getOperationDate(), voyage.getVesselId(),
                 voyage.getVesselIdReference().getName(),
                 from == null ? null : from.portId(), from == null ? null : from.portName(), voyage.getScheduledDepartureAt(),
                 to == null ? null : to.portId(), to == null ? null : to.portName(), voyage.getScheduledArrivalAt(),
@@ -143,8 +147,17 @@ public class VoyageService {
     }
 
     public VoyageDtos.Detail getVoyage(Long voyageId) {
-        Voyage voyage = requireVoyage(voyageId);
+        return voyageDetail(requireVoyage(voyageId));
+    }
 
+    public VoyageDtos.Detail getAssignedVoyage(long actorId, long voyageId) {
+        Voyage voyage = voyageRepository.findById(voyageId).orElseThrow(this::notFound);
+        adminScopes.requireVessel(actorId, voyage.getVesselId(), false);
+        return voyageDetail(voyage);
+    }
+
+    private VoyageDtos.Detail voyageDetail(Voyage voyage) {
+        var voyageId = voyage.getId();
         var vessel = voyage.getVesselIdReference();
 
         var stops = stopRepository
@@ -252,6 +265,7 @@ public class VoyageService {
     // 존재하지 않는 항차의 기항지나 구간을 조회하지 않도록 확인
     private Voyage requireVoyage(Long voyageId) {
         return voyageRepository.findById(voyageId)
+                .filter(voyage -> !voyage.isAdminTestVoyage())
                 .orElseThrow(this::notFound);
     }
 

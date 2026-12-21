@@ -37,6 +37,20 @@ public class BoardingCallController {
         return calls.list(id, stop);
     }
 
+    @PostMapping("/voyage-stops/{stop}/boarding-calls/{id}/board")
+    public Object board(@PathVariable long stop, @PathVariable long id, Principal actor) {
+        long member = Long.parseLong(actor.getName());
+        calls.fieldDecision(member, stop, id, false);
+        return calls.list(member, stop);
+    }
+
+    @PostMapping("/voyage-stops/{stop}/boarding-calls/{id}/no-show")
+    public Object noShow(@PathVariable long stop, @PathVariable long id, Principal actor) {
+        long member = Long.parseLong(actor.getName());
+        calls.fieldDecision(member, stop, id, true);
+        return calls.list(member, stop);
+    }
+
     @PostMapping("/voyage-stops/{stop}/boarding-calls/{id}/recall")
     public Object recall(@PathVariable long stop, @PathVariable long id, Principal actor) {
         long member = Long.parseLong(actor.getName());

@@ -2,7 +2,7 @@ package com.project.rampway.stowage.v74;
 
 /** One immutable job profile per JVM. No mutable process or thread overrides. */
 public enum HeightZoneProfile {
- LEGACY_V73(25100,24500d/43000), STERN_45(30250,.45), STERN_40(32400,.40);
+ LEGACY_V73(25100,24500d/43000), STERN_45(30250,.45), STERN_40(30120,19480d/43000);
  public final int parkingStartMm=6600,parkingEndMm=49600,coveredMaxHeightMm=3000,openMaxHeightMm=4500;
  public final int heightBoundaryMm,openLengthMm;
  public final double coveredRatio;
@@ -22,7 +22,9 @@ public enum HeightZoneProfile {
   var o=new com.google.gson.JsonObject();
   o.addProperty("profileId",name());o.addProperty("geometryFingerprint",geometryFingerprint);
   o.addProperty("parkingStartMm",parkingStartMm);o.addProperty("parkingEndMm",parkingEndMm);
-  o.addProperty("coveredRatio",coveredRatio);o.addProperty("heightBoundaryMm",heightBoundaryMm);
+  o.addProperty("coveredRatio",coveredRatio);o.addProperty("coveredRatioBasis","PARKING_LENGTH");
+  if(this==STERN_40){o.addProperty("coveredWholeDeckRatio",0.4);o.addProperty("coveredWholeDeckStartMm",30120);}
+  o.addProperty("heightBoundaryMm",heightBoundaryMm);
   o.addProperty("coveredMaxHeightMm",coveredMaxHeightMm);o.addProperty("openMaxHeightMm",openMaxHeightMm);
   return o;
  }

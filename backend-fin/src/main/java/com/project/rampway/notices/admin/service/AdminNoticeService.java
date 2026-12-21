@@ -117,6 +117,7 @@ public class AdminNoticeService {
                 input.status() == null
                         ? post.getId() == null ? "DRAFT" : post.getStatus()
                         : input.status().name();
+        if (input.isPinned() != null) post.setIsPinned(input.isPinned());
         post.setStatus(status);
         if ("PUBLISHED".equals(status) && post.getPublishedAt() == null)
             post.setPublishedAt(Instant.now().truncatedTo(MICROS));
@@ -128,6 +129,7 @@ public class AdminNoticeService {
         result.put("category", post.getCategory());
         result.put("title", post.getTitle());
         result.put("status", post.getStatus());
+        result.put("isPinned", Boolean.TRUE.equals(post.getIsPinned()));
         result.put("authorId", post.getAuthorId());
         result.put("createdAt", post.getCreatedAt());
         result.put("updatedAt", post.getUpdatedAt());
