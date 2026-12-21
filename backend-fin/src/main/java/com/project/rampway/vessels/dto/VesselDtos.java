@@ -8,7 +8,7 @@ public final class VesselDtos {
 
     // 선박 요약 및 예매 정원을 반환한다.
     public record Summary(Long id, String vesselCode, String name, String vesselType, String operatorName,
-                          String imageUrl, Integer maxPassengers, Integer maxVehicles, String status) {}
+                          String imageUrl, Integer maxPassengers, Integer maxVehicles, String status, Integer depthMm) {}
 
     // 운영 화면에 필요한 선박 규격을 mm와 kg 단위로 반환한다.
     public record Capacity(Long id, Integer lengthMm, Integer widthMm, BigDecimal maxVehicleWeightKg,

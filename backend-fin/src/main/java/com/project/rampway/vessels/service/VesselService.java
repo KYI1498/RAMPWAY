@@ -36,7 +36,8 @@ public class VesselService {
                 vessel.getImageUrl(),
                 vessel.getMaxPassengers(),
                 vessel.getMaxVehicles(),
-                vessel.getStatus()
+                vessel.getStatus(),
+                vessel.getDepthMm()
         );
     }
 
