@@ -29,6 +29,7 @@ public class AdminVesselService {
             "operatorName",
             "lengthMm",
             "widthMm",
+            "depthMm",
             "grossTonnage",
             "maxPassengers",
             "maxVehicles",
@@ -153,6 +154,14 @@ public class AdminVesselService {
                             ? null
                             : input.get("widthMm").asInt()
             );
+        }
+
+        if (input.has("depthMm")) {
+            JsonNode depth = input.get("depthMm");
+            if (!depth.isNull() && (!depth.isIntegralNumber() || !depth.canConvertToInt() || depth.asInt() <= 0)) {
+                throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_VESSEL_DEPTH", "선체 깊이는 양의 정수여야 합니다.");
+            }
+            entity.setDepthMm(depth.isNull() ? null : depth.asInt());
         }
 
         if (input.has("grossTonnage")) {

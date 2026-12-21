@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class DeckGeometryHeightZoneTest {
     private static final HeightZone STERN = new HeightZone(
-            "STERN_RESTRICTED", -6_400, 6_400, 32_400, 49_600,
+            "STERN_RESTRICTED", -6_400, 6_400, 30_120, 49_600,
             3_000, "STERN_40", null, null);
     private static final DeckGeometry GEOMETRY = new DeckGeometry(
             List.of(0.0), List.of(), List.of(STERN));
@@ -32,13 +32,14 @@ class DeckGeometryHeightZoneTest {
 
     @Test
     void vehicleThatStraddlesTheZoneBoundaryIsSubjectToTheSternLimit() {
-        assertFalse(GEOMETRY.allowsHeight(placement(3_001, 32_400, 1_000)));
-        assertTrue(GEOMETRY.allowsHeight(placement(3_000, 32_400, 1_000)));
+        assertFalse(GEOMETRY.allowsHeight(placement(3_001, 30_120, 1_000)));
+        assertTrue(GEOMETRY.allowsHeight(placement(3_000, 30_120, 1_000)));
     }
 
     @Test
     void touchingTheBoundaryWithoutOverlappingDoesNotApplyTheSternLimit() {
-        assertTrue(GEOMETRY.allowsHeight(placement(4_500, 31_900, 1_000)));
+        assertTrue(GEOMETRY.allowsHeight(placement(4_500, 29_620, 1_000)));
+        assertFalse(GEOMETRY.allowsHeight(placement(4_500, 29_620.1, 1_000)));
     }
 
     @Test
@@ -52,3 +53,4 @@ class DeckGeometryHeightZoneTest {
         assertTrue(result.rejected().stream().anyMatch(rejection -> rejection.id() == tooTall.id()));
     }
 }
+

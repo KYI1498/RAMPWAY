@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, EdgesGeometry, Group,
+  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Group,
   HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, Vector2, Vector3,
   WebGLRenderer,
@@ -9,8 +9,7 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
   CASING_CONFIG, createFerry, createVehicle, disposeFerry, disposeVehicle,
-  createVehicleWeightSurface, updateVehicleWeightSurface,
-  updateVehicleWeightSurfacePosition, disposeVehicleWeightSurface,
+  createVehicleWeightSurface, updateVehicleWeightSurface, updateVehicleWeightSurfacePosition, disposeVehicleWeightSurface,
   FERRY_CONFIG, resolvePlacementPosition, setCoveredDeckVisible, updateVehicleWeight,
 } from './vesselDeckModels.js'
 import {
@@ -19,6 +18,8 @@ import {
 } from './vesselPlacement.js'
 import { normalizeVehicleSpec } from './vehicleModelDefinitions.js'
 import { sceneGeometryKey } from './sceneGeometryKey.js'
+import { calculateDeckMoments } from './deckMoments.js'
+import { DECK_WEIGHT_LEGEND } from './deckWeightColor.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
 
@@ -37,7 +38,7 @@ const props = defineProps({
   validationResult: { type: Object, default: null },
 })
 
-const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change'])
+const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change', 'moments-change'])
 const host = ref(null)
 const stageRef = ref(null)
 const ui = useUiStore()
@@ -48,6 +49,7 @@ watch(editing, value => emit('editing-change', value))
 const moveModeActive = ref(false)
 const panModeActive = ref(false)
 const showVehicles = ref(true)
+const showWeightSurfaces = ref(true)
 const showRoof = ref(true)
 const legendOpen = ref(false)
 const invalidPlacementId = ref(null)
@@ -91,6 +93,16 @@ const placements = ref([])
 const undoStack = ref([])
 const redoStack = ref([])
 const feedback = ref('')
+const originalMoments = computed(() => calculateDeckMoments(initialPlacements(), props.dimensions))
+const currentMoments = computed(() => calculateDeckMoments(placements.value, props.dimensions))
+const deckMoments = computed(() => ({
+  original: originalMoments.value,
+  current: currentMoments.value,
+  delta: originalMoments.value && currentMoments.value ? {
+    transverse: currentMoments.value.transverse - originalMoments.value.transverse,
+    longitudinal: currentMoments.value.longitudinal - originalMoments.value.longitudinal,
+  } : null,
+}))
 
 const current = computed(() => placements.value.find(item => item.id === activeSelectedId.value))
 const selectedVehicle = computed(() => {
@@ -103,9 +115,10 @@ const selectedVehicle = computed(() => {
   }
 })
 const hasDimensions = item => [item.lengthMm, item.widthMm, item.heightMm].every(v => Number.isFinite(v) && v > 0)
+watch(deckMoments, value => emit('moments-change', value), { immediate: true })
 
 const meshes = new Map()
-const vehicleDeckPads = new Map()
+const vehicleWeightSurfaces = new Map()
 const animationOverrides = new Map()
 const raycaster = new Raycaster()
 let pointerStart
@@ -124,6 +137,7 @@ let vehicleAnimationFrame = 0
 let pulseAnimationFrame = 0
 let pulseMaterials = []
 let sequenceHighlightGroup
+let sequenceHighlightKey = ''
 let completedTimer = 0
 let autoPlayTimer = 0
 let activeVehicleResolve = null
@@ -184,41 +198,36 @@ function disposeObject(object) {
   })
 }
 
-function syncVehicleDeckPads() {
-  if (!renderer || !scene) return
+function syncVehicleWeightSurfaces() {
+  if (!scene || !renderer) return
   const activeIds = new Set(visiblePlacements.value.map(item => item.id))
-  for (const [id, pad] of vehicleDeckPads) {
+  for (const [id, surface] of vehicleWeightSurfaces) {
     if (activeIds.has(id)) continue
-    disposeVehicleWeightSurface(pad)
-    vehicleDeckPads.delete(id)
+    disposeVehicleWeightSurface(surface)
+    vehicleWeightSurfaces.delete(id)
   }
-
   for (const item of visiblePlacements.value) {
     const sizeKey = `${item.lengthMm}x${item.widthMm}`
-    let pad = vehicleDeckPads.get(item.id)
-    if (pad && pad.userData.sizeKey !== sizeKey) {
-      disposeVehicleWeightSurface(pad)
-      vehicleDeckPads.delete(item.id)
-      pad = null
+    let surface = vehicleWeightSurfaces.get(item.id)
+    if (surface && surface.userData.sizeKey !== sizeKey) {
+      disposeVehicleWeightSurface(surface)
+      vehicleWeightSurfaces.delete(item.id)
+      surface = null
     }
-    if (!pad) {
-      pad = createVehicleWeightSurface(item)
-      if (!pad) continue
-      pad.userData.sizeKey = sizeKey
-      scene.add(pad)
-      vehicleDeckPads.set(item.id, pad)
+    if (!surface) {
+      surface = createVehicleWeightSurface(item)
+      if (!surface) continue
+      surface.userData.sizeKey = sizeKey
+      scene.add(surface)
+      vehicleWeightSurfaces.set(item.id, surface)
     }
-    pad.traverse(child => {
-      if (!child.isMesh || !child.material) return
-      for (const material of [].concat(child.material)) {
-        material.opacity = vehicleOpacity(item)
-        material.transparent = material.opacity < 1
-        material.depthWrite = material.opacity === 1
-      }
-    })
-    updateVehicleWeightSurface(pad, item.actualWeightKg ?? null)
-    updateVehicleWeightSurfacePosition(pad, item)
-    pad.visible = true
+    if (surface.userData.displayWeight !== item.actualWeightKg) {
+      updateVehicleWeightSurface(surface, item.actualWeightKg ?? null)
+      surface.userData.displayWeight = item.actualWeightKg
+    }
+    const override = animationOverrides.get(item.id)
+    updateVehicleWeightSurfacePosition(surface, override ? { ...item, ...override } : item)
+    surface.visible = showWeightSurfaces.value
   }
 }
 
@@ -264,24 +273,29 @@ function sequenceTargets() {
 }
 
 function clearSequenceHighlights() {
+  sequenceHighlightKey = ''
   pulseMaterials = []
   if (sequenceHighlightGroup) {
     for (const child of [...sequenceHighlightGroup.children]) disposeObject(child)
-  }
-  for (const pad of vehicleDeckPads.values()) {
-    const outline = pad.userData.sequenceOutline
-    if (!outline) continue
-    pad.remove(outline)
-    outline.geometry?.dispose()
-    outline.material?.dispose()
-    delete pad.userData.sequenceOutline
   }
 }
 
 function syncSequenceHighlights() {
   if (!scene || !sequenceHighlightGroup) return
-  clearSequenceHighlights()
   const targets = sequenceTargets()
+  const key = JSON.stringify([demoMode.value, targets.map(({ item, color, completed }) =>
+    [item.id, item.lengthMm, item.widthMm, color, Boolean(completed)])])
+  if (key === sequenceHighlightKey) {
+    for (const outline of sequenceHighlightGroup.children) {
+      const item = targets.find(target => target.item.id === outline.userData.vehicleId)?.item
+      if (!item) continue
+      const position = animationOverrides.get(item.id) ?? item
+      outline.position.set(position.xMm / 1000, 0.075, position.zMm / 1000)
+    }
+    return
+  }
+  clearSequenceHighlights()
+  sequenceHighlightKey = key
   for (const { item, color, completed } of targets) {
     const position = animationOverrides.get(item.id) ?? item
     const outline = rectangleLines(item.lengthMm / 1000 + 0.38, item.widthMm / 1000 + 0.38, color)
@@ -292,21 +306,10 @@ function syncSequenceHighlights() {
     outline.material.opacity = completed ? 0.8 : 0.55
     pulseMaterials.push(outline.material)
 
-    const pad = vehicleDeckPads.get(item.id)
-    if (pad) {
-      const padOutline = new LineSegments(
-        new EdgesGeometry(new BoxGeometry(item.lengthMm / 1000 + 0.22, 0.015, item.widthMm / 1000 + 0.22)),
-        new LineBasicMaterial({ color, transparent: true, opacity: completed ? 0.8 : 0.55 }),
-      )
-      padOutline.name = 'SEQUENCE_WEIGHT_SURFACE_HIGHLIGHT'
-      padOutline.position.y = 0.035
-      pad.add(padOutline)
-      pad.userData.sequenceOutline = padOutline
-      pulseMaterials.push(padOutline.material)
-    }
   }
-  if (targets.length && !pulseAnimationFrame) pulseAnimationFrame = requestAnimationFrame(pulseSequenceHighlights)
-  if (!targets.length && pulseAnimationFrame) {
+  const pulse = targets.length && (demoMode.value || targets.some(target => target.completed))
+  if (pulse && !pulseAnimationFrame) pulseAnimationFrame = requestAnimationFrame(pulseSequenceHighlights)
+  if (!pulse && pulseAnimationFrame) {
     cancelAnimationFrame(pulseAnimationFrame)
     pulseAnimationFrame = 0
   }
@@ -320,7 +323,6 @@ function pulseSequenceHighlights(time = performance.now()) {
   const opacity = 0.28 + (Math.sin((time * Math.PI * 2) / 1200) + 1) * 0.31
   pulseMaterials.forEach(material => {
     material.opacity = opacity
-    material.needsUpdate = true
   })
   render()
   pulseAnimationFrame = requestAnimationFrame(pulseSequenceHighlights)
@@ -384,14 +386,7 @@ function updateVehicles() {
     mesh.visible = showVehicles.value
   }
 
-  syncVehicleDeckPads()
-  for (const item of visiblePlacements.value) {
-    const pad = vehicleDeckPads.get(item.id)
-    const override = animationOverrides.get(item.id)
-    if (pad && override) {
-      updateVehicleWeightSurfacePosition(pad, { ...item, xMm: override.xMm, zMm: override.zMm })
-    }
-  }
+  syncVehicleWeightSurfaces()
   syncSequenceHighlights()
   highlight()
 }
@@ -413,23 +408,27 @@ function rectangleLines(length, width, color) {
 
 function highlight() {
   if (!scene) return
-  if (selectionOutline) disposeObject(selectionOutline)
-  selectionOutline = new Group()
-  scene.add(selectionOutline)
+  if (!selectionOutline) {
+    selectionOutline = rectangleLines(1, 1, 0x1d4ed8)
+    scene.add(selectionOutline)
+  }
 
   if (!current.value || !isVisibleVehicle(current.value) || !hasDimensions(current.value) || !showVehicles.value) {
+    selectionOutline.visible = false
     render()
     return
   }
   const position = resolvePlacementPosition(current.value)
-  if (!position) return
+  if (!position) { selectionOutline.visible = false; return }
 
   const length = current.value.lengthMm / 1000 + 0.36
   const width = current.value.widthMm / 1000 + 0.36
   const sequenceTarget = sequenceTargets().some(({ item }) => item.id === current.value.id)
-  selectionOutline.add(rectangleLines(length, width, invalidPlacementId.value === current.value.id
+  selectionOutline.visible = true
+  selectionOutline.material.color.setHex(invalidPlacementId.value === current.value.id
     ? 0xef4444
-    : sequenceTarget ? 0xf59e0b : 0x1d4ed8))
+    : sequenceTarget ? 0xf59e0b : 0x1d4ed8)
+  selectionOutline.scale.set(length, 1, width)
   selectionOutline.position.set(position.x, 0.048, position.z)
   selectionOutline.rotation.y = position.rotationY
   render()
@@ -906,11 +905,8 @@ function paintAnimatedVehicle(id, item) {
       }
     })
   }
-  const pad = vehicleDeckPads.get(id)
-  if (pad) {
-    updateVehicleWeightSurfacePosition(pad, { ...item, xMm: override.xMm, zMm: override.zMm })
-    pad.visible = true
-  }
+  const surface = vehicleWeightSurfaces.get(id)
+  if (surface) updateVehicleWeightSurfacePosition(surface, { ...item, xMm: override.xMm, zMm: override.zMm })
   const outline = sequenceHighlightGroup?.children.find(child => child.userData.vehicleId === id)
   if (outline) outline.position.set(override.xMm / 1000, 0.075, override.zMm / 1000)
   render()
@@ -1271,6 +1267,10 @@ watch(normalizedVehicles, list => {
 }, { immediate: true })
 
 watch([placements, showVehicles, demoMode, demoFlow, demoBoardedIds, demoUnloadedIds], updateVehicles)
+watch(showWeightSurfaces, visible => {
+  for (const surface of vehicleWeightSurfaces.values()) surface.visible = visible
+  render()
+})
 watch(showRoof, visible => {
   setCoveredDeckVisible(ferry, visible)
   render()
@@ -1319,11 +1319,11 @@ onBeforeUnmount(() => {
   renderer?.domElement.removeEventListener('pointercancel', finishVehicleDrag)
   controls?.dispose()
   for (const vehicle of meshes.values()) disposeVehicle(vehicle)
-  for (const pad of vehicleDeckPads.values()) disposeVehicleWeightSurface(pad)
+  for (const surface of vehicleWeightSurfaces.values()) disposeVehicleWeightSurface(surface)
+  vehicleWeightSurfaces.clear()
   disposeFerry(ferry)
   for (const child of [...(scene?.children ?? [])]) disposeObject(child)
   meshes.clear()
-  vehicleDeckPads.clear()
   renderer?.dispose()
   renderer?.domElement.remove()
 })
@@ -1372,6 +1372,18 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
             <span class="rw-switch-thumb" />
           </button>
         </label>
+        <label class="rw-toggle-label">
+          <span>중량 표시</span>
+          <button
+            type="button"
+            role="switch"
+            :aria-checked="showWeightSurfaces"
+            :class="['rw-switch', { 'is-on': showWeightSurfaces }]"
+            @click="showWeightSurfaces = !showWeightSurfaces"
+          >
+            <span class="rw-switch-thumb" />
+          </button>
+        </label>
         <label class="rw-toggle-label" v-if="dimensions?.layout?.height_zones?.length">
           <span>높이 제한 천장</span>
           <button
@@ -1405,22 +1417,22 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
           <VIcon icon="mdi-redo" size="17" />
           <span>다시 실행</span>
         </button>
-        <button v-if="dimensions" type="button" class="rw-history-btn" @click="restorePlacements">
+        <button v-if="dimensions && !sample" type="button" class="rw-history-btn" @click="restorePlacements">
           <VIcon icon="mdi-backup-restore" size="17" /><span>조회 배치 복구</span>
         </button>
-        <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !editing || !placements.length" @click="emit('save-placement', placements.map(item => ({ ...item })))">
+        <button v-if="dimensions && !sample" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !editing || !placements.length" @click="emit('save-placement', placements.map(item => ({ ...item })))">
           <VIcon icon="mdi-content-save-outline" size="17" /><span>{{ busy ? '처리 중' : '배치 저장' }}</span>
         </button>
-        <button v-if="dimensions" type="button" class="rw-history-btn" :disabled="busy || !plan?.id || plan.status !== 'DRAFT'" @click="emit('validate-placement')">
+        <button v-if="dimensions && !sample" type="button" class="rw-history-btn" :disabled="busy || !plan?.id || plan.status !== 'DRAFT'" @click="emit('validate-placement')">
           <VIcon icon="mdi-shield-check-outline" size="17" /><span>배치 검증</span>
         </button>
-        <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !canApprove || plan?.status !== 'DRAFT'" @click="emit('approve-placement')">
+        <button v-if="dimensions && !sample" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !canApprove || plan?.status !== 'DRAFT'" @click="emit('approve-placement')">
           <VIcon icon="mdi-check" size="17" /><span>배치 확정</span>
         </button>
       </div>
     </div>
 
-    <section class="rw-operations-panel" aria-label="램프 및 승하선 관제">
+    <section v-if="!sample" class="rw-operations-panel" aria-label="램프 및 승하선 관제">
       <div class="rw-ramp-actions">
         <div class="rw-ramp-state" :class="'is-' + rampState.toLowerCase()">
           <span class="rw-state-dot" />
@@ -1620,53 +1632,13 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
 
     <footer class="rw-bottom-legend">
       <div class="rw-legend-line">
-        <strong class="rw-legend-head">실측 중량별 점유 바닥:</strong>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #BFDBFE; border-color: #93C5FD;" />
-          경량 (&lt;5t #BFDBFE)
-        </span>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #60A5FA; border-color: #3B82F6;" />
-          중량 (5~&lt;10t #60A5FA)
-        </span>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #2563EB; border-color: #1D4ED8;" />
-          고중량 (10~&lt;17t #2563EB)
-        </span>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #1D4ED8; border-color: #1E3A8A;" />
-          초고중량 (≥17t #1D4ED8)
-        </span>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #94A3B8;" />
-          계근 미확인
+        <strong class="rw-legend-head">차량 및 점유 바닥 중량</strong>
+        <span v-for="level in DECK_WEIGHT_LEGEND" :key="level.color" class="rw-legend-item">
+          <i class="rw-swatch" :style="{ background: level.color }" /> {{ level.label }}
         </span>
       </div>
 
-      <div class="rw-legend-line">
-        <strong class="rw-legend-head">Three.js 차량 중량:</strong>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #FFFFFF; border-color: #CBD5E1;" />
-          일반 (&lt;5t #FFFFFF)
-        </span>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #FCA5A5; border-color: #F87171;" />
-          중량 (5~&lt;10t #FCA5A5)
-        </span>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #EF4444; border-color: #DC2626;" />
-          고중량 (10~&lt;17t #EF4444)
-        </span>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #991B1B; border-color: #7F1D1D;" />
-          초고중량 (≥17t #991B1B)
-        </span>
-        <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #94A3B8;" />
-          계근 미확인
-        </span>
-      </div>
-      <p>차량 외형 80% · 실제 점유 바닥 100% · 색상은 실측 중량이며 허용 하중 비율이 아닙니다.</p>
+      <p>차량 직사각형 80% · 점유 바닥 100% · 색상은 중량 구분이며 허용 하중 비율이 아닙니다.</p>
     </footer>
   </section>
 </template>

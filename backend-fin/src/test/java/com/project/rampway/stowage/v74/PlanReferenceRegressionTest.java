@@ -44,7 +44,7 @@ class PlanReferenceRegressionTest {
             assertEquals(0, Integer.parseInt(a[3]));
             assertTrue(left >= -5800 && right <= 5800 && lo >= 6600 && hi <= 49600);
             assertTrue(hi <= 41900 || left >= 1400 || right <= -1400);
-            assertTrue(v.height() <= 4500 && (v.height() <= 3000 || hi <= 32400));
+            assertTrue(v.height() <= 4500 && (v.height() <= 3000 || hi <= 30120));
             for (int j = 0; j < i; j++) {
                 var b = reference.get(j);
                 var other = byId.get(Long.parseLong(b[0]));

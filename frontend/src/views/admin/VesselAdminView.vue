@@ -21,6 +21,7 @@ import { watchPlacementScene, watchPlacementScenePolling } from './placementScen
 import { runExclusiveAction } from './placementActions.js'
 import { placementRevisionRows } from './placementRevisionCoordinates.js'
 import VesselCapacity from './VesselCapacity.vue'
+import { previewVehicles } from './vesselLoadingPreviewData.js'
 
 const VesselDeckPreview = defineAsyncComponent(() => import('./VesselDeckPreview.vue'))
 const route = useRoute()
@@ -102,14 +103,50 @@ const placementValidation = ref(null)
 const loadingScene = ref(false)
 const reloadScene = ref(0)
 const deckEditing = ref(false)
+const deckMoments = ref(null)
+// Keep the local-only preview explicit and shareable across reloads.
+const showSampleDeck = computed({
+  get: () => route.query.preview === 'sample',
+  set: visible => {
+    const query = { ...route.query }
+    if (visible) query.preview = 'sample'
+    else delete query.preview
+    void router.replace({ query })
+  },
+})
+// Local-only sample: never mixed into a plan or passed to a save API.
+const sampleVehicles = previewVehicles.filter(vehicle => ['V-01', 'V-04', 'V-18'].includes(vehicle.id))
 const selectedPlanStopId = ref(stopId.value)
 const plansLoadedStopId = ref(null)
 const deck = computed(() => liveScene.value?.decks?.find(item => item.id === deckId.value))
 const selectedPlanSummary = computed(() => placementPlans.value.find(plan => Number(plan.id) === Number(selectedPlanId.value)))
 const dimensions = computed(() => resolveSceneDimensions(liveScene.value?.vessel, deck.value))
+const coordinateContractVerified = computed(() => {
+  const current = dimensions.value
+  if (!current?.stern40) return true
+  const boundary = current.layout?.boundary ?? []
+  const xs = boundary.map(point => point?.[0])
+  const centered = xs.length === 4 && xs.every(Number.isFinite) &&
+    Math.min(...xs) === -current.deckWidthMm / 2 && Math.max(...xs) === current.deckWidthMm / 2
+  const portOrigin = current.layout?.v74?.profileId === 'STERN_40' &&
+    current.layout?.v74?.coordinateContract === 'X_FROM_PORT_6400_Y_FROM_BOW' &&
+    xs.length >= 3 && xs.every(Number.isFinite) &&
+    Math.min(...xs) === 0 && Math.max(...xs) === current.deckWidthMm
+  const zones = current.layout?.height_zones ?? []
+  const parking = current.layout?.parking_boundary ?? []
+  const casing = current.layout?.obstacles?.find(item => item.id === 'CENTER_CASING')
+  const nativeContract = centered && current.deckLengthMm === 50200 && current.deckWidthMm === 12800 &&
+    parking.length === 4 && parking[0]?.[0] === -5800 && parking[0]?.[1] === 6600 &&
+    parking[2]?.[0] === 5800 && parking[2]?.[1] === 49600 &&
+    zones.length === 2 && zones[0]?.z_max_mm === 30120 && zones[1]?.z_min_mm === 30120 &&
+    zones[1]?.z_max_mm === 50200 && zones[1]?.max_height_mm === 3000 &&
+    casing?.x_min_mm === -800 && casing?.x_max_mm === 800 &&
+    casing?.exclusion_zone?.x_min_mm === -1400 && casing?.exclusion_zone?.x_max_mm === 1400
+  return portOrigin || nativeContract
+})
 const liveVehicles = computed(() => {
   const current = dimensions.value
-  if (!current) return []
+  if (!current || !coordinateContractVerified.value) return []
   return (liveScene.value?.vehicles ?? []).flatMap(vehicle => {
     const position = vehicle.plannedPosition
     if (!position || position.deckId !== deckId.value || position.xMm == null || position.yMm == null) return []
@@ -159,20 +196,6 @@ const selectedUnplacedVehicles = computed(() => {
   const plan = livePlanDetail.value
   if (!plan || String(plan.id) !== String(selectedPlanId.value) || !Array.isArray(plan.unplacedVehicles)) return []
   return plan.unplacedVehicles
-})
-const balance = computed(() => {
-  const reference = dimensions.value?.stern40 && dimensions.value.layout.balance
-  if (!reference || ![reference.reference_x_mm, reference.reference_z_mm].every(Number.isFinite)
-    || !liveVehicles.value.length) return null
-  let transverse = 0
-  let longitudinal = 0
-  for (const vehicle of liveVehicles.value) {
-    const weight = Number(vehicle.actualWeightKg)
-    if (!Number.isFinite(weight) || weight <= 0) return null
-    transverse += weight * (Number(vehicle.plannedPosition.xMm) - reference.reference_x_mm) / 1000
-    longitudinal += weight * (Number(vehicle.plannedPosition.yMm) - reference.reference_z_mm) / 1000
-  }
-  return { transverse, longitudinal, reference }
 })
 const measuredSummary = computed(() => {
   const vehicles = liveVehicles.value
@@ -555,6 +578,14 @@ async function approvePlacement() {
 
       </div>
 
+      <div class="admin-panel">
+        <button type="button" class="admin-outline" :aria-pressed="showSampleDeck" @click="showSampleDeck = !showSampleDeck">
+          {{ showSampleDeck ? '실제 배치 화면으로 돌아가기' : '가상 갑판과 샘플 차량 보기' }}
+        </button>
+        <p v-if="showSampleDeck" role="status">가상 갑판 · 샘플 차량 3대. {{ dimensions ? '선택한 갑판의 제원을 사용합니다.' : '기본 미리보기 제원을 사용합니다.' }} 실제 계획이나 DB에 저장되지 않습니다.</p>
+      </div>
+      <VesselDeckPreview v-if="showSampleDeck" :key="['local-sample', deckId, dimensions?.deckLengthMm, dimensions?.deckWidthMm].join(':')" :sample="true" :dimensions="dimensions" :vehicles="sampleVehicles" trip-id="local-sample" />
+      <template v-if="!showSampleDeck">
       <p v-if="liveError" class="admin-panel" role="alert">{{ liveError }}</p>
       <p v-if="placementNotice" class="admin-panel" role="status">{{ placementNotice }}</p>
       <template v-if="signedIn">
@@ -635,10 +666,13 @@ async function approvePlacement() {
           <span v-if="showInitialSceneLoading" role="status">선박 제원과 배치안 조회 중</span>
           <span v-else-if="liveScene && !dimensions">표시할 갑판 제원이나 경계 좌표가 없습니다.</span>
         </div>
+        <p v-if="dimensions?.stern40 && !coordinateContractVerified" class="admin-panel" role="alert">
+          갑판의 차량 좌표 기준이 확인되지 않아 실제 배치 차량 표시는 보류합니다. 갑판과 엔진 좌표 계약을 먼저 확인해 주세요.
+        </p>
         <p v-if="dimensions" class="admin-panel">
           {{ liveScene.vessel.name }} · 배치 상태 {{ liveScene.plan?.status ?? '승인 배치안 없음' }}
           <template v-if="liveScene.plan?.status === 'DRAFT'"> · 미승인 시각화 미리보기</template><br />
-          선체 {{ dimensions.lengthMm.toLocaleString('ko-KR') }} × {{ dimensions.widthMm.toLocaleString('ko-KR') }} mm ·
+          선체 {{ dimensions.lengthMm.toLocaleString('ko-KR') }} × {{ dimensions.widthMm.toLocaleString('ko-KR') }} mm<span v-if="dimensions.depthMm"> · 깊이 {{ dimensions.depthMm.toLocaleString('ko-KR') }} mm</span> ·
           갑판 {{ dimensions.deckLengthMm.toLocaleString('ko-KR') }} × {{ dimensions.deckWidthMm.toLocaleString('ko-KR') }} mm<br />
           <template v-if="deck.maxWeightKg != null">차량 중량 예산 {{ formatDeckNumber(deck.maxWeightKg) }} kg · </template>
           <template v-if="deck.usableVehicleAreaMm2 != null">예약 가능 면적 {{ formatDeckNumber(deck.usableVehicleAreaMm2 / 1e6) }} m²</template>
@@ -648,12 +682,8 @@ async function approvePlacement() {
           계근 확인 {{ measuredSummary.measuredCount }}대 ·
           계근 미확인 {{ measuredSummary.unknownCount }}대<br />
           확인된 실측 중량 합계 {{ formatDeckNumber(measuredSummary.weightKg) }} kg<br />
-          차량 외형은 실제 제원의 80%, 점유 바닥은 실제 면적의 100%로 표시합니다.
-          바닥 색상은 차량별 실측 중량을 나타내며 갑판의 허용 하중 판정이 아닙니다.
-        </p>
-        <p v-if="balance" class="admin-panel">
-          실측 차량 중량 기준 참고 모멘트 · 기준점 X {{ formatDeckNumber(balance.reference.reference_x_mm) }} mm · Z {{ formatDeckNumber(balance.reference.reference_z_mm) }} mm<br />
-          횡방향 {{ formatDeckNumber(balance.transverse) }} kg·m · 종방향 {{ formatDeckNumber(balance.longitudinal) }} kg·m
+          차량 직사각형은 실제 제원의 80%, 점유 바닥은 실제 면적의 100%로 표시합니다.
+          바닥 색상은 차량별 실측 중량을 나타내며 갑판 허용 하중 판정이 아닙니다.
         </p>
         <VesselDeckPreview
           v-if="dimensions"
@@ -668,10 +698,12 @@ async function approvePlacement() {
           :validation-result="placementValidation"
           @select="selectDeckVehicle"
           @editing-change="deckEditing = $event"
+          @moments-change="deckMoments = $event"
           @save-placement="savePlacement"
           @validate-placement="validatePlacement"
           @approve-placement="approvePlacement"
         />
+      </template>
       </template>
     </template>
 

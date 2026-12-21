@@ -64,6 +64,10 @@ public class Vessel {
     @Column(name = "width_mm", nullable = false)
     private Integer widthMm;
 
+    // 선체 깊이(mm). 갑판 차량 높이 제한과 별개의 선택적 제원이다.
+    @Column(name = "depth_mm")
+    private Integer depthMm;
+
     // 선박 총톤수
     @Column(name = "gross_tonnage", precision = 12, scale = 3)
     private BigDecimal grossTonnage;

@@ -1,39 +1,59 @@
+import { adminReturnTarget } from '../utils/adminNavigation'
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/public/HomeView.vue'
 import { DESTINATIONS } from '../constants/destinations'
 import { useAuthStore } from '../stores/auth'
+import { useAdminAuthStore } from '../stores/adminAuth'
+
+async function requireAdmin(role, to) {
+  const admin = useAdminAuthStore()
+  try {
+    await admin.loadSession()
+    return admin.hasRole(role) ? true : admin.destination()
+  } catch (error) {
+    // 네트워크 장애에서는 저장된 토큰을 지우지 않아 다시 연결할 수 있게 한다.
+    admin.clearSession([401, 403].includes(error.response?.status))
+    return { name: 'login', query: { returnTo: to.fullPath } }
+  }
+}
 
 export default createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    ...(import.meta.env.DEV ? [{
+    {
       path: '/admin',
       name: 'site-admin',
       component: () => import('../views/admin/SiteAdminView.vue'),
       meta: { adminLayout: true },
-    }, {
+      beforeEnter: to => requireAdmin('ADMIN', to),
+    },
+    {
       path: '/admin/field',
       name: 'field-admin',
       component: () => import('../views/admin/FieldAdminView.vue'),
       meta: { adminLayout: true },
-    }, {
+      beforeEnter: to => requireAdmin('FIELD_MANAGER', to),
+    },
+    {
       path: '/admin/vessel',
       name: 'vessel-admin',
       component: () => import('../views/admin/VesselAdminView.vue'),
       meta: { adminLayout: true },
-    }, {
+      beforeEnter: to => requireAdmin('VESSEL_MANAGER', to),
+    },
+    {
       path: '/admin/super',
       name: 'super-admin',
       component: () => import('../views/admin/SuperAdminView.vue'),
       meta: { adminLayout: true },
-    }] : []),
+      beforeEnter: to => requireAdmin('SUPER_ADMIN', to),
+    },
     {
       path: '/',
       name: 'home',
       component: HomeView,
       beforeEnter(to) {
         if (!useAuthStore().loginId) return true
-
         return { name: 'member-home', hash: to.hash, query: to.query }
       },
     },
@@ -41,13 +61,17 @@ export default createRouter({
       path: '/login',
       name: 'login',
       component: () => import('../views/auth/LoginView.vue'),
-      beforeEnter: () => useAuthStore().loginId ? { name: 'member-home' } : true,
+      beforeEnter(to) {
+        const admin = useAdminAuthStore()
+        if (admin.adminAccessToken()) return adminReturnTarget(to.query.returnTo, admin.role) ?? admin.destination()
+        return useAuthStore().loginId ? { name: 'member-home' } : true
+      },
     },
     {
       path: '/login/find-id',
       name: 'find-id',
-      props: { kind: 'id' },
       component: () => import('../views/auth/AccountRecoveryView.vue'),
+      props: { kind: 'id' },
     },
     {
       path: '/auth/social/complete',
@@ -57,8 +81,8 @@ export default createRouter({
     {
       path: '/login/find-password',
       name: 'find-password',
-      props: { kind: 'password' },
       component: () => import('../views/auth/AccountRecoveryView.vue'),
+      props: { kind: 'password' },
     },
     {
       path: '/signup',
@@ -75,9 +99,7 @@ export default createRouter({
       path: '/mypage',
       name: 'my-page',
       component: () => import('../views/member/MyPageView.vue'),
-      beforeEnter: (to) => {
-        return useAuthStore().loginId ? true : { name: 'login' }
-      },
+      beforeEnter: () => useAuthStore().loginId ? true : { name: 'login' },
     },
     {
       path: '/islands/:destination',
@@ -85,8 +107,7 @@ export default createRouter({
       component: () => import('../views/public/IslandDetailsView.vue'),
       beforeEnter(to) {
         return DESTINATIONS.some(({ key }) => key === to.params.destination)
-          ? true
-          : { name: 'home', hash: '#islands' }
+          ? true : { name: 'home', hash: '#islands' }
       },
     },
     {

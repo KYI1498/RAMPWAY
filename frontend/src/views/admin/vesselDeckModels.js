@@ -112,6 +112,7 @@ export function resolveSceneDimensions(vessel, deck) {
 
   const lengthMm = Number(vessel.lengthMm);
   const widthMm = Number(vessel.widthMm);
+  const depthMm = vessel.depthMm == null ? null : Number(vessel.depthMm);
 
   const deckLengthMm = Number(deck.lengthMm);
   const deckWidthMm = Number(deck.widthMm);
@@ -164,6 +165,7 @@ export function resolveSceneDimensions(vessel, deck) {
   const dimensions = {
     lengthMm,
     widthMm,
+    depthMm: positiveNumber(depthMm) ? depthMm : null,
     deckLengthMm,
     deckWidthMm,
     deckHeightMm,
@@ -174,7 +176,7 @@ export function resolveSceneDimensions(vessel, deck) {
   dimensions.heightZones = resolveDisplayHeightZones(dimensions);
 
   const boundary = points.map(([x, second]) => {
-    const position = resolveScenePosition(
+    const position = resolveLayoutPosition(
       dimensions,
       x,
       second,
@@ -190,6 +192,20 @@ export function resolveSceneDimensions(vessel, deck) {
     ...dimensions,
     boundary,
   };
+}
+
+// Layout geometry may use a centred transverse origin even when stored
+// placement coordinates use the separate port-origin API contract.
+export function resolveLayoutPosition(dimensions, x, second) {
+  const points = dimensions.layout?.boundary ?? [];
+  const xs = points.map(point => point[0]);
+  const centered = dimensions.stern40 && xs.length >= 3 && xs.every(Number.isFinite)
+    && Math.min(...xs) === -dimensions.deckWidthMm / 2
+    && Math.max(...xs) === dimensions.deckWidthMm / 2;
+  if (centered) {
+    return { xMm: dimensions.deckLengthMm / 2 - second, zMm: x };
+  }
+  return resolveScenePosition(dimensions, x, second);
 }
 
 export function resolveScenePosition(
@@ -231,8 +247,9 @@ export function resolveDisplayHeightZones(dimensions) {
 
   const restricted = layout.height_zones?.find(zone => zone.id === 'STERN_RESTRICTED');
   const boundary = layout.boundary;
-  const lanes = layout.lanes;
-  if (!restricted || !Array.isArray(boundary) || !Array.isArray(lanes) || !lanes.length) {
+  const parkingBoundary = layout.parking_boundary;
+  const lanes = layout.lanes ?? [];
+  if (!restricted || !Array.isArray(boundary) || (!lanes.length && !Array.isArray(parkingBoundary))) {
     return [];
   }
 
@@ -241,10 +258,11 @@ export function resolveDisplayHeightZones(dimensions) {
   const laneEnds = lanes.map(lane => Number(lane.z_end_mm)).filter(Number.isFinite);
   const xMin = Math.min(...transverse);
   const xMax = Math.max(...transverse);
-  const parkingStartMm = Math.min(...laneStarts);
+  const parkingZ = (parkingBoundary ?? []).map(point => Number(point?.[1])).filter(Number.isFinite);
+  const parkingStartMm = parkingZ.length ? Math.min(...parkingZ) : Math.min(...laneStarts);
   const boundaryMm = Number(restricted.z_min_mm);
   const restrictedEndMm = Number(restricted.z_max_mm);
-  const parkingEndMm = laneEnds.length ? Math.max(...laneEnds) : NaN;
+  const parkingEndMm = parkingZ.length ? Math.max(...parkingZ) : laneEnds.length ? Math.max(...laneEnds) : NaN;
   const coveredEndMm = Math.min(restrictedEndMm, parkingEndMm);
   const openMaxHeightMm = Number(dimensions.deckHeightMm);
   const coveredMaxHeightMm = Number(restricted.max_height_mm);
@@ -266,7 +284,7 @@ export function resolveDisplayHeightZones(dimensions) {
       z_max_mm: boundaryMm,
       max_height_mm: openMaxHeightMm,
       share_percent: (boundaryMm - parkingStartMm) / parkingLengthMm * 100,
-      height_source: 'DB_DECK_HEIGHT_AND_LANE_LAYOUT',
+      height_source: 'DB_DECK_HEIGHT_AND_PARKING_BOUNDARY',
     },
     {
       ...restricted,
@@ -411,13 +429,13 @@ export function resolveLayoutRectangle(
     return null;
   }
 
-  const first = resolveScenePosition(
+  const first = resolveLayoutPosition(
     dimensions,
     xMin,
     zMin,
   );
 
-  const second = resolveScenePosition(
+  const second = resolveLayoutPosition(
     dimensions,
     xMax,
     zMax,

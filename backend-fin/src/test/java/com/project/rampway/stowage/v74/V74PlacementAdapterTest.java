@@ -36,6 +36,28 @@ class V74PlacementAdapterTest {
         assertThrows(AdminRequestException.class, () -> adapter.verify(input));
     }
 
+    @Test
+    void acceptsCurrentCenteredDynamicDeckAndRejectsShiftedHeight() throws Exception {
+        var adapter = new V74PlacementAdapter(json, new StowageEngineService(json));
+        JsonNode input = fixture();
+        var vessel = (tools.jackson.databind.node.ObjectNode)input.path("vessel");
+        vessel.put("depthMm",3000).put("maxTotalLoadKg",177277);
+        var deck = (tools.jackson.databind.node.ObjectNode)input.path("decks").get(0);
+        deck.put("usableVehicleAreaMm2",477240000);
+        var layout=(tools.jackson.databind.node.ObjectNode)deck.path("layoutData");
+        layout.set("boundary",json.readTree("[[-6400,0],[6400,0],[6400,50200],[-6400,50200]]"));
+        layout.set("parking_boundary",json.readTree("[[-5800,6600],[5800,6600],[5800,49600],[-5800,49600]]"));
+        layout.set("height_zones",json.readTree("[{\"id\":\"BOW_OPEN\",\"z_min_mm\":6600,\"z_max_mm\":30120,\"max_height_mm\":4500},{\"id\":\"STERN_RESTRICTED\",\"z_min_mm\":30120,\"z_max_mm\":50200,\"max_height_mm\":3000}]"));
+        layout.set("obstacles",json.readTree("[{\"id\":\"CENTER_CASING\",\"x_min_mm\":-800,\"x_max_mm\":800,\"z_min_mm\":42900,\"z_max_mm\":49900,\"exclusion_zone\":{\"x_min_mm\":-1400,\"x_max_mm\":1400,\"z_min_mm\":41900,\"z_max_mm\":50200}}]"));
+        layout.set("lanes",json.createArrayNode());
+        layout.set("lane_policy",json.readTree("{\"type\":\"DYNAMIC\",\"require_path_validation\":true,\"require_swept_footprint_validation\":true}"));
+        layout.set("ramps",json.readTree("[{\"id\":\"BOW_RAMP\",\"z_mm\":0,\"x_center_mm\":0}]"));
+        layout.set("areas",json.readTree("{\"usable_parking_area_mm2\":477240000,\"bow_parking_area_mm2\":272832000,\"stern_parking_area_mm2\":204408000}"));
+        assertDoesNotThrow(() -> adapter.verifyNativeCentered(input));
+        ((tools.jackson.databind.node.ObjectNode)layout.path("height_zones").get(1)).put("z_min_mm",30121);
+        assertThrows(AdminRequestException.class, () -> adapter.verifyNativeCentered(input));
+    }
+
     private JsonNode fixture() throws Exception {
         String fingerprint = HeightZoneProfile.STERN_40.geometryFingerprint;
         String source = """
@@ -46,7 +68,7 @@ class V74PlacementAdapterTest {
                     "protectedVehicleZones":{"basis":"V74_CASING_CLEARANCE","zones":[{"id":"CASING_CLEARANCE","x_min_mm":5000,"x_max_mm":7800,"z_min_mm":41900,"z_max_mm":50200}]},
                     "layoutData":{"profile":"STERN_40","unit":"mm","coordinate_system":{"origin":[0,0,0],"x_axis":"TRANSVERSE","y_axis":"HEIGHT","z_axis":"BOW_TO_STERN"},
                       "boundary":[[0,0],[12800,0],[12800,50200],[0,50200]],
-                      "height_zones":[{"id":"STERN_RESTRICTED","z_min_mm":32400,"z_max_mm":50200,"max_height_mm":3000}],
+                      "height_zones":[{"id":"STERN_RESTRICTED","z_min_mm":30120,"z_max_mm":50200,"max_height_mm":3000}],
                       "obstacles":[{"id":"ENGINE_CASING","type":"CASING","x_min_mm":5600,"x_max_mm":7200,"z_min_mm":42900,"z_max_mm":49900,"exclusion_zone":{"x_min_mm":5000,"x_max_mm":7800,"z_min_mm":41900,"z_max_mm":50200}}],
                       "lanes":[
                         {"center_x_mm":3310,"width_mm":2490,"z_start_mm":6600,"z_end_mm":24000},
