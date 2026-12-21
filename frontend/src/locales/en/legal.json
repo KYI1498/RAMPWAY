@@ -1,0 +1,20 @@
+{
+  "legal": {
+    "agreeAll": "Agree to all required items",
+    "privacyConsent": "Consent to personal data collection and use",
+    "consentDetails": "Privacy consent details",
+    "privacyPolicyInfo": "The privacy policy is available separately.",
+    "version": "Version",
+    "effectiveDate": "Effective date",
+    "purpose": "Purpose",
+    "items": "Data collected",
+    "retention": "Retention period",
+    "refusalRight": "Right to refuse",
+    "refusalEffect": "Effect of refusal",
+    "pending": "Approved policies and consent details are being prepared.",
+    "versionChanged": "Please review the latest policy versions and agree again.",
+    "evidenceNotice": "Please redact personal data not needed for verification from supporting documents.",
+    "draft": "Draft for review. Effective only after approval.",
+    "marketingDetails": "Marketing notice draft"
+  }
+}

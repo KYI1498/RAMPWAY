@@ -10,6 +10,7 @@ import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import AdminSectionView from './AdminSectionView.vue'
 import AdminReports from './AdminReports.vue'
 import ResidentReviewPanel from './ResidentReviewPanel.vue'
+import AdminVessels from './AdminVessels.vue'
 import { useAdminReservations } from './adminReservations'
 
 const route = useRoute()
@@ -21,6 +22,7 @@ const notifications = computed(() => reservations.refunds
 const menu = [
   { id: 'dashboard', label: '대시보드', icon: 'mdi-view-dashboard-outline' },
   { id: 'voyages', label: '운항 관리', icon: 'mdi-ferry' },
+  { id: 'vessels', label: '선박 관리', icon: 'mdi-ferry' },
   { id: 'reservations', label: '예약 관리', icon: 'mdi-calendar-blank-outline' },
   { id: 'payments', label: '결제·환불', icon: 'mdi-credit-card-outline' },
   { id: 'residents', label: '도서민 인증 심사', icon: 'mdi-account-check-outline' },
@@ -249,6 +251,7 @@ function exportCsv() {
       </section>
     </template>
 
+    <AdminVessels v-else-if="active.id === 'vessels'" />
     <AdminReports v-else-if="active.id === 'reports'" />
     <ResidentReviewPanel v-else-if="active.id === 'residents'" />
     <AdminSectionView v-else-if="active.id === 'inquiries'" section="inquiries" />

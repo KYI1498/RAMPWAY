@@ -1,0 +1,20 @@
+{
+  "legal": {
+    "agreeAll": "必須項目にすべて同意",
+    "privacyConsent": "個人情報の収集・利用への同意",
+    "consentDetails": "個人情報の同意詳細",
+    "privacyPolicyInfo": "プライバシーポリシーは別途確認できます。",
+    "version": "バージョン",
+    "effectiveDate": "施行日",
+    "purpose": "収集・利用目的",
+    "items": "収集項目",
+    "retention": "保管・利用期間",
+    "refusalRight": "同意を拒否する権利",
+    "refusalEffect": "拒否した場合の影響",
+    "pending": "承認済みの規約と同意案内を準備しています。",
+    "versionChanged": "最新の規約を確認して再度同意してください。",
+    "evidenceNotice": "証明書類の審査に不要な個人情報は隠してください。",
+    "draft": "確認用の草案です。承認後に施行されます。",
+    "marketingDetails": "マーケティング受信案内の草案"
+  }
+}
