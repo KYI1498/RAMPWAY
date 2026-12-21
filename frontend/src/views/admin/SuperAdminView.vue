@@ -1,4 +1,5 @@
 <script setup>
+import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { adminList, adminError, dateLabel } from '../../services/adminData'
@@ -10,6 +11,7 @@ import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import AdminSectionView from './AdminSectionView.vue'
 import AdminReports from './AdminReports.vue'
 import ResidentReviewPanel from './ResidentReviewPanel.vue'
+import AdminVessels from './AdminVessels.vue'
 import { useAdminReservations } from './adminReservations'
 
 const route = useRoute()
@@ -21,6 +23,7 @@ const notifications = computed(() => reservations.refunds
 const menu = [
   { id: 'dashboard', label: '대시보드', icon: 'mdi-view-dashboard-outline' },
   { id: 'voyages', label: '운항 관리', icon: 'mdi-ferry' },
+  { id: 'vessels', label: '선박 관리', icon: 'mdi-ferry' },
   { id: 'reservations', label: '예약 관리', icon: 'mdi-calendar-blank-outline' },
   { id: 'payments', label: '결제·환불', icon: 'mdi-credit-card-outline' },
   { id: 'residents', label: '도서민 인증 심사', icon: 'mdi-account-check-outline' },
@@ -185,7 +188,7 @@ function exportCsv() {
   <AdminLayout
     role="최고 관리자"
     :title="active.id === 'dashboard' ? '최고 관리자 대시보드' : active.label"
-    :menu="menu"
+    :menu="menu.filter(item => item.id !== 'reservations')"
     :active="active.id"
     :notifications="notifications"
     :destination="destination"
@@ -249,6 +252,7 @@ function exportCsv() {
       </section>
     </template>
 
+    <AdminVessels v-else-if="active.id === 'vessels'" />
     <AdminReports v-else-if="active.id === 'reports'" />
     <ResidentReviewPanel v-else-if="active.id === 'residents'" />
     <AdminSectionView v-else-if="active.id === 'inquiries'" section="inquiries" />
@@ -260,17 +264,13 @@ function exportCsv() {
           @search="appliedKeyword = keyword" />
         <label v-if="isAccounts">
           역할
-          <select v-model="roleFilter">
-            <option value="">전체 역할</option>
-            <option v-for="role in roles" :key="role">{{ role }}</option>
-          </select>
+          <UiDropdown v-model="roleFilter" :label="roleFilter || '전체 역할'"
+            :options="[{ label: '전체 역할', value: '' }, ...roles.map(value => ({ label: value, value }))]" />
         </label>
         <label>
           {{ page.filter }}
-          <select v-model="filter">
-            <option value="">전체</option>
-            <option v-for="option in options" :key="option">{{ option }}</option>
-          </select>
+          <UiDropdown v-model="filter" :label="filter || '전체'"
+            :options="[{ label: '전체', value: '' }, ...options.map(value => ({ label: value, value }))]" />
         </label>
         <button v-if="isAccounts" class="admin-action" type="button" @click="pending('관리자 등록')">관리자 등록</button>
       </div>

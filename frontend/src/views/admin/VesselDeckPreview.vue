@@ -11,7 +11,7 @@ import {
   CASING_CONFIG, createFerry, createVehicle, disposeFerry, disposeVehicle,
   createVehicleWeightSurface, updateVehicleWeightSurface,
   updateVehicleWeightSurfacePosition, disposeVehicleWeightSurface,
-  FERRY_CONFIG, resolvePlacementPosition, setCoveredDeckVisible, updateVehicleWeight,
+  FERRY_CONFIG, resolvePlacementPosition, resolveLayoutRectangle, setCoveredDeckVisible, updateVehicleWeight,
 } from './vesselDeckModels.js'
 import {
   VEHICLE_DISPLAY_SCALE,
@@ -19,6 +19,7 @@ import {
 } from './vesselPlacement.js'
 import { normalizeVehicleSpec } from './vehicleModelDefinitions.js'
 import { sceneGeometryKey } from './sceneGeometryKey.js'
+import { calculateDeckMoments } from './deckMoments.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
 import { TtsService } from '../../services/ttsService'
@@ -38,7 +39,7 @@ const props = defineProps({
   validationResult: { type: Object, default: null },
 })
 
-const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change', 'request-demo', 'exit-demo'])
+const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change', 'request-demo', 'exit-demo', 'ramp-open'])
 const host = ref(null)
 const stageRef = ref(null)
 const ui = useUiStore()
@@ -49,6 +50,7 @@ watch(editing, value => emit('editing-change', value))
 const moveModeActive = ref(false)
 const panModeActive = ref(false)
 const showVehicles = ref(true)
+const showWeightSurfaces = ref(true)
 const showRoof = ref(true)
 const legendOpen = ref(false)
 const invalidPlacementId = ref(null)
@@ -92,6 +94,8 @@ const normalizedVehicles = computed(() =>
 )
 
 const placements = ref([])
+const currentMoments = computed(() => props.sample ? null : calculateDeckMoments(placements.value, props.dimensions))
+const momentFormatter = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 const undoStack = ref([])
 const redoStack = ref([])
 const feedback = ref('')
@@ -107,6 +111,28 @@ const selectedVehicle = computed(() => {
     ...active,
   }
 })
+const selectedHeightLimit = computed(() => {
+  const vehicle = selectedVehicle.value
+  const dimensions = props.dimensions
+  if (!vehicle || !dimensions || !Number.isFinite(vehicle.xMm) || !Number.isFinite(vehicle.zMm)) return null
+  const zones = dimensions.layout?.height_zones ?? []
+  const limits = zones.flatMap(zone => {
+    const bounds = resolveLayoutRectangle(dimensions, zone)
+    const limit = Number(zone.max_height_mm)
+    if (!bounds || !Number.isFinite(limit) || limit <= 0) return []
+    const intersects = vehicle.xMm - vehicle.lengthMm / 2 < bounds.maxX
+      && vehicle.xMm + vehicle.lengthMm / 2 > bounds.minX
+      && vehicle.zMm - vehicle.widthMm / 2 < bounds.maxZ
+      && vehicle.zMm + vehicle.widthMm / 2 > bounds.minZ
+    return intersects ? [limit] : []
+  })
+  const deckLimit = Number(dimensions.deckHeightMm)
+  if (Number.isFinite(deckLimit) && deckLimit > 0) limits.push(deckLimit)
+  return limits.length ? Math.min(...limits) : null
+})
+const formatMm = value => Number(value) > 0 && Number.isFinite(Number(value))
+  ? `${Number(value).toLocaleString('ko-KR')} mm` : '미확인'
+
 const hasDimensions = item => [item.lengthMm, item.widthMm, item.heightMm].every(v => Number.isFinite(v) && v > 0)
 
 const meshes = new Map()
@@ -153,7 +179,7 @@ function orderValue(item, field) {
 
 function nextBoardingVehicle() {
   const candidates = visiblePlacements.value.filter(item => {
-    if (demoMode.value) return item.status !== 'LOADED' && !demoBoardedIds.value.has(item.id)
+    if (demoMode.value) return !demoBoardedIds.value.has(item.id)
     return item.status !== 'LOADED'
   })
   return candidates
@@ -163,7 +189,7 @@ function nextBoardingVehicle() {
 
 function nextUnloadingVehicle() {
   const candidates = visiblePlacements.value.filter(item => {
-    if (demoMode.value) return (item.status === 'LOADED' || demoBoardedIds.value.has(item.id)) && !demoUnloadedIds.value.has(item.id)
+    if (demoMode.value) return demoBoardedIds.value.has(item.id) && !demoUnloadedIds.value.has(item.id)
     return item.status === 'LOADED'
   })
   return candidates
@@ -230,7 +256,7 @@ function syncVehicleDeckPads() {
     })
     updateVehicleWeightSurface(pad, item.actualWeightKg ?? null)
     updateVehicleWeightSurfacePosition(pad, item)
-    pad.visible = true
+    pad.visible = showWeightSurfaces.value
   }
 }
 
@@ -701,6 +727,7 @@ function animateRamp(open) {
     rampAnimationFrame = 0
     rampBusy.value = false
     rampState.value = open ? 'OPEN' : 'CLOSED'
+    if (open && !demoMode.value && !props.sample) emit('ramp-open')
   }
   rampAnimationFrame = requestAnimationFrame(animate)
   return true
@@ -747,7 +774,7 @@ function heapPop(heap) {
 function transitOthers(vehicle) {
   // 대기 중인 차량의 예정 위치는 실제 통로 장애물로 취급하지 않는다.
   return placements.value.filter(item => item.id !== vehicle.id && (demoMode.value
-    ? (item.status === 'LOADED' || demoBoardedIds.value.has(item.id)) && !demoUnloadedIds.value.has(item.id)
+    ? demoBoardedIds.value.has(item.id) && !demoUnloadedIds.value.has(item.id)
     : ['LOADED', 'UNLOADED_PENDING'].includes(item.status)))
 }
 
@@ -764,15 +791,23 @@ function planSafeRoute(vehicle, start, end) {
     transitFailure = '차량 제원과 외벽 안전거리를 고려하면 이동 공간이 부족합니다.'
     return null
   }
-  // 반올림으로 마지막 격자가 갑판 안전 경계를 넘어가지 않도록 한다.
-  const maxI = Math.floor((maxX - minX) / step)
-  const maxJ = Math.floor((maxZ - minZ) / step)
-
-  const toNode = point => ({
-    i: Math.max(0, Math.min(maxI, Math.round((point.xMm - minX) / step))),
-    j: Math.max(0, Math.min(maxJ, Math.round((point.zMm - minZ) / step))),
-  })
-  const fromNode = ({ i, j }) => ({ xMm: minX + i * step, zMm: minZ + j * step })
+  // Include exact endpoints so a valid position is never lost to grid rounding.
+  function axis(min, max, endpoints) {
+    const values = [min, max]
+    for (let value = min + step; value < max; value += step) values.push(value)
+    for (const value of endpoints) {
+      if (Number.isFinite(value) && value >= min && value <= max) values.push(value)
+    }
+    return [...new Set(values)].sort((a, b) => a - b)
+  }
+  const xs = axis(minX, maxX, [start.xMm, end.xMm])
+  const zs = axis(minZ, maxZ, [start.zMm, end.zMm])
+  const maxI = xs.length - 1
+  const maxJ = zs.length - 1
+  const nearest = (values, value) => values.reduce((best, item, index) =>
+    Math.abs(item - value) < Math.abs(values[best] - value) ? index : best, 0)
+  const toNode = point => ({ i: nearest(xs, point.xMm), j: nearest(zs, point.zMm) })
+  const fromNode = ({ i, j }) => ({ xMm: xs[i], zMm: zs[j] })
   const key = ({ i, j }) => `${i}:${j}`
   const others = transitOthers(vehicle)
   const freeCache = new Map()
@@ -791,18 +826,62 @@ function planSafeRoute(vehicle, start, end) {
     freeCache.set(id, free)
     return free
   }
-  const startNode = toNode(start)
-  const endNode = toNode(end)
   const directProblem = point => validatePreviewPlacement({ ...vehicle, ...point, rotationDeg: 0 }, others, {
     casing: props.casing, exclusions: props.exclusions, loadingZones: [],
     dimensions: props.dimensions, allowTransitZones: true,
   })
+  const edgeCache = new Map()
+  function edgeClear(a, b) {
+    const id = [key(a), key(b)].sort().join('|')
+    if (edgeCache.has(id)) return edgeCache.get(id)
+    const p = fromNode(a), q = fromNode(b)
+    const steps = Math.max(1, Math.ceil(Math.hypot(q.xMm - p.xMm, q.zMm - p.zMm) / 300))
+    let clear = true
+    for (let n = 1; n <= steps; n++) {
+      const t = n / steps
+      if (directProblem({ xMm: p.xMm + (q.xMm - p.xMm) * t, zMm: p.zMm + (q.zMm - p.zMm) * t })) {
+        clear = false
+        break
+      }
+    }
+    edgeCache.set(id, clear)
+    return clear
+  }
   const endpointProblem = directProblem(start) || directProblem(end)
   if (endpointProblem) {
     transitFailure = transitProblemLabel(endpointProblem)
     return null
   }
-  if (!isFree(startNode) || !isFree(endNode)) {
+  // 500mm 격자 반올림점이 장애물에 걸려도 실제 좌표에서 연결 가능한 인접 격자를 찾는다.
+  function connectedNode(point) {
+    const center = toNode(point)
+    const candidates = []
+    for (let i = center.i - 2; i <= center.i + 2; i++) {
+      for (let j = center.j - 2; j <= center.j + 2; j++) {
+        if (i < 0 || j < 0 || i > maxI || j > maxJ) continue
+        const node = { i, j }
+        const target = fromNode(node)
+        candidates.push({ node, distance: Math.hypot(target.xMm - point.xMm, target.zMm - point.zMm) })
+      }
+    }
+    candidates.sort((a, b) => a.distance - b.distance)
+    for (const { node, distance } of candidates) {
+      if (!isFree(node)) continue
+      const target = fromNode(node)
+      const steps = Math.max(1, Math.ceil(distance / 150))
+      let clear = true
+      for (let n = 1; n <= steps; n++) {
+        const t = n / steps
+        if (directProblem({ xMm: point.xMm + (target.xMm - point.xMm) * t,
+          zMm: point.zMm + (target.zMm - point.zMm) * t })) { clear = false; break }
+      }
+      if (clear) return node
+    }
+    return null
+  }
+  const startNode = connectedNode(start)
+  const endNode = connectedNode(end)
+  if (!startNode || !endNode) {
     transitFailure = '진입 지점 또는 배정 위치 주변의 이동 공간을 확인할 수 없습니다.'
     return null
   }
@@ -812,7 +891,11 @@ function planSafeRoute(vehicle, start, end) {
   const endKey = key(endNode)
   const cameFrom = new Map()
   const costs = new Map([[startKey, 0]])
-  const heuristic = node => Math.hypot(node.i - endNode.i, node.j - endNode.j)
+  const distanceBetween = (a, b) => {
+    const p = fromNode(a), q = fromNode(b)
+    return Math.hypot(p.xMm - q.xMm, p.zMm - q.zMm) / step
+  }
+  const heuristic = node => distanceBetween(node, endNode)
   heapPush(open, { ...startNode, f: heuristic(startNode) })
   const neighbors = [
     [-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1],
@@ -826,13 +909,14 @@ function planSafeRoute(vehicle, start, end) {
     const nodeKey = key(node)
     if (nodeKey === endKey) { reached = true; break }
     const currentCost = costs.get(nodeKey)
-    for (const [di, dj, moveCost] of neighbors) {
+    for (const [di, dj] of neighbors) {
       const next = { i: node.i + di, j: node.j + dj }
       const nextKey = key(next)
       if (next.i < 0 || next.j < 0 || next.i > maxI || next.j > maxJ) continue
       if (!isFree(next)) continue
       if (di && dj && (!isFree({ i: node.i + di, j: node.j }) || !isFree({ i: node.i, j: node.j + dj }))) continue
-      const nextCost = currentCost + moveCost
+      if (!edgeClear(node, next)) continue
+      const nextCost = currentCost + distanceBetween(node, next)
       if (nextCost >= (costs.get(nextKey) ?? Infinity)) continue
       costs.set(nextKey, nextCost)
       cameFrom.set(nextKey, nodeKey)
@@ -1164,7 +1248,7 @@ function resetDemo() {
   if (vehicleAnimationActive.value) return
   autoPlaying.value = ''
   demoFlow.value = 'BOARDING'
-  demoBoardedIds.value = new Set(placements.value.filter(item => item.status === 'LOADED').map(item => item.id))
+  demoBoardedIds.value = new Set()
   demoUnloadedIds.value = new Set()
   demoHistory.value = []
   animationOverrides.clear()
@@ -1176,9 +1260,11 @@ function setDemoMode(enabled) {
   if (vehicleAnimationActive.value || rampBusy.value) return
   demoMode.value = enabled
   demoFlow.value = enabled ? 'BOARDING' : ''
-  demoBoardedIds.value = enabled
-    ? new Set(placements.value.filter(item => item.status === 'LOADED').map(item => item.id))
-    : new Set()
+  demoBoardedIds.value = new Set()
+  if (enabled) {
+    editing.value = false
+    moveModeActive.value = false
+  }
   demoUnloadedIds.value = new Set()
   demoHistory.value = []
   autoPlaying.value = ''
@@ -1262,6 +1348,13 @@ function initialPlacements() {
       : []
   })
 }
+
+function placementSignature(items) {
+  return JSON.stringify(items.map(item => [item.id, item.xMm, item.zMm, Boolean(item.locked)])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0]))))
+}
+const placementDirty = computed(() => !demoMode.value &&
+  placementSignature(placements.value) !== placementSignature(initialPlacements()))
 
 function apply(next) {
   undoStack.value.push(placements.value)
@@ -1383,6 +1476,10 @@ watch(normalizedVehicles, list => {
 }, { immediate: true })
 
 watch([placements, showVehicles, demoMode, demoFlow, demoBoardedIds, demoUnloadedIds], updateVehicles)
+watch(showWeightSurfaces, () => {
+  syncVehicleDeckPads()
+  render()
+})
 watch(showRoof, visible => {
   setCoveredDeckVisible(ferry, visible)
   render()
@@ -1461,7 +1558,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
             <span>보기 모드</span>
           </button>
           <button
-            v-if="!sample"
+            v-if="!sample && !demoMode"
             type="button"
             role="tab"
             :aria-selected="editing"
@@ -1487,6 +1584,13 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
             <span class="rw-switch-thumb" />
           </button>
         </label>
+        <label class="rw-toggle-label">
+          <span>중량 바닥 표시</span>
+          <button type="button" role="switch" aria-label="중량 바닥 표시" :aria-checked="showWeightSurfaces"
+            :class="['rw-switch', { 'is-on': showWeightSurfaces }]" @click="showWeightSurfaces = !showWeightSurfaces">
+            <span class="rw-switch-thumb" />
+          </button>
+        </label>
         <label class="rw-toggle-label" v-if="dimensions?.layout?.height_zones?.length">
           <span>높이 제한 천장</span>
           <button
@@ -1501,7 +1605,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
         </label>
       </div>
 
-      <div v-if="!sample" class="rw-toolbar-right">
+      <div v-if="!sample && !demoMode" class="rw-toolbar-right">
         <button
           type="button"
           class="rw-history-btn"
@@ -1526,13 +1630,14 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
         <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !editing || !placements.length" @click="emit('save-placement', placements.map(item => ({ ...item })))">
           <VIcon icon="mdi-content-save-outline" size="17" /><span>{{ busy ? '처리 중' : '배치 저장' }}</span>
         </button>
-        <button v-if="dimensions" type="button" class="rw-history-btn" :disabled="busy || !plan?.id || plan.status !== 'DRAFT'" @click="emit('validate-placement')">
+        <button v-if="dimensions" type="button" class="rw-history-btn" :disabled="busy || placementDirty || !plan?.id || plan.status !== 'DRAFT'" @click="emit('validate-placement')">
           <VIcon icon="mdi-shield-check-outline" size="17" /><span>배치 검증</span>
         </button>
-        <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !canApprove || plan?.status !== 'DRAFT'" @click="emit('approve-placement')">
+        <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || placementDirty || !canApprove || plan?.status !== 'DRAFT'" @click="emit('approve-placement')">
           <VIcon icon="mdi-check" size="17" /><span>배치 확정</span>
         </button>
       </div>
+      <span v-if="placementDirty" class="rw-operation-hint" role="status">변경된 배치를 먼저 저장해 주세요.</span>
     </div>
 
     <section class="rw-operations-panel" aria-label="램프 및 승하선 관제">
@@ -1554,7 +1659,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
       </div>
 
       <div class="rw-demo-controls">
-        <button v-if="!sample" type="button" class="rw-history-btn" :disabled="vehicleAnimationActive || rampBusy" @click="emit('request-demo')">
+        <button v-if="!demoMode" type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || rampBusy || !placements.length" @click="setDemoMode(true)">
           승하선 시연 시작
         </button>
         <span v-if="demoMode" class="rw-demo-safety">시연 모드 · 승선과 하선 동작을 재생할 수 있어요</span>
@@ -1566,10 +1671,10 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
             {{ demoVoice ? '시연 음성 끄기' : '시연 음성 켜기' }}
           </button>
           <button type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="runDemoStep('BOARDING')">
-            <VIcon icon="mdi-tray-arrow-down" size="17" /><span>승선 인식 시연</span>
+            <VIcon icon="mdi-tray-arrow-down" size="17" /><span>승선 한 대씩 시작</span>
           </button>
           <button type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="runDemoStep('UNLOADING')">
-            <VIcon icon="mdi-tray-arrow-up" size="17" /><span>하선 인식 시연</span>
+            <VIcon icon="mdi-tray-arrow-up" size="17" /><span>하선 한 대씩 시작</span>
           </button>
           <button type="button" class="rw-history-btn" @click="toggleAutoPlay('BOARDING')">
             {{ autoPlaying === 'BOARDING' ? '승선 자동 재생 중지' : '승선 자동 재생' }}
@@ -1582,10 +1687,11 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
           </div>
           <button type="button" class="rw-history-btn" :disabled="!demoHistory.length || vehicleAnimationActive" @click="undoDemoStep">1단계 취소</button>
           <button type="button" class="rw-history-btn" :disabled="vehicleAnimationActive" @click="resetDemo">시연 초기화</button>
-          <button v-if="sample" type="button" class="rw-history-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="emit('exit-demo')">시연 종료</button>
+          <button type="button" class="rw-history-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="sample ? emit('exit-demo') : setDemoMode(false)">시연 종료</button>
         </template>
       </div>
 
+      <p v-if="demoMode && feedback" class="rw-demo-feedback" role="status">{{ feedback }}</p>
       <div class="rw-operation-summary">
         <span>승선 <strong>{{ demoMode ? demoBoardedIds.size : placements.filter(item => item.status === 'LOADED').length }}</strong> / {{ orderedBoardingTotal }}대</span>
         <span>하선 <strong>{{ demoMode ? demoUnloadedIds.size : confirmedUnloadedIds.size }}</strong> / {{ orderedUnloadingTotal }}대</span>
@@ -1597,7 +1703,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
     <div v-if="!unavailable" class="rw-canvas-stage" :class="{ 'is-move-cursor': moveModeActive, 'is-editing': editing }">
       <div ref="host" class="rw-canvas-host" aria-label="선박 차량 적재 3D 뷰어" />
 
-      <div v-if="feedback" class="rw-toast-notice" role="status">
+      <div v-if="feedback && !demoMode" class="rw-toast-notice" role="status">
         {{ feedback }}
       </div>
 
@@ -1658,7 +1764,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
           <p>차량·화물 적재는 승인된 화물적재고박지침서를 확인해 주세요.
             <a href="https://www.law.go.kr/법령/선박안전법/제39조" target="_blank" rel="noopener noreferrer">선박안전법 제39조</a>
           </p>
-          <p>회색 상부 갑판은 위치 확인용 표시입니다. 실제 바닥 높이와 두께는 미확정이며, 선미 3,000 mm는 차량 높이 제한입니다. 차량을 보려면 천장 표시를 꺼 주세요.</p>
+          <p>노란색은 높이 제한 구역입니다. 별도 제한이 없는 구역은 색상을 표시하지 않습니다. 상부 갑판은 위치 확인용 표시입니다. 실제 바닥 높이와 두께는 미확정이며, 선미 3,000 mm는 차량 높이 제한입니다. 차량을 보려면 천장 표시를 꺼 주세요.</p>
           <p v-for="zone in dimensions.heightZones" :key="zone.id">
             {{ zone.name }} · 주차구간 {{ Math.round(zone.share_percent) }}% · 최대 {{ Number(zone.max_height_mm).toLocaleString('ko-KR') }} mm
           </p>
@@ -1704,6 +1810,16 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
                 ? `${Number(selectedVehicle.actualWeightKg).toLocaleString('ko-KR')} kg`
                 : '미확인' }}
             </strong>
+          </div>
+
+          <div class="rw-info-item">
+            <span class="rw-info-label">차량 높이</span>
+            <strong class="rw-info-value">{{ formatMm(selectedVehicle.heightMm) }}</strong>
+          </div>
+
+          <div class="rw-info-item">
+            <span class="rw-info-label">배치 구역 높이 제한</span>
+            <strong class="rw-info-value">{{ formatMm(selectedHeightLimit) }}</strong>
           </div>
 
           <div class="rw-info-divider" aria-hidden="true" />
@@ -1753,6 +1869,9 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
     </div>
 
     <footer class="rw-bottom-legend">
+      <p v-if="currentMoments">
+        현재 배치 참고 모멘트 · 횡 {{ momentFormatter.format(currentMoments.transverse) }} kg·m · 종 {{ momentFormatter.format(currentMoments.longitudinal) }} kg·m
+      </p>
       <div class="rw-legend-line">
         <strong class="rw-legend-head">실측 중량별 점유 바닥:</strong>
         <span class="rw-legend-item">

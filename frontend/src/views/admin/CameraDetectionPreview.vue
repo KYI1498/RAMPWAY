@@ -142,7 +142,6 @@ onBeforeUnmount(closeCamera)
           <button class="admin-action" type="submit">적용</button>
         </form>
         <div class="admin-row-actions">
-          <button class="admin-outline" type="button" @click="addSample">재판독 요청</button>
           <button class="admin-outline" type="button" @click="editing = true">번호판 수정</button>
           <button class="admin-action" type="button" :disabled="received" @click="received = true">
             {{ received ? '접수 완료' : '현장 접수' }}

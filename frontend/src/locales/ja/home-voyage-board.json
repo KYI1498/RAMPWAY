@@ -15,6 +15,7 @@
     "status": "運航情報",
     "planned": "本日の定期時刻表です。リアルタイムの運航状況は未確認です。",
     "unconfirmed": "未確定",
-    "pending": "未確認"
+    "pending": "未確認",
+    "allDates": "すべての運航日"
   }
 }

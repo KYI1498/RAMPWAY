@@ -7,3 +7,14 @@ dist/
 *.[mM][dD]
 *.[mM][aA][rR][kK][dD][oO][wW][nN]
 *.local
+
+# Dependencies and build cache
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Environment variables
+.env
+.env.*
+!.env.example

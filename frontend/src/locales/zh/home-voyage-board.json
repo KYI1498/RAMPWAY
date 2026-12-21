@@ -15,6 +15,7 @@
     "status": "航班状态",
     "planned": "根据今天的常规时刻表显示。实时状态尚未确认。",
     "unconfirmed": "待确认",
-    "pending": "状态未确认"
+    "pending": "状态未确认",
+    "allDates": "全部航行日期"
   }
 }

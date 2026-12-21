@@ -1,0 +1,16 @@
+{
+  "errors": {
+    "title": "登录或请求错误",
+    "confirm": "确认",
+    "loginRequired": "请输入账号和密码。",
+    "invalidCredentials": "账号或密码不正确。",
+    "forbidden": "您没有访问此功能的权限。",
+    "notFound": "找不到请求的信息。",
+    "rateLimited": "请求过多，请稍后重试。",
+    "server": "服务处理时发生错误，请稍后重试。",
+    "unavailable": "服务暂时不可用，请稍后重试。",
+    "network": "无法连接服务器，请检查网络连接。",
+    "generic": "无法处理请求，请重试。",
+    "socialSession": "请重新开始社交登录。"
+  }
+}
