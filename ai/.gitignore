@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.sqlite3
+camera_config.json
+_runtime_deps/
+RAMPWAY_init_pg18.sql
+plate_logs_migration.sql

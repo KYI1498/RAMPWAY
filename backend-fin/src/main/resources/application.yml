@@ -1,0 +1,82 @@
+# DB 및 인증 비밀값은 실행 환경에서 주입한다.
+server:
+  port: ${SERVER_PORT:8091}
+  # OAuth 복귀에서만 사용하는 임시 세션 쿠키는 운영 HTTPS에서 Secure를 켠다.
+  servlet:
+    session:
+      timeout: 10m
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${RAMPWAY_SOCIAL_SECURE_COOKIE:false}
+spring:
+  # 도서민 증빙 한 건과 multipart 부가 데이터의 크기를 제한한다.
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  # Pawcast와 동일하게 backend 디렉터리의 로컬 .env를 읽는다.
+  config:
+    import: optional:file:.env[.properties],optional:file:backend-fin/.env[.properties]
+  # 고객 API의 오류 문구는 언어별 UTF-8 번들에서 읽는다.
+  messages:
+    basename: i18n/messages
+    encoding: UTF-8
+    fallback-to-system-locale: false
+  # Spring Data의 웹 페이징 기본값과 상한을 목록 정책에 맞춘다.
+  data:
+    web:
+      pageable:
+        default-page-size: 10
+        max-page-size: 10
+  application:
+    name: rampway-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/rampway}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  sql:
+    init:
+      mode: never
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:true}
+      mail.smtp.starttls.required: ${MAIL_SMTP_STARTTLS:true}
+rampway:
+  placement:
+    engine-mode: ${RAMPWAY_PLACEMENT_ENGINE_MODE:v74}
+    engine-url: ${RAMPWAY_PLACEMENT_ENGINE_URL:}
+    engine-token: ${RAMPWAY_PLACEMENT_ENGINE_TOKEN:}
+  members:
+    # 운영에서만 주입하는 32바이트 AES 키의 Base64 값이다.
+    resident-evidence-key: ${RAMPWAY_RESIDENT_EVIDENCE_KEY:}
+  # 프론트에 공개된 두 필수 약관의 게시 버전을 지정한다.
+  legal:
+    terms-version: ${RAMPWAY_TERMS_VERSION:}
+    privacy-version: ${RAMPWAY_PRIVACY_VERSION:}
+  # 관리자 백엔드에서 저장한 첨부파일을 읽는 공유 디렉터리다.
+  attachments:
+    storage-root: ${RAMPWAY_ATTACHMENTS_ROOT:uploads}
+  # 토스 서버 인증 키는 환경변수로만 주입한다.
+  payments:
+    toss-secret-key: ${TOSS_PAYMENTS_SECRET_KEY:}
+  ferry-route:
+    api-base-url: ${RAMPWAY_FERRY_API_BASE_URL:https://apis.data.go.kr/B554035/ferry-route-info-v4}
+    api-key: ${RAMPWAY_FERRY_API_KEY:}
+  security:
+    secret: ${RAMPWAY_TOKEN_SECRET}
+    cors-origins: ${CORS_ORIGINS:http://localhost:5174,http://127.0.0.1:5174}
+    mail-from: ${MAIL_FROM:no-reply@rampway.local}
+    password-reset-url: ${RAMPWAY_PASSWORD_RESET_URL:http://localhost:5174/login/find-password}
