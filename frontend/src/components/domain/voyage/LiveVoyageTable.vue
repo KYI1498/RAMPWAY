@@ -5,6 +5,7 @@ import { formatDisplayDate } from '../../../utils/displayDate'
 
 defineProps({
   trips: { type: Array, required: true },
+  showDate: Boolean,
   labelledBy: { type: String, required: true },
 })
 const { t, locale } = useI18n()
@@ -16,6 +17,7 @@ const buttonText = useButtonText()
     <table :aria-labelledby="labelledBy">
       <thead>
         <tr>
+          <th v-if="showDate" scope="col">{{ t('homeVoyageBoard.sailingDate') }}</th>
           <th scope="col">{{ t('booking.departure') }}</th>
           <th scope="col">{{ t('booking.arrival') }}</th>
           <th scope="col">{{ t('voyage.vessel') }}</th>
@@ -25,6 +27,7 @@ const buttonText = useButtonText()
       </thead>
       <tbody>
         <tr v-for="trip in trips" :key="trip.voyageId">
+          <td v-if="showDate">{{ trip.operationDate || '—' }}</td>
           <td>{{ trip.departurePortName }} {{ formatDisplayDate(trip.departureAt, locale, { timeStyle: 'short' }) }}</td>
           <td>{{ trip.arrivalPortName }} {{ formatDisplayDate(trip.arrivalAt, locale, { timeStyle: 'short' }) }}</td>
           <td>{{ trip.vesselName }}</td>

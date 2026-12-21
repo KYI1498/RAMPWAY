@@ -12,7 +12,9 @@ async function get(path, signal) {
 async function mutate(path, method, data) {
   return (await http.request({ url: path, method, data, headers: headers() })).data
 }
-export const getVesselAdminSummary = signal => get('/admin/dashboard/summary', signal)
+export const getVesselAdminSummary = (date, page, signal) =>
+  get('/admin/dashboard/summary?' + new URLSearchParams({ date, page, size: 100 }), signal)
+export const getVesselVoyageDetail = (id, signal) => get(`/admin/dashboard/assigned-voyages/${id}`, signal)
 export const getVesselPlacementPlans = (id, signal) => get(`/voyage-stops/${id}/placement-plans?page=0&size=100`, signal)
 export const getVesselPlacementScene = (id, signal, planId = null) => get(
   `/voyage-stops/${id}/placement-scene` + (planId == null ? '' : `?planId=${encodeURIComponent(planId)}`), signal)

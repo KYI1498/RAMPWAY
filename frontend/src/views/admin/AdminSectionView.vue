@@ -1,4 +1,6 @@
 <script setup>
+import UiDropdown from '../../components/ui/UiDropdown.vue'
+import PaginationBar from '../../components/ui/PaginationBar.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -34,7 +36,7 @@ function normalizePost(row) {
     body: row.content ?? '', answer: row.answer ?? '',
     status: props.section === 'faq' ? (row.status === 'PUBLISHED' ? '공개' : '비공개') : postStatus[row.status],
     date: dateLabel(row.createdAt), attachment: attachment?.fileName ?? '',
-    attachmentId: attachment?.id, pinned: '—', views: '—', downloads: '—' }
+    attachmentId: attachment?.id, pinned: row.isPinned ? '고정' : '—', views: '—', downloads: '—' }
 }
 async function loadSection() {
   loading.value = true
@@ -53,7 +55,8 @@ async function loadSection() {
 }
 watch(() => props.section, loadSection, { immediate: true })
 
-const postDialog = ref(null)
+const postPage = ref(0)
+const postPageSize = 10
 const postDraft = ref(null)
 const attachmentFile = ref(null)
 const attachmentError = ref('')
@@ -152,7 +155,14 @@ const rows = computed(() => {
     return [row.id, row.title, row.name, row.email, row.reservationNumber].some(value => value?.toLocaleLowerCase().includes(term))
   })
 })
-const selected = computed(() => rows.value.find(row => row.id === selectedId.value) ?? rows.value[0])
+const totalPostPages = computed(() => Math.ceil(rows.value.length / postPageSize))
+const visibleRows = computed(() => postKind.value
+  ? rows.value.slice(postPage.value * postPageSize, (postPage.value + 1) * postPageSize)
+  : rows.value)
+watch([() => props.section, appliedKeyword, status, category], () => { postPage.value = 0 })
+watch(totalPostPages, count => { postPage.value = Math.min(postPage.value, Math.max(0, count - 1)) })
+const dropdownOptions = values => [{ label: '전체', value: '' }, ...values.map(value => ({ label: value, value }))]
+const selected = computed(() => visibleRows.value.find(row => row.id === selectedId.value) ?? visibleRows.value[0])
 const memberHistory = ref([])
 const historyError = ref('')
 watch([() => selected.value?.id, memberTab], async ([id, tab], _, onCleanup) => {
@@ -294,10 +304,10 @@ async function openPostEditor(row) {
   }
   postDraft.value = row
     ? { [bodyKey]: '', ...row }
-    : { ...initial, title: '', [bodyKey]: '' }
+    : { ...initial, title: '', [bodyKey]: '', isPinned: false }
   if (!row && props.section === 'faq') postDraft.value.category = category.value || '기타'
   await nextTick()
-  if (postDialog.value && !postDialog.value.open) postDialog.value.showModal()
+  if (row) selectedId.value = row.id
 }
 
 async function savePost() {
@@ -308,6 +318,7 @@ async function savePost() {
   const data = props.section === 'faq'
     ? { question: draft.title.trim(), answer: draft.answer.trim(), category: draft.category, status }
     : { title: draft.title.trim(), content: draft.body.trim(), category: draft.category || '기타', status }
+  if (props.section === 'notices') data.isPinned = Boolean(draft.isPinned)
   savingPost.value = true
   attachmentError.value = ''
   try {
@@ -337,7 +348,7 @@ async function savePost() {
     clearFilters()
     selectedId.value = String(result.id)
     feedback.value = '저장했어요.'
-    postDialog.value.close()
+    postDraft.value = null
   } catch (e) { attachmentError.value = adminError(e) }
   finally { savingPost.value = false }
 }
@@ -417,26 +428,16 @@ watch(() => route.query.item, (id) => {
           @search="appliedKeyword = keyword" />
       <label v-if="categoryOptions.length">
         분류
-        <select v-model="category">
-          <option value="">전체</option>
-          <option v-for="option in categoryOptions" :key="option">{{ option }}</option>
-        </select>
+        <UiDropdown v-model="category" :label="category || '전체'" :options="dropdownOptions(categoryOptions)" />
       </label>
       <label v-if="statusLabels[section]">
         {{ isRefunds ? '환불 상태' : statusLabels[section] }}
-        <select v-model="status">
-          <option value="">전체</option>
-          <option v-for="option in isRefunds ? ['처리 대기', '환불 완료'] : statusOptions" :key="option">
-            {{ option }}
-          </option>
-        </select>
+        <UiDropdown v-model="status" :label="status || '전체'"
+          :options="dropdownOptions(isRefunds ? ['처리 대기', '환불 완료'] : statusOptions)" />
       </label>
       <label v-if="section === 'reservations' && !isRefunds">
         결제 상태
-        <select v-model="payment">
-          <option value="">전체</option>
-          <option v-for="option in paymentOptions" :key="option">{{ option }}</option>
-        </select>
+        <UiDropdown v-model="payment" :label="payment || '전체'" :options="dropdownOptions(paymentOptions)" />
       </label>
       <div v-if="hasDates" class="admin-date-range">
         <label>
@@ -457,7 +458,7 @@ watch(() => route.query.item, (id) => {
     <p v-if="dateError" role="alert">종료일은 시작일과 같거나 이후여야 해요.</p>
     <p v-if="feedback" class="admin-panel admin-feedback" role="status">{{ feedback }}</p>
 
-    <div class="admin-section-grid" :class="{ 'admin-with-detail': hasDetails && selected }">
+    <div class="admin-section-grid" :class="{ 'admin-with-detail': hasDetails && (selected || postDraft) }">
       <section class="admin-panel">
         <div class="admin-panel-heading">
           <h2>{{ isRefunds ? '환불 목록' : page.title }} <small>{{ rows.length }}건</small></h2>
@@ -472,8 +473,8 @@ watch(() => route.query.item, (id) => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in rows" :key="row.id" :class="{ 'admin-selected': hasDetails && selected?.id === row.id }">
-                <td v-for="[key] in columns" :key="key">
+              <tr v-for="row in visibleRows" :key="row.id" :class="{ 'admin-selected': hasDetails && selected?.id === row.id }">
+                <td v-for="[key] in columns" :key="key" :data-column="key">
                   <button
                     v-if="hasDetails && key === (postKind ? 'title' : columns[0][0])"
                     class="admin-row-button"
@@ -481,7 +482,7 @@ watch(() => route.query.item, (id) => {
                     :aria-pressed="selected?.id === row.id"
                     @click="selectedId = row.id"
                   >
-                    {{ row[key] }}
+                    <span v-if="row.pinned === '고정'" class="admin-pin-mark">고정</span> {{ row[key] }}
                   </button>
                   <span v-else-if="['status', 'payment', 'refund'].includes(key)" class="admin-pill" :class="tones[row[key]]">
                     {{ row[key] }}
@@ -506,9 +507,11 @@ watch(() => route.query.item, (id) => {
             </tbody>
           </table>
         </div>
+        <PaginationBar v-if="postKind && totalPostPages > 1" :page="postPage" :total-pages="totalPostPages"
+          :first="postPage === 0" :last="postPage >= totalPostPages - 1" @change-page="postPage = $event" />
       </section>
 
-      <section v-if="hasDetails && selected" class="admin-panel admin-detail">
+      <section v-if="hasDetails && selected && !postDraft" class="admin-panel admin-detail">
         <template v-if="section === 'inquiries'">
           <h2>{{ selected.title }}</h2>
           <p class="admin-detail-meta">
@@ -534,7 +537,10 @@ watch(() => route.query.item, (id) => {
         </template>
 
         <template v-else-if="postKind">
-          <h2>{{ postKind.label }} 상세</h2>
+          <div class="admin-panel-heading">
+            <h2>{{ postKind.label }} 상세</h2>
+            <button v-if="!postDraft" type="button" class="admin-outline" @click="openPostEditor(selected)">수정</button>
+          </div>
           <p class="admin-detail-meta">
             <span v-if="selected.category">{{ selected.category }}</span>
             <span v-if="selected.date !== '—'">{{ selected.date }}</span>
@@ -544,7 +550,7 @@ watch(() => route.query.item, (id) => {
           <h3 class="admin-inquiry-body">{{ selected.title }}</h3>
           <h3>{{ postKind.bodyLabel }}</h3>
           <p class="admin-post-body">{{ selected[postKind.bodyKey] || '등록된 내용이 없어요.' }}</p>
-          <div v-if="section === 'resources' && selected.attachment" class="admin-row-actions">
+          <div v-if="section === 'resources' && selected.attachment" class="admin-row-actions admin-attachment">
             <span>첨부파일 · {{ selected.attachment }}</span>
             <button v-if="selected.attachmentId" type="button" class="admin-outline"
               @click="downloadAttachment(selected)">다운로드</button>
@@ -608,23 +614,18 @@ watch(() => route.query.item, (id) => {
           </button>
         </template>
       </section>
-    </div>
-    <dialog v-if="postKind" ref="postDialog" class="admin-panel admin-faq-dialog"
-      aria-labelledby="admin-post-editor-title" @cancel="event => { if (savingPost) event.preventDefault() }"
-      @close="postDraft = null">
-      <form v-if="postDraft" class="admin-answer" @submit.prevent="savePost">
+    <section v-if="postKind && postDraft" class="admin-panel admin-detail">
+      <form v-if="postDraft" class="admin-answer admin-inline-editor" @submit.prevent="savePost">
         <h2 id="admin-post-editor-title">{{ postKind.label }} {{ postDraft.id ? '수정' : '등록' }}</h2>
         <div class="admin-filters">
-          <label v-if="section === 'faq'" class="admin-search">
+          <label class="admin-search">
             분류
             <input v-model.trim="postDraft.category" maxlength="40" placeholder="분류 입력" />
           </label>
           <label>
             {{ statusLabels[section] }}
-            <select v-model="postDraft.status">
-              <option v-for="option in section === 'faq' ? ['비공개', '공개'] : ['초안', '게시 중']"
-                :key="option" :value="option">{{ option }}</option>
-            </select>
+            <UiDropdown v-model="postDraft.status" :label="postDraft.status"
+              :options="(section === 'faq' ? ['비공개', '공개'] : ['초안', '게시 중', '비공개']).map(value => ({ label: value, value }))" />
           </label>
         </div>
         <label>
@@ -640,13 +641,17 @@ watch(() => route.query.item, (id) => {
           <input type="file" :disabled="savingPost" @change="chooseAttachment" />
           <small v-if="postDraft.attachment && !attachmentFile">현재 첨부파일 · {{ postDraft.attachment }}</small>
         </label>
+        <label v-if="section === 'notices'" class="admin-pin-check">
+          <input v-model="postDraft.isPinned" type="checkbox" /> 상단 고정
+        </label>
         <p v-if="attachmentError" class="ui-field-error" role="alert">{{ attachmentError }}</p>
         <div class="admin-row-actions">
-          <button type="button" class="admin-outline" :disabled="savingPost" @click="postDialog.close()">취소</button>
+          <button type="button" class="admin-outline" :disabled="savingPost" @click="postDraft = null; attachmentError = ''">취소</button>
           <button type="submit" class="admin-action" :disabled="savingPost">{{ savingPost ? '저장 중' : '저장' }}</button>
         </div>
       </form>
-    </dialog>
+    </section>
+    </div>
     <dialog v-if="section === 'members'" ref="memberStatusDialog" class="admin-panel admin-faq-dialog admin-faq-confirm"
       aria-labelledby="admin-member-status-title" aria-describedby="admin-member-status-description" @close="memberStatusTarget = null">
       <form v-if="memberStatusTarget" class="admin-answer" @submit.prevent="confirmMemberStatus">

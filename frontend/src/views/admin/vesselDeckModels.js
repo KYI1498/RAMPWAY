@@ -275,8 +275,9 @@ export function resolveDisplayHeightZones(dimensions) {
 
   const restricted = layout.height_zones?.find(zone => zone.id === 'STERN_RESTRICTED');
   const boundary = layout.boundary;
-  const lanes = layout.lanes;
-  if (!restricted || !Array.isArray(boundary) || !Array.isArray(lanes) || !lanes.length) {
+  const lanes = layout.lanes ?? [];
+  const parking = layout.parking_boundary ?? [];
+  if (!restricted || !Array.isArray(boundary)) {
     return [];
   }
 
@@ -285,10 +286,11 @@ export function resolveDisplayHeightZones(dimensions) {
   const laneEnds = lanes.map(lane => Number(lane.z_end_mm)).filter(Number.isFinite);
   const xMin = Math.min(...transverse);
   const xMax = Math.max(...transverse);
-  const parkingStartMm = Math.min(...laneStarts);
+  const parkingZ = parking.map(point => point?.[1]).filter(Number.isFinite);
+  const parkingStartMm = Math.min(...(parkingZ.length ? parkingZ : laneStarts));
   const boundaryMm = Number(restricted.z_min_mm);
   const restrictedEndMm = Number(restricted.z_max_mm);
-  const parkingEndMm = laneEnds.length ? Math.max(...laneEnds) : NaN;
+  const parkingEndMm = Math.max(...(parkingZ.length ? parkingZ : laneEnds));
   const coveredEndMm = Math.min(restrictedEndMm, parkingEndMm);
   const openMaxHeightMm = Number(dimensions.deckHeightMm);
   const coveredMaxHeightMm = Number(restricted.max_height_mm);
@@ -310,7 +312,7 @@ export function resolveDisplayHeightZones(dimensions) {
       z_max_mm: boundaryMm,
       max_height_mm: openMaxHeightMm,
       share_percent: (boundaryMm - parkingStartMm) / parkingLengthMm * 100,
-      height_source: 'DB_DECK_HEIGHT_AND_LANE_LAYOUT',
+      height_source: parkingZ.length ? 'DB_DECK_HEIGHT_AND_PARKING_BOUNDARY' : 'DB_DECK_HEIGHT_AND_LANE_LAYOUT',
     },
     {
       ...restricted,
@@ -945,6 +947,7 @@ function addStern40Markers(
     mesh.material.opacity = opacity;
     mesh.material.transparent = opacity < 1;
     mesh.material.depthWrite = opacity === 1;
+    return mesh;
   }
 
   // 금지구역의 목적과 도면상 길이를 경계와 함께 표시한다.
@@ -1013,11 +1016,21 @@ function addStern40Markers(
   const restricted =
     dimensions.heightZones?.find(
       zone => zone.id === 'STERN_RESTRICTED',
-    );
+    ) ?? layout.height_zones?.find(zone => zone.id === 'STERN_RESTRICTED');
 
-  const open = dimensions.heightZones?.find(zone => zone.id === 'BOW_OPEN');
-  if (open) mark(open, 0x60a5fa, 0.12);
-  if (restricted) mark(restricted, 0xfbbf24, 0.16);
+  if (restricted) {
+    // Keep the covered footprint visible independently of the roof toggle.
+    const footprint = mark(restricted, 0xfbbf24, 0.24);
+    if (footprint) {
+      const outline = new LineSegments(
+        new EdgesGeometry(footprint.geometry),
+        new LineBasicMaterial({ color: 0x927544 }),
+      );
+      outline.name = 'COVERED_DECK_FLOOR_OUTLINE';
+      outline.position.copy(footprint.position);
+      ferry.add(outline);
+    }
+  }
 
   if (restricted && Number.isFinite(restricted.z_min_mm)) {
     mark({
@@ -1084,7 +1097,8 @@ function createCoveredDeckRoof(
   let centerZ = 0;
 
   if (dimensions.boundary) {
-    const restricted = dimensions.heightZones?.find(zone => zone.id === 'STERN_RESTRICTED');
+    const restricted = dimensions.heightZones?.find(zone => zone.id === 'STERN_RESTRICTED')
+      ?? dimensions.layout?.height_zones?.find(zone => zone.id === 'STERN_RESTRICTED');
 
     if (!restricted) {
       return null;
@@ -1116,7 +1130,7 @@ function createCoveredDeckRoof(
   const surface = new Mesh(
     new PlaneGeometry(length, width),
     new MeshStandardMaterial({
-      color: 0x8b98a8,
+      color: 0xfbbf24,
       transparent: false,
       opacity: 1,
       depthWrite: true,
@@ -1144,7 +1158,7 @@ function createCoveredDeckRoof(
 
   const outline = new LineSegments(
     new EdgesGeometry(surface.geometry),
-    new LineBasicMaterial({ color: 0x475569 }),
+    new LineBasicMaterial({ color: 0x9a6700 }),
   );
   outline.name = 'COVERED_UPPER_DECK_OUTLINE';
   outline.rotation.copy(surface.rotation);

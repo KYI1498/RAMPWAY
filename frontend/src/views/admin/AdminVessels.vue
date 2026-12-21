@@ -1,5 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import PaginationBar from '../../components/ui/PaginationBar.vue'
+import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { adminError } from '../../services/adminData'
 import { getAdminVessel, listAdminVessels, parseOptionalDepth, saveAdminVessel } from '../../services/adminVessels'
 
@@ -22,6 +24,9 @@ const fields = [
   ['maxTotalLoadKg', '최대 적재 중량 (kg)', 'number', true],
 ]
 const emptyForm = () => Object.fromEntries([...fields.map(([key]) => [key, '']), ['status', 'ACTIVE']])
+const statuses = [{ value: 'ACTIVE', label: '운항 가능' }, { value: 'MAINTENANCE', label: '정비 중' }, { value: 'INACTIVE', label: '운항 중지' }]
+const statusLabel = value => statuses.find(item => item.value === value)?.label ?? value
+const formatMm = value => value == null ? '미등록' : Number(value).toLocaleString('ko-KR') + ' mm'
 const display = value => value == null || value === '' ? '미등록' : String(value)
 async function load(next = 0) {
   busy.value = true
@@ -86,7 +91,7 @@ onMounted(() => load())
 </script>
 
 <template>
-  <div class="admin-primary">
+  <div class="admin-section-grid" :class="{ 'admin-with-detail': editing || selected }">
     <section class="admin-panel">
       <div class="admin-panel-heading">
         <h2>선박 목록</h2>
@@ -96,20 +101,17 @@ onMounted(() => load())
         <table>
           <thead><tr><th>선박 코드</th><th>선박명</th><th>선체 길이</th><th>선체 너비</th><th>선체 깊이</th><th>상태</th></tr></thead>
           <tbody>
-            <tr v-for="row in rows" :key="row.id">
+            <tr v-for="row in rows" :key="row.id" :class="{ 'admin-selected': selected?.id === row.id }">
               <td><button class="admin-row-button" :disabled="busy" @click="select(row.id)">{{ row.vesselCode }}</button></td>
-              <td>{{ row.name }}</td><td>{{ display(row.lengthMm) }} mm</td><td>{{ display(row.widthMm) }} mm</td>
-              <td>{{ row.depthMm == null ? '미등록' : row.depthMm + ' mm' }}</td><td>{{ row.status }}</td>
+              <td>{{ row.name }}</td><td>{{ formatMm(row.lengthMm) }}</td><td>{{ formatMm(row.widthMm) }}</td>
+              <td>{{ formatMm(row.depthMm) }}</td><td><span class="admin-pill" :class="row.status === 'ACTIVE' ? 'green' : 'amber'">{{ statusLabel(row.status) }}</span></td>
             </tr>
             <tr v-if="!rows.length"><td colspan="6">{{ busy ? '조회 중입니다.' : '등록된 선박이 없습니다.' }}</td></tr>
           </tbody>
         </table>
       </div>
-      <div class="admin-panel-heading">
-        <button class="admin-outline" :disabled="busy || page === 0" @click="load(page - 1)">이전</button>
-        <span>{{ page + 1 }} / {{ Math.max(1, pages) }}</span>
-        <button class="admin-outline" :disabled="busy || page + 1 >= pages" @click="load(page + 1)">다음</button>
-      </div>
+      <PaginationBar v-if="pages > 1" :page="page" :total-pages="pages" :first="page === 0"
+        :last="page + 1 >= pages" @change-page="load" />
     </section>
     <p v-if="error" class="admin-panel" role="alert">{{ error }}</p>
     <p v-if="notice" class="admin-panel" role="status">{{ notice }}</p>
@@ -125,8 +127,7 @@ onMounted(() => load())
               :step="type === 'number' ? 'any' : type === 'integer' ? 1 : undefined" :required="!!required" />
           </label>
           <label>상태
-            <select v-model="form.status"><option value="ACTIVE">운항 가능</option>
-              <option value="MAINTENANCE">정비 중</option><option value="INACTIVE">운항 중지</option></select>
+            <UiDropdown v-model="form.status" :label="statusLabel(form.status)" :options="statuses" />
           </label>
         </div>
         <div class="admin-row-actions vessel-form-actions">
@@ -141,7 +142,7 @@ onMounted(() => load())
       </div>
       <dl class="vessel-form-grid">
         <div v-for="[key, label] in fields" :key="key"><dt>{{ label }}</dt>
-          <dd>{{ display(selected[key]) }}</dd></div>
+          <dd>{{ ['lengthMm', 'widthMm', 'depthMm'].includes(key) ? formatMm(selected[key]) : display(selected[key]) }}</dd></div>
       </dl>
     </section>
   </div>

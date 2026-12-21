@@ -407,3 +407,40 @@ a.admin-list-row { color: var(--admin-link); font-size: 16px; }
   .site-admin .admin-panel-heading { flex-wrap: wrap; gap: 8px; }
   .site-admin .admin-table-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 }
+
+/* 게시물 관리 표와 상세 편집 */
+.site-admin .admin-filters .ui-dropdown { min-width: 125px; }
+.site-admin .admin-filters .ui-dropdown__trigger { min-height: 40px; gap: 14px; padding: 0 12px; }
+.site-admin .admin-filters .ui-dropdown__menu { min-width: max-content; }
+.site-admin .admin-table-scroll :is(th, td) { text-align: center; vertical-align: middle; padding: 12px 10px; }
+.site-admin .admin-table-scroll .admin-row-actions { align-items: center; gap: 6px; }
+.site-admin .admin-table-scroll .admin-outline { padding-inline: 10px; }
+.site-admin .admin-table-scroll table:has(th[data-column='actions']) th[data-column='actions'] { width: 11rem; }
+.site-admin .admin-section-grid .pagination { margin-top: 16px; }
+.admin-inline-editor { gap: 14px; }
+.admin-inline-editor .admin-filters { align-items: end; }
+.admin-inline-editor .admin-row-actions { justify-content: flex-end; }
+.admin-inline-editor .admin-pin-check { display: flex; align-items: center; gap: 8px; }
+.admin-pin-mark { display: inline-block; color: var(--admin-link); font-size: 12px; font-weight: 700; }
+.admin-attachment { align-items: center; justify-content: space-between; padding: 12px; margin-top: 12px; border: 1px solid rgb(var(--v-theme-border)); border-radius: 8px; overflow-wrap: anywhere; }
+
+.admin-dashboard-actions { margin-left: auto; align-items: center; }
+.admin-dashboard-date { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.admin-dashboard-date input { min-height: 40px; padding-inline: 10px; }
+.admin-dashboard > .admin-live-dashboard { min-width: 0; }
+@media (max-width: 680px) {
+  .admin-dashboard-actions { width: 100%; justify-content: flex-end; }
+}
+
+.site-admin .admin-filters .ui-dropdown__trigger,
+.site-admin .admin-filter-dropdown .ui-dropdown__trigger { justify-content: space-between; gap: 12px; min-width: 125px; min-height: 40px; }
+.site-admin .admin-filters .ui-dropdown__menu button,
+.site-admin .admin-filter-dropdown .ui-dropdown__menu button { text-align: left; }
+.site-admin .admin-filter-dropdown { display: grid; gap: 5px; max-width: 220px; margin-bottom: 14px; font-size: 14px; font-weight: 700; }
+.site-admin .admin-section-grid .admin-table-scroll :is(th, td) { text-align: center; vertical-align: middle; }
+.site-admin .admin-section-grid .pagination { margin-top: 16px; }
+
+.site-admin .ui-dropdown__trigger { justify-content: space-between; gap: 12px; text-align: left; }
+.site-admin .ui-dropdown__trigger > span:last-child { margin-left: auto; }
+.site-admin .ui-dropdown__menu button { text-align: left; }
+.site-admin .ui-dropdown__trigger:disabled { opacity: 0.55; cursor: not-allowed; }

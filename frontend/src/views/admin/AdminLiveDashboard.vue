@@ -1,4 +1,5 @@
 <script setup>
+import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { scaleLinear } from 'd3-scale'
 import { getAdminDashboard, getDashboardOccupancy, getDashboardVoyages } from '../../services/adminDashboard'
@@ -10,9 +11,12 @@ const selectedVoyage = ref(null), category = ref('BOARDED_PASSENGERS'), occupanc
 const detailLoading = ref(false), page = ref(0), totalPages = ref(0)
 const koreaDate = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(value)
 const selectedDate = ref(koreaDate(new Date()))
+const dateNotice = ref('')
+let fieldInitialized = false
 function changeDate(date) {
   if (!date) return
   selectedDate.value = date
+  dateNotice.value = ''
   page.value = 0
   selectedVoyage.value = null
   detailController?.abort()
@@ -69,9 +73,19 @@ async function load() {
   const current = controller = new AbortController()
   loading.value = true
   try {
-    const data = await getAdminDashboard(page.value, current.signal, props.kind === 'vessel' ? selectedDate.value : undefined)
+    const data = await getAdminDashboard(page.value, current.signal, props.kind === 'super' ? undefined : selectedDate.value)
     const list = props.kind === 'super' ? await getDashboardVoyages(undefined, page.value, current.signal) : null
     if (current.signal.aborted) return
+    if (props.kind === 'field' && !fieldInitialized) {
+      fieldInitialized = true
+      if (!data.totalElements && data.nearestAssignedDate && data.nearestAssignedDate !== selectedDate.value) {
+        selectedDate.value = data.nearestAssignedDate
+        dateNotice.value = '오늘 담당 기항지가 없어 가장 가까운 담당 운항일을 표시합니다.'
+        page.value = 0
+        void load()
+        return
+      }
+    }
     summary.value = data
     if (list) { voyages.value = list.content ?? []; totalPages.value = list.totalPages ?? 0 }
     error.value = ''
@@ -92,7 +106,7 @@ async function showOccupancy(row) {
     if (!current.signal.aborted) detailError.value = e.response?.data?.detail ?? '승선 현황을 조회하지 못했습니다.'
   } finally { if (!current.signal.aborted) detailLoading.value = false }
 }
-function changePage(delta) { page.value += delta; selectedVoyage.value = null; void load() }
+function changePage(delta) { page.value += delta; selectedVoyage.value = null; detailController?.abort(); void load() }
 onMounted(() => { void load(); timer = setInterval(() => { if (!loading.value) void load() }, 30000) })
 onBeforeUnmount(() => { controller?.abort(); detailController?.abort(); clearInterval(timer) })
 </script>
@@ -101,21 +115,24 @@ onBeforeUnmount(() => { controller?.abort(); detailController?.abort(); clearInt
   <div class="admin-live-dashboard">
     <div class="admin-dashboard-toolbar">
       <span>{{ summary?.date ? `${summary.date} · 한국 시간` : '전체 운영 현황' }}</span>
-      <div v-if="kind === 'vessel'" class="admin-row-actions">
-        <label>조회 날짜 <input type="date" class="rw-select" :value="selectedDate" @change="changeDate($event.target.value)" /></label>
-        <button v-if="summary?.nextDeparture?.scheduledDepartureAt" type="button" class="admin-outline"
+      <div class="admin-row-actions admin-dashboard-actions">
+        <label v-if="kind === 'vessel' || kind === 'field'" class="admin-dashboard-date">조회 날짜
+          <input type="date" class="rw-select" :value="selectedDate" @change="changeDate($event.target.value)" />
+        </label>
+        <button v-if="kind === 'field' && summary?.nearestAssignedDate && summary.nearestAssignedDate !== selectedDate" type="button" class="admin-outline"
+          @click="changeDate(summary.nearestAssignedDate)">가장 가까운 담당 운항일</button>
+        <button v-if="kind === 'vessel' && summary?.nextDeparture?.scheduledDepartureAt" type="button" class="admin-outline"
           @click="changeDate(koreaDate(new Date(summary.nextDeparture.scheduledDepartureAt)))">다음 출항일 보기</button>
+        <button class="admin-outline" type="button" :disabled="loading" @click="load">새로고침</button>
+        <button class="admin-outline" type="button" :disabled="!metrics.length || loading" @click="exportMetrics">CSV 다운로드</button>
       </div>
-      <button class="admin-outline" :disabled="loading" @click="load">새로고침</button>
     </div>
+    <p v-if="dateNotice" role="status">{{ dateNotice }}</p>
     <p v-if="error" class="admin-panel" role="alert">{{ error }} <button class="admin-outline" @click="load">다시 조회</button></p>
     <p v-if="loading && !summary" class="admin-panel" role="status">대시보드 조회 중입니다.</p>
     <template v-if="summary">
+      <p v-if="kind === 'field' && !rows.length" role="status">선택 날짜에 담당 기항지가 없습니다. 담당 배정과 출항 날짜를 확인해 주세요.</p>
       <p v-if="kind === 'vessel' && !rows.length" role="status">선택 날짜에 담당 선박 운항이 없습니다. 조회 날짜 또는 다음 출항일을 선택해 주세요.</p>
-      <div class="admin-dashboard-toolbar">
-        <span>현재 조회 집계</span>
-        <button class="admin-outline" type="button" :disabled="!metrics.length" @click="exportMetrics">CSV 다운로드</button>
-      </div>
       <div class="admin-metrics">
         <div v-for="[label, value, tone] in metrics" :key="label" class="admin-panel admin-metric">
           <span class="admin-metric-icon" :class="tone" aria-hidden="true">●</span>
@@ -166,7 +183,10 @@ onBeforeUnmount(() => { controller?.abort(); detailController?.abort(); clearInt
       <section v-if="selectedVoyage" class="admin-panel">
         <div class="admin-panel-heading"><h2>{{ selectedVoyage.voyageNumber }} 상세</h2><button class="admin-outline" @click="selectedVoyage = null; detailController?.abort()">닫기</button></div>
         <template v-if="kind === 'vessel'">
-          <label>조회 구분 <select v-model="category" @change="showOccupancy(selectedVoyage)"><option v-for="[key, label] in categories" :key="key" :value="key">{{ label }}</option></select></label>
+          <div class="admin-filter-dropdown">조회 구분
+            <UiDropdown v-model="category" :label="categories.find(([key]) => key === category)?.[1] ?? ''"
+              :options="categories.map(([value, label]) => ({ value, label }))" @update:model-value="showOccupancy(selectedVoyage)" />
+          </div>
           <p v-if="detailLoading">조회 중입니다.</p><p v-else-if="detailError" role="alert">{{ detailError }}</p>
           <div v-else class="admin-table-scroll"><table><thead><tr><th>예약번호</th><th>이름 또는 차량번호</th><th>상태</th></tr></thead>
             <tbody><tr v-for="item in occupancy" :key="item.id"><td>{{ item.reservationNumber }}</td><td>{{ item.nameOrPlateNumber }}</td><td>{{ item.status }}</td></tr>

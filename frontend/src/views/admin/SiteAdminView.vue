@@ -5,6 +5,7 @@ import { VIcon } from 'vuetify/components'
 import { adminRequest, adminError, dateLabel } from '../../services/adminData'
 import AdminLayout from './AdminLayout.vue'
 import AdminSectionView from './AdminSectionView.vue'
+import { downloadAdminCsv } from '../../services/adminCsv'
 import AdminStatusChart from './AdminStatusChart.vue'
 
 const route = useRoute()
@@ -15,10 +16,9 @@ const menu = [
   { id: 'notices', label: '공지사항', icon: 'mdi-bullhorn-outline' },
   { id: 'faq', label: 'FAQ', icon: 'mdi-help-circle-outline' },
   { id: 'resources', label: '자료실', icon: 'mdi-folder-outline' },
-  { id: 'members', label: '회원 관리', icon: 'mdi-account-group-outline' },
 ]
 const active = computed(() => menu.find(item => item.id === route.query.section) ?? menu[0])
-const restricted = computed(() => ['reservations', 'inquiries', 'members'].includes(active.value.id))
+const restricted = computed(() => ['reservations', 'members'].includes(active.value.id))
 const cards = ref([])
 const notices = ref([])
 const error = ref('')
@@ -26,22 +26,29 @@ const loading = ref(false)
 function destination(section) {
   return { name: 'site-admin', query: section === 'dashboard' ? {} : { section } }
 }
-onMounted(async () => {
+async function loadDashboard() {
+  error.value = ''
   loading.value = true
   try {
     const sections = [['notices', '공지사항'], ['faqs', 'FAQ'], ['resources', '자료실']]
-    const results = await Promise.all(sections.map(([path]) =>
+    const results = await Promise.allSettled(sections.map(([path]) =>
       adminRequest('get', '/' + path, { params: { page: 0, size: 5 } })))
-    cards.value = results.map((result, i) => ({
+    cards.value = results.flatMap((result, i) => result.status === 'fulfilled' ? [{
       label: sections[i][1], section: sections[i][0] === 'faqs' ? 'faq' : sections[i][0],
-      value: result.totalElements ?? result.content?.length ?? 0,
-    }))
-    notices.value = (results[0].content ?? []).map(row => ({
+      value: result.value.totalElements ?? result.value.content?.length ?? 0,
+    }] : [])
+    notices.value = results[0].status === 'fulfilled' ? (results[0].value.content ?? []).map(row => ({
       id: row.id, title: row.title, date: dateLabel(row.createdAt),
-    }))
+    })) : []
+    const failed = results.flatMap((result, i) => result.status === 'rejected' ? [sections[i][1] + ' · ' + adminError(result.reason)] : [])
+    error.value = failed.join(' / ')
   } catch (e) { error.value = adminError(e) }
   finally { loading.value = false }
-})
+}
+onMounted(loadDashboard)
+function exportDashboard() {
+  downloadAdminCsv('rampway-사이트-대시보드', [['label', '항목'], ['value', '건수']], cards.value)
+}
 </script>
 
 <template>
@@ -49,6 +56,13 @@ onMounted(async () => {
     :title="active.id === 'dashboard' ? '사이트 관리자 대시보드' : active.label"
     :menu="menu" :active="active.id" :notifications="[]" :destination="destination">
     <template v-if="active.id === 'dashboard'">
+      <div class="admin-dashboard-toolbar">
+        <span>게시물 현황</span>
+        <div class="admin-row-actions admin-dashboard-actions">
+          <button class="admin-outline" type="button" :disabled="loading" @click="loadDashboard">새로고침</button>
+          <button class="admin-outline" type="button" :disabled="loading || !cards.length" @click="exportDashboard">CSV 다운로드</button>
+        </div>
+      </div>
       <p v-if="error" class="admin-panel" role="alert">{{ error }}</p>
       <p v-if="loading" role="status">게시물 현황을 불러오는 중입니다.</p>
       <div class="admin-metrics">

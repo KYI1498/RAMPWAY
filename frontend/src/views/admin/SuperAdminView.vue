@@ -1,4 +1,5 @@
 <script setup>
+import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { adminList, adminError, dateLabel } from '../../services/adminData'
@@ -187,7 +188,7 @@ function exportCsv() {
   <AdminLayout
     role="최고 관리자"
     :title="active.id === 'dashboard' ? '최고 관리자 대시보드' : active.label"
-    :menu="menu"
+    :menu="menu.filter(item => item.id !== 'reservations')"
     :active="active.id"
     :notifications="notifications"
     :destination="destination"
@@ -263,17 +264,13 @@ function exportCsv() {
           @search="appliedKeyword = keyword" />
         <label v-if="isAccounts">
           역할
-          <select v-model="roleFilter">
-            <option value="">전체 역할</option>
-            <option v-for="role in roles" :key="role">{{ role }}</option>
-          </select>
+          <UiDropdown v-model="roleFilter" :label="roleFilter || '전체 역할'"
+            :options="[{ label: '전체 역할', value: '' }, ...roles.map(value => ({ label: value, value }))]" />
         </label>
         <label>
           {{ page.filter }}
-          <select v-model="filter">
-            <option value="">전체</option>
-            <option v-for="option in options" :key="option">{{ option }}</option>
-          </select>
+          <UiDropdown v-model="filter" :label="filter || '전체'"
+            :options="[{ label: '전체', value: '' }, ...options.map(value => ({ label: value, value }))]" />
         </label>
         <button v-if="isAccounts" class="admin-action" type="button" @click="pending('관리자 등록')">관리자 등록</button>
       </div>

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { placementRevisionRows } from '../src/views/admin/placementRevisionCoordinates.js'
+import { placementLayoutCoordinates, placementRevisionRows } from '../src/views/admin/placementRevisionCoordinates.js'
 import { resolveScenePosition } from '../src/views/admin/vesselDeckModels.js'
 
 for (const stern40 of [true, false]) {
@@ -21,10 +21,24 @@ test('centered and edge-origin STERN_40 layouts share the same scene center', ()
       stern40: true, deckLengthMm: 50200, deckWidthMm: 12800,
       layout: { boundary: [[offset, 0], [offset + 12800, 0], [offset + 12800, 50200], [offset, 50200]] },
     }
-    const position = resolveScenePosition(dimensions, offset + 6400, 46400)
+    const position = resolveScenePosition(dimensions, ...placementLayoutCoordinates(dimensions, 6400, 46400))
     assert.deepEqual(position, { xMm: -21300, zMm: 0 })
     const [row] = placementRevisionRows([{ id: '42', ...position }], dimensions, 3)
-    assert.equal(row.xMm, offset + 6400)
+    assert.equal(row.xMm, 6400)
     assert.equal(row.yMm, 46400)
+  }
+})
+
+test('V7.4 차량 횡좌표와 갑판 중심 좌표가 일치한다', () => {
+  const dimensions = {
+    stern40: true, deckLengthMm: 50200, deckWidthMm: 12800,
+    layout: { boundary: [[-6400, 0], [6400, 0], [6400, 50200], [-6400, 50200]] },
+  }
+  for (const x of [1000.5, 6400, 11800.25]) {
+    const position = resolveScenePosition(dimensions, ...placementLayoutCoordinates(dimensions, x, 20000))
+    assert.equal(position.zMm, x - 6400)
+    const [row] = placementRevisionRows([{ id: '42', ...position }], dimensions, 3)
+    assert.equal(row.xMm, x)
+    assert.equal(row.yMm, 20000)
   }
 })

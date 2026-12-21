@@ -1,4 +1,12 @@
 {
+  "publicVoyage": {
+    "sampleSchedule": "예시 운항 일정",
+    "noScheduleToday": "오늘 표시할 운항 일정이 없습니다.",
+    "timetableIntro": "인천 출발 항로 안내입니다. 실제 출항 시각은 운항일과 기항지에 따라 달라질 수 있으니 예매 화면이나 선사에서 확인해 주세요.",
+    "routeHeading": "인천 출발 항로",
+    "timeHeading": "출항 시각",
+    "checkDate": "예매일 기준 확인"
+  },
   "voyage": {
     "title": "운항 상세",
     "intro": "운항편의 일정과 요금, 선박 정보를 확인하세요.",

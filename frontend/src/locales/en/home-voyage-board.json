@@ -15,6 +15,7 @@
     "status": "Status",
     "planned": "Based on today’s regular timetable. Live status is unavailable.",
     "unconfirmed": "Unconfirmed",
-    "pending": "Unverified"
+    "pending": "Unverified",
+    "allDates": "All sailing dates"
   }
 }

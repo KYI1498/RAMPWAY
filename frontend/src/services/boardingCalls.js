@@ -17,3 +17,6 @@ export const skipBoarding = (stop, id) => request(stop, '/' + id + '/skip', 'pos
 export const listBoardingNotifications = () => http.get('/admin/boarding-notifications', {
   headers: { Authorization: 'Bearer ' + useAdminAuthStore().adminAccessToken() },
 }).then(response => response.data)
+
+export const confirmBoarding = (stop, id) => request(stop, '/' + id + '/board', 'post')
+export const confirmNoShow = (stop, id) => request(stop, '/' + id + '/no-show', 'post')
