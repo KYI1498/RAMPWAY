@@ -205,6 +205,8 @@ export function resolveSceneDimensions(vessel, deck) {
   const dimensions = {
     lengthMm,
     widthMm,
+    // 선체 깊이는 외형에만 사용하며 갑판 높이 검증에는 사용하지 않는다.
+    hullDepthMm: positiveNumber(Number(vessel.depthMm)) ? Number(vessel.depthMm) : null,
     deckLengthMm,
     deckWidthMm,
     deckHeightMm,
@@ -1648,12 +1650,14 @@ function createRealScaleFerry(
     .map(({ x, y }) => [x, y]);
 
   // 하부 선체
+  const hullDepth = positiveNumber(dimensions.hullDepthMm) ? dimensions.hullDepthMm / 1000 : null;
+  const lowerHullDepth = hullDepth == null ? 1.4 : Math.max(0.01, hullDepth - 0.15);
   const hull = piece(
     ferry,
-    contour(profile, 1.4, 0.25),
+    contour(profile, lowerHullDepth, 0.25),
     0x1a56db,
     0,
-    -1.25,
+    hullDepth == null ? -1.25 : -hullDepth + 0.15,
     0,
   );
 
@@ -1911,9 +1915,10 @@ export function resolveHullEnvelope(dimensions, compactBow = false) {
   const halfWidth = width / 2;
   const deckHalfWidth = deckWidth / 2;
   const deckHalfLength = deckLength / 2;
-  const sternX = compactBow ? -deckHalfLength - 2.6 : -length / 2;
-  const bowX = compactBow ? deckHalfLength + 5.2 : length / 2;
   const hasDbBoundary = Array.isArray(dimensions.boundary);
+  // DB 선체 외형은 선체 길이를 사용하고 갑판 경계는 별도 치수를 유지한다.
+  const sternX = hasDbBoundary || !compactBow ? -length / 2 : -deckHalfLength - 2.6;
+  const bowX = hasDbBoundary || !compactBow ? length / 2 : deckHalfLength + 5.2;
 
   // Preserve the former flare for the hard-coded preview. For DB-backed decks,
   // carry the side wall past the rectangular deck's bow corner before tapering.
