@@ -205,28 +205,18 @@ public class FieldOperationService {
     public YardSummary yard(long actor, long stop, int page, int size) {
         field(actor, stop);
         var s = stops.findById(stop).orElseThrow();
-        var ids =
-                reservations.findByVoyageId(s.getVoyageId()).stream()
-                        .filter(r -> r.getBoardingStopId() == stop && active(r))
-                        .map(Reservation::getId)
-                        .collect(java.util.stream.Collectors.toSet());
-        var list =
-                vehicles.findByVoyageId(s.getVoyageId()).stream()
-                        .filter(
-                                v ->
-                                        ids.contains(v.getReservationId())
-                                                && ("WAITING".equals(v.getYardState())
-                                                        || "TEMP_EXIT".equals(v.getYardState())))
-                        .sorted(Comparator.comparing(ReservationVehicle::getId))
-                        .map(this::yardVehicle)
-                        .toList();
+        var scope = ReservationListSpecs.vehicles(s.getVoyageId(), stop, true);
+        org.springframework.data.jpa.domain.Specification<ReservationVehicle> yard =
+                (v, q, cb) -> v.get("yardState").in("WAITING", "TEMP_EXIT");
+        var list = vehicles.findAll(scope.and(yard), org.springframework.data.domain.PageRequest.of(
+                page, size, org.springframework.data.domain.Sort.by("id"))).map(this::yardVehicle);
         var config = json.view(ports.findById(s.getPortId()).orElseThrow().getEquipmentConfig());
         return new YardSummary(
                 stop,
                 s.getPortId(),
                 codes(config, "yardSpaces"),
                 codes(config, "scales"),
-                page(list, page, size));
+                AdminPage.from(list));
     }
 
     // 담당 기항지의 승하선 대상 차량인지 확인하고 해당 기항지의 운영 이력을 조회한다.
@@ -235,16 +225,11 @@ public class FieldOperationService {
         var v = vehicles.findById(vehicle).orElseThrow();
         var r = reservations.findById(v.getReservationId()).orElseThrow();
         if (r.getBoardingStopId() != stop && r.getAlightingStopId() != stop) throw missing();
-        var list =
-                events.findByReservationVehicleId(vehicle).stream()
-                        .filter(e -> e.getVoyageStopId() == stop)
-                        .sorted(
-                                Comparator.comparing(VehicleEvent::getOccurredAt)
-                                        .thenComparing(VehicleEvent::getId)
-                                        .reversed())
-                        .map(this::event)
-                        .toList();
-        return page(list, page, size);
+        org.springframework.data.jpa.domain.Specification<VehicleEvent> spec = (e, q, cb) -> cb.and(
+                cb.equal(e.get("reservationVehicleId"), vehicle), cb.equal(e.get("voyageStopId"), stop));
+        var list = events.findAll(spec, org.springframework.data.domain.PageRequest.of(page, size,
+                org.springframework.data.domain.Sort.by("occurredAt", "id").descending())).map(this::event);
+        return AdminPage.from(list);
     }
 
     // 담당 기항지를 확인하고 운항→예약→차량 순서로 잠가 현장 처리끼리 잠금 순서가 어긋나지 않게 한다.
@@ -271,26 +256,17 @@ public class FieldOperationService {
         if (!codes(json.view(p.getEquipmentConfig()), group).contains(code))
             throw new AdminRequestException(
                     HttpStatus.BAD_REQUEST, "UNKNOWN_EQUIPMENT", "등록된 장비 코드가 아닙니다.");
-        var stopIds =
-                stops.findAll((r, q, cb) -> cb.equal(r.get("portId"), port)).stream()
-                        .map(s -> s.getId())
-                        .collect(java.util.stream.Collectors.toSet());
-        var bookingIds =
-                reservations.findAll((r, q, cb) -> r.get("boardingStopId").in(stopIds)).stream()
-                        .filter(this::active)
-                        .map(Reservation::getId)
-                        .collect(java.util.stream.Collectors.toSet());
-        boolean busy =
-                vehicles.findAll((r, q, cb) -> r.get("reservationId").in(bookingIds)).stream()
-                        .anyMatch(
-                                v ->
-                                        v.getId() != vehicle
-                                                && List.of("RESERVED", "CHECKED_IN")
-                                                        .contains(v.getStatus())
-                                                && code.equals(
-                                                        "scales".equals(group)
-                                                                ? v.getScaleCode()
-                                                                : v.getYardSpaceCode()));
+        org.springframework.data.jpa.domain.Specification<ReservationVehicle> occupied = (v, q, cb) -> {
+            var bookings = q.subquery(Long.class);
+            var r = bookings.from(Reservation.class);
+            var s = bookings.from(com.project.rampway.voyages.entity.VoyageStop.class);
+            bookings.select(r.get("id")).where(cb.equal(r.get("boardingStopId"), s.get("id")),
+                    cb.equal(s.get("portId"), port), r.get("status").in("CONFIRMED", "PARTIALLY_CANCELLED"));
+            return cb.and(v.get("reservationId").in(bookings), cb.notEqual(v.get("id"), vehicle),
+                    v.get("status").in("RESERVED", "CHECKED_IN"),
+                    cb.equal(v.get("scales".equals(group) ? "scaleCode" : "yardSpaceCode"), code));
+        };
+        boolean busy = vehicles.exists(occupied);
         if (busy) throw conflict("EQUIPMENT_ALREADY_ASSIGNED", "이미 배정된 장비입니다.");
     }
 
@@ -381,14 +357,6 @@ public class FieldOperationService {
                 v.getActualWeightKg());
     }
 
-    private static <T> AdminPage<T> page(List<T> list, int page, int size) {
-        return new AdminPage<>(
-                list.stream().skip((long) page * size).limit(size).toList(),
-                page,
-                size,
-                list.size(),
-                (list.size() + size - 1) / size);
-    }
 
     private static String normalize(String plate) {
         return plate == null ? "" : plate.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);

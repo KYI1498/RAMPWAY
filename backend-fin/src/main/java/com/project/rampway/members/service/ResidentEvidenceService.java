@@ -69,6 +69,26 @@ public class ResidentEvidenceService {
         throw invalidEvidence();
     }
 
+    // 심사 권한을 확인한 호출자만 사용한다. 회원·신청 ID가 달라지면 복호화가 실패한다.
+    public byte[] decrypt(long memberId, UUID applicationId, byte[] encrypted) {
+        try {
+            byte[] key = Base64.getDecoder().decode(encodedKey);
+            if (key.length != 32 || encrypted == null || encrypted.length < NONCE_BYTES + 16)
+                throw new IllegalArgumentException();
+            var buffer = ByteBuffer.wrap(encrypted);
+            byte[] nonce = new byte[NONCE_BYTES];
+            buffer.get(nonce);
+            byte[] body = new byte[buffer.remaining()];
+            buffer.get(body);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
+            cipher.updateAAD((memberId + ":" + applicationId).getBytes(StandardCharsets.UTF_8));
+            return cipher.doFinal(body);
+        } catch (GeneralSecurityException | IllegalArgumentException exception) {
+            throw new ApiException(ErrorCode.RESIDENT_EVIDENCE_UNAVAILABLE);
+        }
+    }
+
     // nonce 12바이트를 암호문 앞에 붙인다. 회원·신청 ID를 인증 데이터로 묶어 바꿔치기를 검출한다.
     private byte[] encrypt(Long memberId, UUID applicationId, byte[] document) {
         try {

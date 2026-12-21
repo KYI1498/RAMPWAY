@@ -25,10 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class VehicleOperationService {
     private final MemberRepository members;
     private final VehicleOperationQueries operations;
+    private final com.project.rampway.members.admin.service.AdminScopeService scope;
 
-    public VehicleOperationService(MemberRepository members, VehicleOperationQueries operations) {
+    public VehicleOperationService(MemberRepository members, VehicleOperationQueries operations,
+            com.project.rampway.members.admin.service.AdminScopeService scope) {
         this.members = members;
         this.operations = operations;
+        this.scope = scope;
     }
 
     // 담당 기항지의 차량 진행 상태를 번호판 또는 인식 로그로 조회한다.
@@ -110,12 +113,13 @@ public class VehicleOperationService {
     @Transactional
     public VehicleCompletion complete(
             VehicleOperation operation, long actor, long vehicle, long stop, String key) {
-        if (lockActiveRole(actor) != AdminRole.VESSEL_MANAGER) {
-            throw forbidden();
-        }
+        var role = lockActiveRole(actor);
+        boolean fieldLoading = role == AdminRole.FIELD_MANAGER && operation == LOAD;
+        if (fieldLoading) scope.requireStop(actor, stop, true);
+        else if (role != AdminRole.VESSEL_MANAGER) throw forbidden();
         var target =
                 operations
-                        .lockTarget(actor, vehicle)
+                        .findAssignedTarget(actor, vehicle, true, fieldLoading)
                         .orElseThrow(
                                 () ->
                                         new AdminRequestException(

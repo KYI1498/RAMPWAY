@@ -98,6 +98,11 @@ public class SecurityConfig {
                                 "/api/members/me/vehicles/{id}")
                                 .hasRole("USER")
                         .requestMatchers(HttpMethod.GET,
+                                "/api/admin/dashboard/summary", "/api/admin/dashboard/voyages")
+                                .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/voyages/{id}/occupancy")
+                                .hasRole("VESSEL_MANAGER")
+                        .requestMatchers(HttpMethod.GET,
                                 "/api/admin/members")
                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PATCH,
@@ -120,6 +125,7 @@ public class SecurityConfig {
                                 "/api/voyages",
                                 "/api/voyages/status",
                                 "/api/voyages/timetables",
+                                "/api/voyages/timetables/reference",
                                 "/api/voyages/{id}",
                                 "/api/vehicle-models",
                                 "/api/vehicle-models/{id}",
@@ -201,12 +207,26 @@ public class SecurityConfig {
                                 "/api/payments/{id}/refunds",
                                 "/api/refunds/{id}")
                                 .access((authentication, context) -> new AuthorizationDecision(scopes.customer(authentication.get(), context.getRequest())))
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/board",
+                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/no-show")
+                                .hasRole("FIELD_MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/boarding-stops")
+                                .hasAnyRole("VESSEL_MANAGER", "FIELD_MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/voyage-stops/{stop}/boarding-calls", "/api/admin/boarding-notifications")
+                                .hasAnyRole("VESSEL_MANAGER", "FIELD_MANAGER")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/admin/voyage-stops/{stop}/boarding-calls",
+                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/recall",
+                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/skip")
+                                .hasRole("VESSEL_MANAGER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/admin/voyages/{id}/reservations",
                                 "/api/admin/plate-logs",
                                 "/api/admin/plate-logs/{id}",
                                 "/api/admin/plate-logs/statistics",
                                 "/api/admin/plate-logs/{id}/image",
+                                "/api/admin/plate-logs/{id}/crop",
                                 "/api/cameras/{cameraId}/status",
                                 "/api/cameras/{cameraId}/stream",
                                 "/api/reservation-vehicles/{id}/events",
@@ -240,6 +260,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/placement-plans",
                                 "/api/placement-plans/{id}/revisions",
+                                "/api/placement-plans/{id}/validated-revisions",
                                 "/api/placement-plans/{id}/approve",
                                 "/api/placement-plans/{id}/reject",
                                 "/api/reservation-vehicles/{id}/actual-positions",
@@ -285,6 +306,7 @@ public class SecurityConfig {
                                 .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/reservation-vehicles/{id}/yard-entry",
+                                "/api/admin/plate-logs/ai-import",
                                 "/api/reservation-vehicles/{id}/yard-exit",
                                 "/api/reservation-vehicles/{id}/reentry",
                                 "/api/reservation-vehicles/{id}/scale-assignment",

@@ -13,7 +13,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 public final class VoyageDtos {
     public record StatusStop(Long portId, String portName, Integer stopSequence) {}
 
-    public record StatusRow(Long voyageId, String voyageNumber, Long vesselId, String vesselName,
+    public record StatusRow(Long voyageId, String voyageNumber, LocalDate operationDate, Long vesselId, String vesselName,
                             Long departurePortId, String departurePortName, java.time.Instant departureAt,
                             Long arrivalPortId, String arrivalPortName, java.time.Instant arrivalAt,
                             java.util.List<StatusStop> stops, String status, java.time.Instant statusUpdatedAt) {}

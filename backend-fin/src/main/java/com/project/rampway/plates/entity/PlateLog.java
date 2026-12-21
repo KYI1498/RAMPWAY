@@ -89,6 +89,16 @@ public class PlateLog {
     @Column(name = "image_path", columnDefinition = "text")
     private String imagePath;
 
+    @Column(name = "camera_id", length = 50)
+    private String cameraId;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "plate_crop", columnDefinition = "bytea")
+    private byte[] plateCrop;
+
+    @Column(name = "plate_crop_content_type", length = 40)
+    private String plateCropContentType;
+
     // corrected_plate_number 컬럼에 매핑한다.
     @Column(name = "corrected_plate_number", length = 30)
     private String correctedPlateNumber;

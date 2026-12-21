@@ -26,6 +26,10 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Setter
 @EntityListeners(AuditingEntityListener.class)
 public class Voyage {
+    public boolean isAdminTestVoyage() {
+        return voyageNumber != null && voyageNumber.startsWith("TEST-V74-DAILY-");
+    }
+
     // id 컬럼에 매핑한다.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

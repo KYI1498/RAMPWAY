@@ -27,6 +27,20 @@ public class TimetableService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
+    public record Reference(LocalDate date, PageResponse<Detail> timetable) {}
+
+    // 기항지가 등록된 항차 중 가장 가까운 예정일을 우선하고, 없으면 최근 운항일을 안내한다.
+    public Reference reference(Integer page) {
+        LocalDate today = LocalDate.now(SEOUL);
+        LocalDate date = jdbc.queryForObject("""
+                select coalesce(min(v.operation_date) filter (where v.operation_date >= :today),
+                                max(v.operation_date))
+                from voyages v where v.status <> 'CANCELLED' and v.voyage_number not like 'TEST-V74-DAILY-%'
+                  and exists (select 1 from voyage_stops s where s.voyage_id = v.id)
+                """, java.util.Map.of("today", java.sql.Date.valueOf(today)), LocalDate.class);
+        return new Reference(date, date == null ? null : list(date, null, null, page));
+    }
+
     // 실제 항차의 첫·마지막 기항지를 기존 시간표 API의 노선 필터에 사용한다.
     private static final String FILTER = """
             from voyages t join vessels v on v.id = t.vessel_id
@@ -37,7 +51,7 @@ public class TimetableService {
             join ports d on d.id = first_stop.port_id
             join ports a on a.id = last_stop.port_id
             where t.scheduled_departure_at >= :start and t.scheduled_departure_at < :end
-              and t.status <> 'CANCELLED'
+              and t.status <> 'CANCELLED' and t.voyage_number not like 'TEST-V74-DAILY-%'
               and (cast(:departure as bigint) is null or d.id = :departure)
               and (cast(:arrival as bigint) is null or a.id = :arrival)
             """;

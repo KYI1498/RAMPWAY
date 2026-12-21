@@ -3,7 +3,6 @@ package com.project.rampway.ports.admin.service;
 import com.project.rampway.common.dto.AdminPage;
 import com.project.rampway.common.exception.AdminRequestException;
 import com.project.rampway.common.json.JpaJson;
-import com.project.rampway.ports.admin.dto.PortDto;
 import com.project.rampway.ports.entity.Port;
 import com.project.rampway.ports.repository.PortRepository;
 
@@ -33,13 +32,10 @@ public class AdminPortService {
                     "equipmentConfig");
     private final PortRepository repository;
     private final JpaJson json;
-    private final tools.jackson.databind.ObjectMapper mapper;
 
-    public AdminPortService(
-            PortRepository repository, JpaJson json, tools.jackson.databind.ObjectMapper mapper) {
+    public AdminPortService(PortRepository repository, JpaJson json) {
         this.repository = repository;
         this.json = json;
-        this.mapper = mapper;
     }
 
     // 항구 기준정보를 관리자 페이지 단위로 조회한다.
@@ -55,21 +51,16 @@ public class AdminPortService {
 
     // 항구 등록 입력을 검증해 기준정보를 저장한다.
     @Transactional
-    public JsonNode create(PortDto.Write input) {
-        tools.jackson.databind.node.ObjectNode fields = mapper.valueToTree(input);
-        fields.properties().stream()
-                .filter(field -> field.getValue().isNull())
-                .map(java.util.Map.Entry::getKey)
-                .toList()
-                .forEach(fields::remove);
-        return write(null, fields);
+    public JsonNode create(JsonNode input) {
+        // 생략된 설정은 기본값을 사용하고 명시적 null은 수정 요청과 동일하게 거부한다.
+        return write(null, input);
     }
 
     // 항구 생성·수정에서 허용 필드만 반영한다.
     // 수정 시 행을 잠그며 누락 필드와 명시적 null을 구분한다.
     @Transactional
     public JsonNode write(Long id, JsonNode input) {
-        if (!input.isObject()
+        if (input == null || !input.isObject()
                 || input.isEmpty()
                 || input.properties().stream()
                         .anyMatch(field -> !WRITABLE.contains(field.getKey()))) {
@@ -102,11 +93,15 @@ public class AdminPortService {
                     input.get("description").isNull() ? null : input.get("description").asString());
         if (input.has("status"))
             entity.setStatus(input.get("status").isNull() ? null : input.get("status").asString());
-        if (input.has("equipmentConfig"))
-            entity.setEquipmentConfig(
-                    input.get("equipmentConfig").isNull()
-                            ? null
-                            : json.persist(input.get("equipmentConfig")));
+        if (input.has("equipmentConfig")) {
+            var config = input.get("equipmentConfig");
+            if (!config.isObject()) {
+                throw new AdminRequestException(
+                        HttpStatus.BAD_REQUEST, "INVALID_EQUIPMENT_CONFIG",
+                        "장비 설정은 JSON 객체여야 합니다.");
+            }
+            entity.setEquipmentConfig(json.persist(config));
+        }
         return json.view(repository.saveAndFlush(entity));
     }
 

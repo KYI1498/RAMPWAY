@@ -2,7 +2,6 @@ package com.project.rampway.vessels.admin.controller;
 
 import com.project.rampway.common.dto.AdminPage;
 import com.project.rampway.common.web.AdminEndpoint;
-import com.project.rampway.vessels.admin.dto.VesselDto;
 import com.project.rampway.vessels.admin.service.AdminVesselService;
 import com.project.rampway.vessels.admin.service.VesselDeckService;
 
@@ -58,9 +57,7 @@ public class AdminVesselRestController {
 
     // 선박 등록 요청을 처리한다.
     @PostMapping
-    public ResponseEntity<JsonNode> create(
-            @RequestBody VesselDto.Write input
-    ) {
+    public ResponseEntity<JsonNode> create(@RequestBody JsonNode input) {
         return ResponseEntity.status(201)
                 .body(service.create(input));
     }

@@ -1,6 +1,7 @@
 package com.project.rampway.vessels.admin.dto;
 
 import java.math.BigDecimal;
+import jakarta.validation.constraints.Positive;
 
 import tools.jackson.databind.JsonNode;
 
@@ -17,6 +18,7 @@ public final class VesselDto {
             String operatorName,
             Integer lengthMm,
             Integer widthMm,
+            @Positive Integer depthMm,
             BigDecimal grossTonnage,
             Integer maxPassengers,
             Integer maxVehicles,

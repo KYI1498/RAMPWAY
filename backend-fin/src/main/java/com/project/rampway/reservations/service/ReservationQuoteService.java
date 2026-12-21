@@ -96,7 +96,7 @@ public class ReservationQuoteService {
         if (Boolean.TRUE.equals(trip.surcharge())) {
             throw unsupportedPolicy();
         }
-        var voyage = voyages.findById(trip.voyageId()).orElseThrow(this::notFound);
+        var voyage = voyages.findById(trip.voyageId()).filter(row -> !row.isAdminTestVoyage()).orElseThrow(this::notFound);
         if (trip.date() != null && !trip.date().equals(voyage.getOperationDate())) {
             throw invalidInput();
         }

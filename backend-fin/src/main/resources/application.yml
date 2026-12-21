@@ -32,7 +32,7 @@ spring:
   application:
     name: rampway-backend
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/postgres}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/rampway}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD}
   jpa:
@@ -55,7 +55,11 @@ spring:
       mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:true}
       mail.smtp.starttls.required: ${MAIL_SMTP_STARTTLS:true}
 rampway:
+  boarding:
+    enabled: ${RAMPWAY_BOARDING_ENABLED:true}
+    loading-camera-ids: ${RAMPWAY_BOARDING_LOADING_CAMERA_IDS:}
   placement:
+    engine-mode: ${RAMPWAY_PLACEMENT_ENGINE_MODE:v74}
     engine-url: ${RAMPWAY_PLACEMENT_ENGINE_URL:}
     engine-token: ${RAMPWAY_PLACEMENT_ENGINE_TOKEN:}
   members:

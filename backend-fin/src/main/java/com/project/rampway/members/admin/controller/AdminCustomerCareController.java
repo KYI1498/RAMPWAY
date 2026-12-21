@@ -29,10 +29,24 @@ public class AdminCustomerCareController {
     public ResponseEntity<JsonNode> inquiry(Principal p,@PathVariable UUID id) { return response(service.detail(actor(p),false,id)); }
     @PostMapping("/inquiries/{id}/answer")
     public ResponseEntity<JsonNode> answer(Principal p,@PathVariable UUID id,@Valid @RequestBody Answer body) { return response(service.answer(actor(p),id,body.content())); }
+    // 이미 답변된 문의의 내용만 수정한다.
+    @PatchMapping("/inquiries/{id}/answer")
+    public ResponseEntity<JsonNode> editAnswer(Principal p,@PathVariable UUID id,@Valid @RequestBody Answer body) {
+        return response(service.editAnswer(actor(p),id,body.content()));
+    }
     @GetMapping("/resident-applications")
     public ResponseEntity<AdminPage<JsonNode>> applications(Principal p,@RequestParam(required=false) String status,@RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) { return response(service.list(actor(p),true,status,page,size)); }
     @GetMapping("/resident-applications/{id}")
     public ResponseEntity<JsonNode> application(Principal p,@PathVariable UUID id) { return response(service.detail(actor(p),true,id)); }
+    // 증빙은 브라우저와 프록시에 저장되지 않도록 응답한다.
+    @GetMapping("/resident-applications/{id}/evidence")
+    public ResponseEntity<byte[]> evidence(Principal p,@PathVariable UUID id) {
+        var file=service.evidence(actor(p),id);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .header("X-Content-Type-Options","nosniff")
+                .contentType(org.springframework.http.MediaType.parseMediaType(file.contentType()))
+                .body(file.content());
+    }
     @PostMapping("/resident-applications/{id}/approve")
     public ResponseEntity<JsonNode> approve(Principal p,@PathVariable UUID id,@Valid @RequestBody Approval body) { return response(service.review(actor(p),id,true,body.validUntil(),null)); }
     @PostMapping("/resident-applications/{id}/reject")

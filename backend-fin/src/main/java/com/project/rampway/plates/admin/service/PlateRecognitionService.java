@@ -99,6 +99,11 @@ public class PlateRecognitionService {
             result.put(field, node.get(field));
         }
         result.put("sessionId", node.get("recognitionSessionId"));
+        result.put("cameraId", log.getCameraId());
+        result.put("hasCrop", log.getPlateCrop() != null && log.getPlateCrop().length > 0);
+        result.put("errorTypes", log.getErrorTypes());
+        result.put("processingTimeMs", log.getProcessingTimeMs());
+        result.put("matchedAt", log.getMatchedAt());
         result.put("status", log.getStatus());
         result.put("correctedAt", log.getCorrectedAt());
         return result;
@@ -106,11 +111,12 @@ public class PlateRecognitionService {
 
     // 기항지·상태·번호판 검색 조건을 JPA Specification에 반영한다.
     public AdminPage<Map<String, Object>> list(
-            long stop, String status, String plate, int page, int size) {
+            long stop, String status, String plate, String recognitionType, int page, int size) {
         Specification<PlateLog> filter =
                 (r, q, cb) -> {
                     var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
                     predicates.add(cb.equal(r.get("voyageStopId"), stop));
+                    if (recognitionType != null) predicates.add(cb.equal(r.get("recognitionType"), recognitionType));
                     if (status != null) predicates.add(cb.equal(r.get("status"), status));
                     if (plate != null && !plate.isBlank()) {
                         String pattern =

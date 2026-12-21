@@ -86,43 +86,18 @@ public class ShipOperationsService {
         boolean departed =
                 s.getActualDepartureAt() != null
                         || List.of("DEPARTED", "COMPLETED").contains(s.getStatus());
-        var bookings =
-                reservations.findByVoyageId(voyage).stream()
-                        .filter(
-                                r ->
-                                        List.of("CONFIRMED", "PARTIALLY_CANCELLED", "COMPLETED")
-                                                        .contains(r.getStatus())
-                                                && (r.getBoardingStopId() == stop
-                                                        || r.getAlightingStopId() == stop))
-                        .collect(java.util.stream.Collectors.toMap(Reservation::getId, r -> r));
-        var rows =
-                passengers.findForVoyage(voyage).stream()
-                        .filter(p -> bookings.containsKey(p.getReservationId()))
-                        .filter(
-                                p -> {
-                                    var r = bookings.get(p.getReservationId());
-                                    return queue == PassengerQueue.ALL
-                                            || r.getBoardingStopId() == stop
-                                                    && switch (queue) {
-                                                        case AWAITING_BOARDING ->
-                                                                "RESERVED".equals(p.getStatus())
-                                                                        && !departed;
-                                                        case NO_SHOW ->
-                                                                "NO_SHOW".equals(p.getStatus())
-                                                                        || "RESERVED"
-                                                                                        .equals(
-                                                                                                p
-                                                                                                        .getStatus())
-                                                                                && departed;
-                                                        case BOARDED ->
-                                                                List.of("BOARDED", "ALIGHTED")
-                                                                        .contains(p.getStatus());
-                                                        default -> true;
-                                                    };
-                                })
-                        .sorted(Comparator.comparing(Passenger::getId))
-                        .map(
-                                p -> {
+        var scope = ReservationListSpecs.passengers(voyage, stop, queue != PassengerQueue.ALL);
+        org.springframework.data.jpa.domain.Specification<Passenger> status = (p, q, cb) -> switch (queue) {
+            case ALL -> cb.conjunction();
+            case AWAITING_BOARDING -> departed ? cb.disjunction() : cb.equal(p.get("status"), "RESERVED");
+            case NO_SHOW -> departed ? p.get("status").in("NO_SHOW", "RESERVED") : cb.equal(p.get("status"), "NO_SHOW");
+            case BOARDED -> p.get("status").in("BOARDED", "ALIGHTED");
+        };
+        var result = passengers.findAll(scope.and(status), org.springframework.data.domain.PageRequest.of(
+                page, size, org.springframework.data.domain.Sort.by("id")));
+        var ids = result.getContent().stream().map(Passenger::getReservationId).distinct().toList();
+        var bookings = reservations.findAllById(ids).stream().collect(java.util.stream.Collectors.toMap(Reservation::getId, r -> r));
+        return AdminPage.from(result.map(p -> {
                                     var r = bookings.get(p.getReservationId());
                                     return new PassengerProgress(
                                             p.getId(),
@@ -135,9 +110,7 @@ public class ShipOperationsService {
                                             r.getAlightingStopId(),
                                             time(p.getBoardedAt()),
                                             time(p.getAlightedAt()));
-                                })
-                        .toList();
-        return page(rows, page, size);
+                                }));
     }
 
     // 예약 기항지와 실제 입항·승하선 가능 상태를 검사해 승객 상태와 이벤트를 저장한다.
@@ -211,16 +184,10 @@ public class ShipOperationsService {
     public AdminPage<OperationEvent> vehicleEvents(long actor, long id, int page, int size) {
         manager(actor);
         vehicles.findAssignedTarget(actor, id, false).orElseThrow(ShipOperationsService::missing);
-        return page(
-                vehicleEvents.findByReservationVehicleId(id).stream()
-                        .sorted(
-                                Comparator.comparing(VehicleEvent::getOccurredAt)
-                                        .thenComparing(VehicleEvent::getId)
-                                        .reversed())
-                        .map(this::event)
-                        .toList(),
-                page,
-                size);
+        org.springframework.data.jpa.domain.Specification<VehicleEvent> spec =
+                (e, q, cb) -> cb.equal(e.get("reservationVehicleId"), id);
+        return AdminPage.from(vehicleEvents.findAll(spec, org.springframework.data.domain.PageRequest.of(
+                page, size, org.springframework.data.domain.Sort.by("occurredAt", "id").descending())).map(this::event));
     }
 
     // 담당 선박 차량의 실제 좌표를 조회한다.
@@ -350,15 +317,6 @@ public class ShipOperationsService {
 
     private static OffsetDateTime time(Instant at) {
         return at == null ? null : at.atOffset(ZoneOffset.UTC);
-    }
-
-    private static <T> AdminPage<T> page(List<T> rows, int page, int size) {
-        return new AdminPage<>(
-                rows.stream().skip((long) page * size).limit(size).toList(),
-                page,
-                size,
-                rows.size(),
-                (rows.size() + size - 1) / size);
     }
 
     private static AdminRequestException conflict(String code, String detail) {

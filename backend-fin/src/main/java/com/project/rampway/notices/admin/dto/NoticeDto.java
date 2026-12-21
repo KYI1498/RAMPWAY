@@ -10,7 +10,7 @@ public final class NoticeDto {
             @Size(min = 1, max = 200) String title,
             @Size(min = 1, max = 50000) String content,
             @Size(min = 1, max = 30) String category,
-            Status status) {}
+            Status status, Boolean isPinned) {}
 
     public enum Status {
         DRAFT,

@@ -67,6 +67,12 @@ public class AdminAuthenticationService {
                         scopes.read(member.getId(), com.project.rampway.security.AdminRole.fromMemberRole(member.getRole()))));
     }
 
+    // 세션 복원 시 활성 관리자의 로그인 아이디를 조회한다.
+    public String loginId(long memberId) {
+        return members.findById(memberId).filter(m -> "ACTIVE".equals(m.getStatus()))
+                .orElseThrow(() -> new BadCredentialsException("회원 인증이 필요합니다.")).getLoginId();
+    }
+
     // 계정을 잠근 뒤 해당 관리자의 미폐기 세션을 모두 폐기한다.
     // 회원 탈퇴·비밀번호 변경은 수행하지 않는다.
     @Transactional

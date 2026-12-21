@@ -31,7 +31,7 @@ public class RampwayAccessTokens {
 
     public RampwayAccessTokens(
             @Value("${RAMPWAY_ADMIN_TOKEN_SECRET:${JWT_SECRET:}}") String secret,
-            @Value("${rampway.auth.access-token-validity:1800}") long validitySeconds) {
+            @Value("${rampway.auth.access-token-validity:3600}") long validitySeconds) {
         byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (secretBytes.length < 64 || validitySeconds <= 0) {
             throw new IllegalArgumentException(

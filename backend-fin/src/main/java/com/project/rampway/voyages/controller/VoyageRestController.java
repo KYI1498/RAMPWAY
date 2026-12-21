@@ -46,7 +46,7 @@ public class VoyageRestController {
     // 항차 ID로 선박 정보와 전체 기항 순서가 포함된 상세를 조회함
     @GetMapping("/status")
     public PageResponse<VoyageDtos.StatusRow> statusBoard(
-            @RequestParam("date") java.time.LocalDate date,
+            @RequestParam(name = "date", required = false) java.time.LocalDate date,
             @RequestParam(name = "departurePortId", required = false) Long departurePortId,
             @RequestParam(name = "page", required = false) Integer page
     ) {

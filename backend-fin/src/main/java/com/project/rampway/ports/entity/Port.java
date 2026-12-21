@@ -75,7 +75,7 @@ public class Port {
 
     // equipment_config 컬럼에 매핑한다.
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "equipment_config", columnDefinition = "jsonb")
+    @Column(name = "equipment_config", nullable = false, columnDefinition = "jsonb")
     private JsonNode equipmentConfig;
 
     // 관리자 생성 요청에 기존 초기값을 적용한다.

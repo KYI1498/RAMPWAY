@@ -171,7 +171,7 @@ public class JpaJson {
                             List.of(
                                     "id", "vesselCode", "name",
                                     "registrationNumber", "vesselType",
-                                    "operatorName", "lengthMm", "widthMm",
+                                    "operatorName", "lengthMm", "widthMm", "depthMm",
                                     "grossTonnage", "maxPassengers",
                                     "maxVehicles", "maxVehicleWeightKg",
                                     "maxTotalLoadKg", "description",

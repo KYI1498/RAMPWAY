@@ -23,6 +23,9 @@ public interface VehiclePlacementRepository extends JpaRepository<VehiclePlaceme
 
     List<VehiclePlacement> findByPlacementPlanId(Long placementPlanId);
 
+    // 운영 목록의 현재 페이지에 포함된 차량 좌표만 조회한다.
+    List<VehiclePlacement> findByPlacementPlanIdAndReservationVehicleIdIn(Long plan, java.util.Collection<Long> vehicles);
+
     Page<VehiclePlacement> findByPlacementPlanId(Long placementPlanId, Pageable page);
 
     List<VehiclePlacement> findByReservationVehicleId(Long reservationVehicleId);

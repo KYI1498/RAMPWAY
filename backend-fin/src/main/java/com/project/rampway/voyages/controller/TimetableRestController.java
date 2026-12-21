@@ -15,6 +15,11 @@ public class TimetableRestController {
         this.timetables = timetables;
     }
 
+    @GetMapping("/api/voyages/timetables/reference")
+    public TimetableService.Reference reference(@RequestParam(name = "page", required = false) Integer page) {
+        return timetables.reference(page);
+    }
+
     @GetMapping("/api/voyages/timetables")
     public PageResponse<TimetableService.Detail> list(
             @RequestParam("date") LocalDate date,

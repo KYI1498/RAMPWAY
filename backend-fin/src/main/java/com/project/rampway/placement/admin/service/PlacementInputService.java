@@ -8,6 +8,8 @@ import com.project.rampway.vessels.repository.VesselDeckRepository;
 import com.project.rampway.vessels.repository.VesselRepository;
 import com.project.rampway.voyages.repository.VoyageRepository;
 import com.project.rampway.voyages.repository.VoyageStopRepository;
+import com.project.rampway.vehicles.repository.VehicleModelRepository;
+import com.project.rampway.stowage.v74.HeightZoneProfile;
 
 import org.springframework.stereotype.Service;
 
@@ -29,6 +31,7 @@ public class PlacementInputService {
     private final ReservationVehicleRepository vehicles;
     private final JpaJson json;
     private final ObjectMapper mapper;
+    private final VehicleModelRepository vehicleModels;
 
     public PlacementInputService(
             VoyageStopRepository stops,
@@ -39,7 +42,8 @@ public class PlacementInputService {
             ReservationRepository reservations,
             ReservationVehicleRepository vehicles,
             JpaJson json,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            VehicleModelRepository vehicleModels) {
         this.stops = stops;
         this.voyages = voyages;
         this.vessels = vessels;
@@ -49,6 +53,7 @@ public class PlacementInputService {
         this.vehicles = vehicles;
         this.json = json;
         this.mapper = mapper;
+        this.vehicleModels = vehicleModels;
     }
 
     // 활성 선박 배정에 속한 기항지와 배치 변경 가능 상태를 조회한다.
@@ -134,6 +139,53 @@ public class PlacementInputService {
     public List<JsonNode> findActiveDecks(long id) {
         return decks.findByVesselId(id).stream()
                 .filter(d -> "ACTIVE".equals(d.getStatus()))
+                .map(json::view)
+                .toList();
+    }
+
+    // 기존 가상 갑판에 계약이 없을 때만 DB 제원에서 V7.4 입력 계약을 구성한다.
+    // 실제 geometry는 이후 어댑터가 별도로 검사하며 DB에는 저장하지 않는다.
+    public void attachVirtualContract(JsonNode decks, JsonNode vehicles) {
+        if (!decks.isArray() || decks.size() != 1) return;
+        var deck = (tools.jackson.databind.node.ObjectNode) decks.get(0);
+        var layout = deck.path("layoutData");
+        if (!(layout instanceof tools.jackson.databind.node.ObjectNode object)
+                || !layout.path("virtual_deck").asBoolean(false)
+                || !"STERN_40".equals(layout.path("profile").asString())
+                || !layout.path("v74").isMissingNode()) return;
+        var capacity = deck.path("maxWeightKg");
+        if (!capacity.isNumber() || capacity.decimalValue().signum() <= 0
+                || capacity.decimalValue().compareTo(java.math.BigDecimal.valueOf(175277)) > 0) return;
+        var ids = new java.util.HashSet<Long>();
+        for (var vehicle : vehicles) {
+            var id = vehicle.path("vehicleModelId");
+            if (id.isIntegralNumber()) ids.add(id.asLong());
+        }
+        var contract = object.putObject("v74");
+        contract.put("sourceContract", "RAMPWAY_SIGNED_VIRTUAL_V1");
+        contract.put("profileId", "STERN_40");
+        contract.put("geometryFingerprint", HeightZoneProfile.STERN_40.geometryFingerprint);
+        contract.put("coordinateContract", "X_FROM_PORT_6400_Y_FROM_BOW");
+        contract.put("capRatio", capacity.decimalValue().divide(
+                java.math.BigDecimal.valueOf(175277), java.math.MathContext.DECIMAL128));
+        var types = contract.putObject("vehicleTypes");
+        for (var model : vehicleModels.findAllById(ids)) {
+            String type = switch (model.getModelName()) {
+                case "에쿠스 리무진 (VI)" -> "PASSENGER_CAR".equals(model.getVehicleType())
+                        && model.getLengthMm() == 5460 && model.getWidthMm() == 1900 ? "MEDIUM" : null;
+                case "메가트럭 5톤 초장축 카고" -> "TRUCK".equals(model.getVehicleType())
+                        && model.getLengthMm() == 8660 && model.getWidthMm() == 2420 ? "TRUCK_5T" : null;
+                case "포터2 초장축" -> "TRUCK".equals(model.getVehicleType())
+                        && model.getLengthMm() == 5135 && model.getWidthMm() == 1740 ? "TRUCK_1T" : null;
+                default -> null;
+            };
+            if (type != null) types.put(model.getId().toString(), type);
+        }
+    }
+
+    // V7.4는 전체 방문 순서와 전체 예약 manifest를 입력으로 받는다.
+    public List<JsonNode> findRoute(long voyage) {
+        return stops.findByVoyageIdOrderByStopOrderAsc(voyage).stream()
                 .map(json::view)
                 .toList();
     }

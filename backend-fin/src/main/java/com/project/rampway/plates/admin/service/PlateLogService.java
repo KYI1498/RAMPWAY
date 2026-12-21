@@ -5,6 +5,7 @@ import com.project.rampway.common.exception.AdminRequestException;
 import com.project.rampway.members.admin.service.AdminScopeService;
 import com.project.rampway.plates.admin.dto.RecognitionCorrection;
 import com.project.rampway.plates.admin.dto.RecognitionInput;
+import com.project.rampway.plates.repository.PlateLogRepository;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,17 +20,65 @@ import java.util.Map;
 public class PlateLogService {
     private final AdminScopeService scopes;
     private final PlateRecognitionService logs;
+    private final PlateLogRepository repository;
 
-    public PlateLogService(AdminScopeService scopes, PlateRecognitionService logs) {
+    public PlateLogService(AdminScopeService scopes, PlateRecognitionService logs, PlateLogRepository repository) {
         this.scopes = scopes;
         this.logs = logs;
+        this.repository = repository;
+    }
+
+    public record Crop(byte[] bytes, String contentType) {}
+
+    public java.util.Optional<Map<String, Object>> existingSession(
+            long actor, long stop, String session, String camera) {
+        scopes.requireStop(actor, stop, true);
+        var existing = repository.findByRecognitionSessionId(session);
+        if (existing.isEmpty()) return java.util.Optional.empty();
+        var log = existing.get();
+        if (log.getVoyageStopId() != stop || !camera.equals(log.getCameraId())) {
+            throw new AdminRequestException(HttpStatus.CONFLICT, "RECOGNITION_SESSION_CONFLICT",
+                    "저장된 인식 결과의 기항지 또는 카메라가 일치하지 않습니다.");
+        }
+        return java.util.Optional.of(detail(actor, log.getId()));
+    }
+
+    @Transactional
+    public Map<String, Object> attachCrop(long actor, long stop, String session, String camera, byte[] crop) {
+        scopes.requireStop(actor, stop, true);
+        var log = repository.findByRecognitionSessionId(session).orElseThrow();
+        if (log.getVoyageStopId() != stop) throw new AdminRequestException(
+                HttpStatus.CONFLICT, "RECOGNITION_SESSION_CONFLICT", "기항지가 일치하지 않습니다.");
+        // 같은 세션을 다른 카메라나 다른 이미지로 덮어쓰지 않는다.
+        if ((log.getCameraId() != null && !log.getCameraId().equals(camera))
+                || (crop != null && log.getPlateCrop() != null
+                    && !java.util.Arrays.equals(log.getPlateCrop(), crop))) {
+            throw new AdminRequestException(HttpStatus.CONFLICT, "RECOGNITION_SESSION_CONFLICT",
+                    "동일 세션의 카메라 또는 이미지가 다릅니다.");
+        }
+        log.setCameraId(camera);
+        if (crop != null && crop.length > 0) {
+            log.setPlateCrop(crop);
+            log.setPlateCropContentType("image/jpeg");
+        }
+        return detail(actor, log.getId());
+    }
+
+    public Crop crop(long actor, long id) {
+        scopes.requireStop(actor, logs.stop(id), false);
+        var log = repository.findById(id).orElseThrow();
+        if (log.getPlateCrop() == null || log.getPlateCrop().length == 0) {
+            throw new AdminRequestException(HttpStatus.NOT_FOUND, "PLATE_IMAGE_NOT_FOUND", "번호판 이미지가 없습니다.");
+        }
+        String mime = "image/png".equals(log.getPlateCropContentType()) ? "image/png" : "image/jpeg";
+        return new Crop(log.getPlateCrop(), mime);
     }
 
     // 담당 기항지의 인식 로그를 상태·번호판 조건으로 조회한다.
     public AdminPage<Map<String, Object>> list(
-            long actor, long stop, String status, String plate, int page, int size) {
+            long actor, long stop, String status, String plate, String recognitionType, int page, int size) {
         scopes.requireStop(actor, stop, false);
-        return logs.list(stop, status, plate, page, size);
+        return logs.list(stop, status, plate, recognitionType, page, size);
     }
 
     // 담당 기항지의 성공·재시도·재촬영·수동 검토·미매칭 건수를 집계한다.

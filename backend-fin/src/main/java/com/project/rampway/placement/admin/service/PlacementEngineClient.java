@@ -1,6 +1,7 @@
 package com.project.rampway.placement.admin.service;
 
 import com.project.rampway.common.exception.AdminRequestException;
+import com.project.rampway.stowage.v74.V74PlacementAdapter;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -19,12 +20,18 @@ public class PlacementEngineClient {
     private final RestClient client;
     private final String baseUrl;
     private final String token;
+    private final String engineMode;
+    private final V74PlacementAdapter v74;
 
     PlacementEngineClient(
             @Value("${rampway.placement.engine-url:}") String baseUrl,
-            @Value("${rampway.placement.engine-token:}") String token) {
+            @Value("${rampway.placement.engine-token:}") String token,
+            @Value("${rampway.placement.engine-mode:external}") String engineMode,
+            V74PlacementAdapter v74) {
         this.baseUrl = baseUrl;
         this.token = token;
+        this.engineMode = engineMode;
+        this.v74 = v74;
         var requests = new SimpleClientHttpRequestFactory();
         requests.setConnectTimeout(Duration.ofSeconds(2));
         requests.setReadTimeout(Duration.ofSeconds(8));
@@ -33,6 +40,13 @@ public class PlacementEngineClient {
 
     // 검증한 배치 입력으로 AI 추천·검증 API를 호출하고 응답 형식·통신 오류를 검사한다.
     public JsonNode request(String operation, JsonNode input) {
+        if ("v74".equalsIgnoreCase(engineMode)) {
+            return v74.request(operation, input);
+        }
+        if (!"external".equalsIgnoreCase(engineMode)) {
+            throw new AdminRequestException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "PLACEMENT_ENGINE_MODE_UNSUPPORTED", "Supported placement engine modes are external and v74.");
+        }
         if (baseUrl.isBlank()) {
             throw new AdminRequestException(
                     HttpStatus.SERVICE_UNAVAILABLE,
