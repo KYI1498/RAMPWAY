@@ -33,9 +33,32 @@ import java.util.Map;
 @RequestMapping("/api/admin/plate-logs")
 public class PlateLogController {
     private final PlateLogService logs;
+    private final com.project.rampway.plates.admin.service.AiPlateImportService ai;
 
-    public PlateLogController(PlateLogService logs) {
+    public PlateLogController(PlateLogService logs,
+            com.project.rampway.plates.admin.service.AiPlateImportService ai) {
         this.logs = logs;
+        this.ai = ai;
+    }
+
+    @GetMapping("/live-crop/{track}")
+    public ResponseEntity<byte[]> liveCrop(@PathVariable @Min(0) long track,
+            @RequestParam @Positive long voyageStopId, @RequestParam @Size(max = 40) String cameraId,
+            Principal actor) {
+        return ResponseEntity.ok().header("Cache-Control", "no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(org.springframework.http.MediaType.IMAGE_JPEG)
+                .body(ai.liveCrop(Long.parseLong(actor.getName()), voyageStopId, cameraId, track));
+    }
+
+    @GetMapping("/session-crop/{session}")
+    public ResponseEntity<byte[]> sessionCrop(@PathVariable @Size(max = 80) String session,
+            @RequestParam @Positive long voyageStopId, @RequestParam @Size(max = 40) String cameraId,
+            Principal actor) {
+        return ResponseEntity.ok().header("Cache-Control", "no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(org.springframework.http.MediaType.IMAGE_JPEG)
+                .body(ai.sessionCrop(Long.parseLong(actor.getName()), voyageStopId, cameraId, session));
     }
 
     // 담당 기항지의 인식 로그를 상태·번호판 조건으로 조회한다.
@@ -46,6 +69,8 @@ public class PlateLogController {
                     @Pattern(regexp = "SUCCESS|NO_PLATE|RECAPTURE_REQUIRED|MANUAL_REVIEW|ERROR")
                     String status,
             @RequestParam(defaultValue = "") @Size(max = 30) String plateNumber,
+            @RequestParam(required = false) @Pattern(regexp = "ENTRY|LOADING|UNLOADING|YARD_ENTRY|YARD_EXIT|REENTRY")
+                    String recognitionType,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             Principal actor) {
@@ -55,6 +80,7 @@ public class PlateLogController {
                         voyageStopId,
                         status,
                         plateNumber,
+                        recognitionType,
                         page,
                         size));
     }

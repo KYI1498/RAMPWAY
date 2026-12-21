@@ -69,6 +69,21 @@ public class VesselDeckService {
         if (input.has("heightMm")) deck.setHeightMm(input.get("heightMm").asInt());
         if (input.has("maxWeightKg")) deck.setMaxWeightKg(input.get("maxWeightKg").decimalValue());
         if (input.has("layoutData")) deck.setLayoutData(json.persist(input.get("layoutData")));
+        if (input.has("usableVehicleAreaMm2")) {
+            if (!input.get("usableVehicleAreaMm2").isIntegralNumber()
+                    || input.get("usableVehicleAreaMm2").longValue() <= 0) {
+                throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_DECK_AREA",
+                        "usableVehicleAreaMm2 must be a positive integer.");
+            }
+            deck.setUsableVehicleAreaMm2(input.get("usableVehicleAreaMm2").longValue());
+        }
+        if (input.has("protectedVehicleZones")) {
+            if (!input.get("protectedVehicleZones").isObject()) {
+                throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_PROTECTED_ZONES",
+                        "protectedVehicleZones must be a JSON object.");
+            }
+            deck.setProtectedVehicleZones(json.persist(input.get("protectedVehicleZones")));
+        }
         if (input.has("status")) deck.setStatus(input.get("status").asString());
         return json.view(decks.saveAndFlush(deck));
     }

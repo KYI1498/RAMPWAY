@@ -97,6 +97,15 @@ public class RampwayApiSecurity {
                                                 "VESSEL_MANAGER",
                                                 "ADMIN",
                                                 "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.GET,
+                                                "/api/admin/boarding-notifications", "/api/admin/boarding-stops",
+                                                "/api/admin/voyage-stops/{stop}/boarding-calls")
+                                                .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.POST,
+                                                "/api/admin/voyage-stops/{stop}/boarding-calls",
+                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/recall",
+                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/skip")
+                                                .hasRole("VESSEL_MANAGER")
                                         .requestMatchers("/api/admin/plate-logs/**")
                                         .hasAnyRole(
                                                 "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")

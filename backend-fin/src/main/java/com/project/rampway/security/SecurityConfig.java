@@ -253,6 +253,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/placement-plans",
                                 "/api/placement-plans/{id}/revisions",
+                                "/api/placement-plans/{id}/validated-revisions",
                                 "/api/placement-plans/{id}/approve",
                                 "/api/placement-plans/{id}/reject",
                                 "/api/reservation-vehicles/{id}/actual-positions",

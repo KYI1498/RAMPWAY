@@ -191,12 +191,13 @@ public class PlacementPlanService {
                         && !"TEMP_EXIT".equals(v.getYardState()));
     }
 
-    private boolean at(ReservationVehicle v, long deck, int x, int y) {
+    private boolean at(ReservationVehicle v, long deck, BigDecimal x, BigDecimal y) {
         var p = v.getActualPosition();
         return p != null
                 && p.path("deckId").asLong() == deck
-                && p.path("xMm").asInt(Integer.MIN_VALUE) == x
-                && p.path("yMm").asInt(Integer.MIN_VALUE) == y;
+                && p.path("xMm").isNumber() && p.path("yMm").isNumber()
+                && p.path("xMm").decimalValue().compareTo(x) == 0
+                && p.path("yMm").decimalValue().compareTo(y) == 0;
     }
 
     // 예약 구간·차량·갑판·계근과 이미 선적한 차량의 고정 좌표를 검사하여 계획 좌표를 저장한다.
@@ -207,8 +208,8 @@ public class PlacementPlanService {
             int order,
             long vehicle,
             long deckId,
-            int x,
-            int y,
+            BigDecimal x,
+            BigDecimal y,
             Integer load,
             Integer unload,
             boolean fixed,
@@ -226,8 +227,8 @@ public class PlacementPlanService {
         p.setPlacementPlanId(id);
         p.setReservationVehicleId(vehicle);
         p.setVesselDeckId(deckId);
-        p.setXMm(BigDecimal.valueOf(x));
-        p.setYMm(BigDecimal.valueOf(y));
+        p.setXMm(x);
+        p.setYMm(y);
         p.setLengthMm(v.getLengthMm());
         p.setWidthMm(v.getWidthMm());
         p.setHeightMm(v.getHeightMm());
@@ -331,8 +332,8 @@ public class PlacementPlanService {
                                             && at(
                                                     v,
                                                     p.getVesselDeckId(),
-                                                    p.getXMm().intValue(),
-                                                    p.getYMm().intValue()))) return true;
+                                                    p.getXMm(),
+                                                    p.getYMm()))) return true;
         }
         return false;
     }
