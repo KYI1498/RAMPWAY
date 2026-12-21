@@ -36,7 +36,9 @@ async function openCamera() {
   cameraError.value = ''
   const request = ++cameraRequest
   try {
-    const opened = await navigator.mediaDevices.getUserMedia({ video: true })
+    const opened = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 } },
+    })
     if (request !== cameraRequest) {
       opened.getTracks().forEach(track => track.stop())
       return

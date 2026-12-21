@@ -1,7 +1,56 @@
+.camera-fhd-frame, .camera-preview {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #101b2b;
+  border-radius: 8px;
+}
+.camera-fhd-frame {
+  display: grid;
+  place-items: center;
+  color: #e2e8f0;
+  margin-block: 12px;
+}
+.camera-fhd-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.camera-connection-label {
+  margin: 12px 0;
+  font-weight: 700;
+}
+.camera-settings {
+  margin: 8px 0 14px;
+}
+.camera-settings summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.camera-settings-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 12px;
+}
+.camera-settings-fields label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.camera-settings-fields input {
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid var(--admin-border, #aabbd0);
+  border-radius: 8px;
+  background: var(--admin-surface, transparent);
+  color: inherit;
+}
 .camera-preview {
   position: relative;
   display: grid;
-  aspect-ratio: 16 / 9;
   place-items: center;
   margin-bottom: 12px;
   border-radius: 8px;
@@ -11,11 +60,17 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  min-height: 0;
 }
 .camera-placeholder {
   text-align: center;
 }
 .camera-options, .camera-steps { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.camera-pagination { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.plate-log-card { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid rgb(var(--v-theme-border)); }
+.plate-crop-thumbnail { display: grid; place-items: center; flex: 0 0 120px; height: 58px; border: 1px solid rgb(var(--v-theme-border)); border-radius: 6px; overflow: hidden; font-size: 0.8rem; }
+.plate-crop-thumbnail img { width: 100%; height: 100%; object-fit: contain; }
+.plate-log-info { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .camera-steps { list-style: none; padding: 0; }
 .camera-steps .done { color: var(--admin-link); }
 .camera-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 16px; }

@@ -1,5 +1,29 @@
 import axios from 'axios'
 import { http } from './http'
+import { listPorts } from './catalogs'
+
+const bookingPortNames = {
+  incheon: '인천', jawol: '자월', seungbong: '승봉', daeijak: '대이작', soijak: '소이작',
+}
+
+// 화면의 번역 키는 DB 항구 코드와 다를 수 있어 서버가 반환한 ID로 검색한다.
+async function resolveBookingPorts(request, signal) {
+  if (!bookingPortNames[request.from] || !bookingPortNames[request.to]) return request
+  const ports = []
+  let page = 0
+  let result
+  do {
+    result = await listPorts(page++, signal)
+    if (!Array.isArray(result?.content)) throw new Error('항구 목록을 확인해 주세요.')
+    ports.push(...result.content)
+  } while (page < result.totalPages)
+  const find = key => ports.find(port => port.name?.replace(/도$/, '') === bookingPortNames[key])?.id
+  const departurePortId = find(request.from)
+  const arrivalPortId = find(request.to)
+  if (!departurePortId || !arrivalPortId) throw new Error('선택한 항구를 조회할 수 없습니다.')
+  const { from, to, ...rest } = request
+  return { ...rest, departurePortId, arrivalPortId }
+}
 
 // AI는 Vue에서 직접 호출한다. 예약 서버에 보내는 Bearer 토큰과 예약자 개인정보는 전달하지 않는다.
 const aiOrigin = import.meta.env.VITE_AI_API_BASE_URL?.replace(/\/+$/, '')
@@ -12,7 +36,8 @@ export class BookingSubmissionError extends Error {
 }
 
 export async function searchBookingTrips(request, demo, page = 0, signal) {
-  const { data } = await http.get('/voyages', { params: { ...request, page, size: 10 }, signal })
+  const params = await resolveBookingPorts(request, signal)
+  const { data } = await http.get('/voyages', { params: { ...params, page, size: 10 }, signal })
   return data
 }
 

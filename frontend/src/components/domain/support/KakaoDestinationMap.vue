@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { findKakaoPlace, loadKakaoMaps } from '../../../services/kakaoMaps'
 
@@ -10,7 +10,6 @@ const { t } = useI18n()
 const key = import.meta.env.VITE_KAKAO_MAP_JS_KEY?.trim()
 const mapElement = ref(null)
 const status = ref(key ? 'loading' : 'fallback')
-const externalLink = computed(() => `https://map.kakao.com/link/search/${encodeURIComponent(props.keyword)}`)
 
 watch([mapElement, () => props.keyword], async ([element, keyword], _previous, onCleanup) => {
   if (!element || !key) return
@@ -28,7 +27,9 @@ watch([mapElement, () => props.keyword], async ([element, keyword], _previous, o
     const center = await findKakaoPlace(maps, keyword)
     if (cancelled) return
     const map = new maps.Map(element, { center, level: 6 })
-    map.setZoomable(false)
+    // 지도 위에서 휠로 확대·축소하고 드래그로 위치를 이동한다.
+    map.setZoomable(true)
+    map.setDraggable(true)
     status.value = 'ready'
   } catch {
     if (!cancelled) status.value = 'fallback'
@@ -46,8 +47,6 @@ watch([mapElement, () => props.keyword], async ([element, keyword], _previous, o
       :aria-label="t('destination.map')"
     ></div>
     <p v-if="status === 'loading'" role="status">{{ t('supportPages.loading') }}</p>
-    <a :href="externalLink" target="_blank" rel="noopener noreferrer">
-      {{ t('supportPages.openKakaoMap') }}
-    </a>
+    <p v-if="status === 'fallback'" role="status">{{ t('destination.mapPending') }}</p>
   </div>
 </template>

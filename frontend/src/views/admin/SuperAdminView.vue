@@ -9,15 +9,22 @@ import AdminLayout from './AdminLayout.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import AdminSectionView from './AdminSectionView.vue'
 import AdminReports from './AdminReports.vue'
+import ResidentReviewPanel from './ResidentReviewPanel.vue'
 import { useAdminReservations } from './adminReservations'
 
 const route = useRoute()
 const reservations = useAdminReservations()
+const notifications = computed(() => reservations.refunds
+  .filter(row => row.refund === '처리 대기')
+  .slice(0, 5)
+  .map(row => `환불 처리 대기 · 결제 ${row.paymentId}`))
 const menu = [
   { id: 'dashboard', label: '대시보드', icon: 'mdi-view-dashboard-outline' },
   { id: 'voyages', label: '운항 관리', icon: 'mdi-ferry' },
   { id: 'reservations', label: '예약 관리', icon: 'mdi-calendar-blank-outline' },
   { id: 'payments', label: '결제·환불', icon: 'mdi-credit-card-outline' },
+  { id: 'residents', label: '도서민 인증 심사', icon: 'mdi-account-check-outline' },
+  { id: 'inquiries', label: '1:1 문의', icon: 'mdi-message-text-outline' },
   { id: 'accounts', label: '관리자·권한', icon: 'mdi-account-group-outline' },
   { id: 'audit', label: '감사 로그', icon: 'mdi-text-box-outline' },
   { id: 'reports', label: '통계 보고서', icon: 'mdi-chart-box-outline' },
@@ -36,6 +43,33 @@ const tasks = computed(() => [
 const voyages = ref([])
 const accounts = ref([])
 const logs = ref([])
+// 원본 감사 값을 화면에서 읽기 쉬운 이름으로 표시한다.
+function auditAction(action) {
+  return ({ STATUS_CHANGED: '상태 변경', ROLE_CHANGED: '권한 변경', CREATED: '등록',
+    UPDATED: '수정', DELETED: '삭제' })[action] ?? action ?? '—'
+}
+function auditTime(value) {
+  const date = new Date(value)
+  if (!value || Number.isNaN(date.getTime())) return dateLabel(value)
+  return new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(date)
+}
+function auditDetail(row) {
+  const labels = { status: '상태', role: '권한', memberId: '회원 ID', vesselId: '선박 ID' }
+  const values = { ACTIVE: '정상', SUSPENDED: '정지', ADMIN: '사이트 관리자',
+    SUPER_ADMIN: '최고 관리자', FIELD_MANAGER: '현장 관리자', VESSEL_MANAGER: '선박 관리자' }
+  const format = value => {
+    if (value == null) return ''
+    if (typeof value !== 'object') return String(value)
+    return Object.entries(value).map(([key, val]) =>
+      `${labels[key] ?? key}: ${typeof val === 'object' ? JSON.stringify(val) : values[val] ?? val ?? '—'}`).join(' · ')
+  }
+  const before = format(row.beforeValue)
+  const after = format(row.afterValue)
+  return before && after ? `${before} → ${after}` : after || before || '—'
+}
 const loadError = ref('')
 const roles = computed(() => [...new Set(accounts.value.map(account => account.role))])
 onMounted(async () => {
@@ -53,8 +87,8 @@ onMounted(async () => {
     status: ({ ACTIVE: '정상', SUSPENDED: '정지' })[r.status] ?? r.status,
   }))
   if (results[2].status === 'fulfilled') logs.value = results[2].value.map(r => ({
-    ...r, id: String(r.id), account: String(r.targetMemberId), date: dateLabel(r.createdAt),
-    actor: String(r.actorId), type: r.action, detail: JSON.stringify(r.afterValue ?? {}),
+    ...r, id: String(r.id), account: String(r.targetMemberId), date: auditTime(r.createdAt),
+    actor: `관리자 #${r.actorId}`, type: auditAction(r.action), detail: auditDetail(r),
   }))
   loadError.value = results.filter(r => r.status === 'rejected').map(r => adminError(r.reason)).join(' · ')
 })
@@ -207,7 +241,7 @@ function exportCsv() {
             <thead><tr><th v-for="[key, label] in auditColumns" :key="key" :data-column="key" scope="col">{{ label }}</th></tr></thead>
             <tbody>
               <tr v-for="log in logs" :key="log.id">
-                <td v-for="[key] in auditColumns" :key="key">{{ log[key] }}</td>
+                <td v-for="[key] in auditColumns" :key="key" :data-column="key">{{ log[key] }}</td>
               </tr>
             </tbody>
           </table>
@@ -216,6 +250,8 @@ function exportCsv() {
     </template>
 
     <AdminReports v-else-if="active.id === 'reports'" />
+    <ResidentReviewPanel v-else-if="active.id === 'residents'" />
+    <AdminSectionView v-else-if="active.id === 'inquiries'" section="inquiries" />
     <AdminSectionView v-else-if="active.id === 'reservations'" section="reservations" />
 
     <template v-else-if="page">

@@ -17,8 +17,9 @@ export const useAdminInquiries = defineStore('admin-inquiries', () => {
       error.value = ''
     } catch (e) { rows.value = []; error.value = adminError(e) }
   }
-  async function saveAnswer(id, content) {
-    await adminRequest('post', '/inquiries/' + id + '/answer', { data: { content } })
+  async function saveAnswer(id, content, editing = false) {
+    // 최초 등록과 기존 답변 수정은 서버에서 서로 다른 메서드로 처리한다.
+    await adminRequest(editing ? 'patch' : 'post', '/inquiries/' + id + '/answer', { data: { content } })
     await load()
   }
   return { rows, error, load, saveAnswer }

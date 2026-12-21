@@ -20,4 +20,5 @@ export const getVoyageAvailability = (id, boardingStopId, alightingStopId, signa
   read(item('/voyages', id) + '/availability', { boardingStopId, alightingStopId }, signal)
 export const listVoyageStatus = (params, signal) => read('/voyages/status', params, signal)
 export const listVoyageTimetables = (params, signal) => read('/voyages/timetables', params, signal)
+export const getReferenceTimetable = (page, signal) => read('/voyages/timetables/reference', { page }, signal)
 export const listVesselFares = (params, signal) => read('/fares', params, signal)

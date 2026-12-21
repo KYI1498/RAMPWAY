@@ -267,7 +267,7 @@ async function submitAnswer() {
   if (!item || !text) return
 
   try {
-    await inquiries.saveAnswer(item.id, text)
+    await inquiries.saveAnswer(item.id, text, editingAnswer.value || Boolean(item.answer))
   } catch (error) {
     feedback.value = adminError(error)
     return
