@@ -1,0 +1,33 @@
+import { http } from './http'
+import { useAdminAuthStore } from '../stores/adminAuth'
+
+function headers() {
+  const token = useAdminAuthStore().adminAccessToken()
+  if (!token) throw new Error('관리자 세션이 만료되었습니다.')
+  return { Authorization: `Bearer ${token}` }
+}
+async function get(path, signal) {
+  return (await http.get(path, { signal, headers: headers() })).data
+}
+async function mutate(path, method, data) {
+  return (await http.request({ url: path, method, data, headers: headers() })).data
+}
+export const getVesselAdminSummary = signal => get('/admin/dashboard/summary', signal)
+export const getVesselPlacementPlans = (id, signal) => get(`/voyage-stops/${id}/placement-plans?page=0&size=100`, signal)
+export const getVesselPlacementScene = (id, signal, planId = null) => get(
+  `/voyage-stops/${id}/placement-scene` + (planId == null ? '' : `?planId=${encodeURIComponent(planId)}`), signal)
+export const getVesselPlacementPlanDetail = (id, signal) => get(`/placement-plans/${id}`, signal)
+export const getPlacementPlan = getVesselPlacementPlanDetail
+export const getVesselPlacementInput = (id, signal) => get(`/voyage-stops/${id}/placement-input`, signal)
+export const getVesselPlacementJobStatus = (id, signal) => get(`/placement-jobs/${id}`, signal)
+export const getVesselPlacementJobResult = (id, signal) => get(`/placement-jobs/${id}/result`, signal)
+export async function createVesselPlacementJob(id, signal) {
+  return (await http.post(`/voyage-stops/${id}/placement-jobs`, null, {
+    signal, timeout: 180000, params: { mode: 'FINAL', async: false }, headers: headers(),
+  })).data
+}
+export const createPlacementPlan = body => mutate('/placement-plans', 'POST', body)
+export const updatePlacementPlan = (id, body) => mutate(`/placement-plans/${id}/placements`, 'PATCH', body)
+export const createPlacementRevision = (id, body) => mutate(`/placement-plans/${id}/validated-revisions`, 'POST', body)
+export const validatePlacementPlan = (id, revision) => mutate(`/placement-plans/${id}/validate`, 'POST', { revision })
+export const approvePlacementPlan = (id, revision) => mutate(`/placement-plans/${id}/approve`, 'POST', { revision })

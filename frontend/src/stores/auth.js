@@ -2,8 +2,10 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { http } from '../services/http'
 import { clearCheckout } from '../services/bookingPayment'
+import { ADMIN_ROUTES, useAdminAuthStore } from './adminAuth'
 
 const demoSessionKey = 'rampway-demo-login'
+const refreshSessionKey = 'rampway-member-refresh-token'
 
 export const useAuthStore = defineStore('auth', () => {
   const loginId = ref(null)
@@ -13,13 +15,21 @@ export const useAuthStore = defineStore('auth', () => {
   let refreshRequest = null
   let logoutRequest = null
 
-  // 사용자 토큰은 이 탭의 메모리에 보관한다.
   async function signIn(credentials) {
     const { data } = await http.post('/auth/login', credentials)
+    const admin = useAdminAuthStore()
+    if (Object.hasOwn(ADMIN_ROUTES, data.role)) {
+      await endSession()
+      await admin.acceptSession(data, credentials.loginId)
+      return admin.destination()
+    }
+    if (data.member?.role !== 'USER') throw new Error('Invalid member role')
+    if (admin.adminAccessToken()) await admin.endSession()
+    else admin.clearSession()
     acceptSession(data)
+    return { name: 'member-home' }
   }
 
-  // 일반 로그인과 소셜 로그인에 같은 회원 세션을 적용한다.
   function acceptSession(data) {
     clearCheckout()
     applyTokens(data)
@@ -29,6 +39,8 @@ export const useAuthStore = defineStore('auth', () => {
     accessToken.value = data.accessToken
     accessExpiresAt.value = data.expiresAt
     refreshToken = data.refreshToken
+    // 새로고침 후 한 번만 갱신할 수 있도록 탭 세션에 리프레시 토큰을 보관한다.
+    if (refreshToken) sessionStorage.setItem(refreshSessionKey, refreshToken)
     loginId.value = data.member.loginId
   }
 
@@ -40,7 +52,6 @@ export const useAuthStore = defineStore('auth', () => {
     const token = refreshToken
     if (!token || logoutRequest) return Promise.resolve(null)
     if (refreshRequest?.token === token) return refreshRequest.promise
-
     const promise = http.post('/auth/refresh', { refreshToken: token }).then(({ data }) => {
       if (refreshToken !== token) return null
       applyTokens(data)
@@ -58,15 +69,26 @@ export const useAuthStore = defineStore('auth', () => {
     return token
   }
 
+  async function restoreSession() {
+    refreshToken = sessionStorage.getItem(refreshSessionKey)
+    if (!refreshToken) return
+    try {
+      await refreshMemberSession()
+    } catch (error) {
+      refreshToken = null
+      if ([401, 403].includes(error.response?.status)) sessionStorage.removeItem(refreshSessionKey)
+    }
+  }
+
   function endSession() {
     if (logoutRequest) return logoutRequest
-    // 이미 시작된 갱신이 회전시킨 최신 토큰으로 로그아웃한다.
     const pendingRefresh = refreshRequest?.promise
     const originalToken = refreshToken
     logoutRequest = Promise.resolve(pendingRefresh).catch(() => null).then(async () => {
       const token = refreshToken ?? originalToken
       clearCheckout()
       refreshToken = null
+      sessionStorage.removeItem(refreshSessionKey)
       accessToken.value = null
       accessExpiresAt.value = null
       if (import.meta.env.DEV) sessionStorage.removeItem(demoSessionKey)
@@ -76,5 +98,5 @@ export const useAuthStore = defineStore('auth', () => {
     return logoutRequest
   }
 
-  return { loginId, signIn, acceptSession, memberAccessToken, refreshMemberSession, ensureMemberAccessToken, endSession }
+  return { loginId, signIn, acceptSession, memberAccessToken, refreshMemberSession, ensureMemberAccessToken, restoreSession, endSession }
 })

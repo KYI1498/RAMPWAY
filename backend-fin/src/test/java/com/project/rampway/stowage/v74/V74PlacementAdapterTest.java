@@ -1,0 +1,66 @@
+package com.project.rampway.stowage.v74;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.project.rampway.common.exception.AdminRequestException;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+class V74PlacementAdapterTest {
+    private final ObjectMapper json = new ObjectMapper();
+
+    @Test
+    void acceptsTheCompleteSyntheticStern40GeometryContract() throws Exception {
+        var adapter = new V74PlacementAdapter(json, new StowageEngineService(json));
+        assertDoesNotThrow(() -> adapter.verify(fixture()));
+    }
+
+    @Test
+    void rejectsAChangedAxisEvenWhenTheFingerprintMatches() throws Exception {
+        var adapter = new V74PlacementAdapter(json, new StowageEngineService(json));
+        JsonNode input = fixture();
+        ((tools.jackson.databind.node.ObjectNode) input.path("decks").get(0)
+                .path("layoutData").path("coordinate_system")).put("z_axis", "TRANSVERSE");
+        assertThrows(AdminRequestException.class, () -> adapter.verify(input));
+    }
+
+    @Test
+    void rejectsAChangedCasingClearanceEvenWhenTheFingerprintMatches() throws Exception {
+        var adapter = new V74PlacementAdapter(json, new StowageEngineService(json));
+        JsonNode input = fixture();
+        ((tools.jackson.databind.node.ObjectNode) input.path("decks").get(0)
+                .path("layoutData").path("obstacles").get(0)
+                .path("exclusion_zone")).put("z_min_mm", 41_899);
+        assertThrows(AdminRequestException.class, () -> adapter.verify(input));
+    }
+
+    private JsonNode fixture() throws Exception {
+        String fingerprint = HeightZoneProfile.STERN_40.geometryFingerprint;
+        String source = """
+                {
+                  "executionMode":"FINAL",
+                  "vessel":{"lengthMm":56470,"widthMm":13500,"maxTotalLoadKg":175277,"maxVehicleWeightKg":5000,"description":"SYNTHETIC TEST ONLY"},
+                  "decks":[{"id":3,"lengthMm":50200,"widthMm":12800,"heightMm":4500,"maxWeightKg":175277,"usableVehicleAreaMm2":324538000,
+                    "protectedVehicleZones":{"basis":"V74_CASING_CLEARANCE","zones":[{"id":"CASING_CLEARANCE","x_min_mm":5000,"x_max_mm":7800,"z_min_mm":41900,"z_max_mm":50200}]},
+                    "layoutData":{"profile":"STERN_40","unit":"mm","coordinate_system":{"origin":[0,0,0],"x_axis":"TRANSVERSE","y_axis":"HEIGHT","z_axis":"BOW_TO_STERN"},
+                      "boundary":[[0,0],[12800,0],[12800,50200],[0,50200]],
+                      "height_zones":[{"id":"STERN_RESTRICTED","z_min_mm":32400,"z_max_mm":50200,"max_height_mm":3000}],
+                      "obstacles":[{"id":"ENGINE_CASING","type":"CASING","x_min_mm":5600,"x_max_mm":7200,"z_min_mm":42900,"z_max_mm":49900,"exclusion_zone":{"x_min_mm":5000,"x_max_mm":7800,"z_min_mm":41900,"z_max_mm":50200}}],
+                      "lanes":[
+                        {"center_x_mm":3310,"width_mm":2490,"z_start_mm":6600,"z_end_mm":24000},
+                        {"center_x_mm":6400,"width_mm":2490,"z_start_mm":6600,"z_end_mm":24000},
+                        {"center_x_mm":9490,"width_mm":2490,"z_start_mm":6600,"z_end_mm":24000},
+                        {"center_x_mm":1550,"width_mm":1900,"z_start_mm":24000,"z_end_mm":49600},
+                        {"center_x_mm":4050,"width_mm":1900,"z_start_mm":24000,"z_end_mm":49600},
+                        {"center_x_mm":8750,"width_mm":1900,"z_start_mm":24000,"z_end_mm":49600},
+                        {"center_x_mm":11250,"width_mm":1900,"z_start_mm":24000,"z_end_mm":49600}],
+                      "ramps":[],"ramp_visual_status":"VISUAL_ONLY_NO_PHYSICAL_GEOMETRY",
+                      "v74":{"profileId":"STERN_40","geometryFingerprint":"%s","coordinateContract":"X_FROM_PORT_6400_Y_FROM_BOW","capRatio":1.0,"vehicleTypes":{"1":"MEDIUM"},"areaBasis":"V74_FIXED_GRID"}}
+                  }],"vehicles":[]
+                }
+                """.formatted(fingerprint);
+        return json.readTree(source);
+    }
+}

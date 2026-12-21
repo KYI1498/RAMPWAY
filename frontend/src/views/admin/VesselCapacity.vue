@@ -23,18 +23,4 @@ const width = scaleLinear([0, 1], [0, 100]).clamp(true)
   </div>
 </template>
 
-<style scoped>
-.vessel-capacity {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-svg {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 12px;
-}
-</style>
+<style scoped src="../../styles/pages/admin/vessel-capacity.css"></style>

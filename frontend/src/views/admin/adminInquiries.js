@@ -1,31 +1,25 @@
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { defineStore } from 'pinia'
-import { adminPages } from './admin-pages'
+import { adminList, adminRequest, adminError, dateLabel } from '../../services/adminData'
 
-const storageKey = 'rampway-admin-inquiry-answers-preview'
-
-function readAnswers() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey))
-    return Object.fromEntries(adminPages.inquiries.rows.flatMap(({ id }) =>
-      typeof saved?.[id] === 'string' && saved[id].trim() ? [[id, saved[id]]] : [],
-    ))
-  } catch {
-    return {}
-  }
+function normalize(row) {
+  return { ...row, id: String(row.id), date: dateLabel(row.createdAt),
+    body: row.content ?? '', answer: row.answer?.content ?? '',
+    status: row.status === 'ANSWERED' ? '답변 완료' : '답변 대기' }
 }
 
-export const useAdminInquiries = defineStore('admin-inquiries-preview', () => {
-  const answers = ref(readAnswers())
-  const rows = computed(() => adminPages.inquiries.rows.map(row => answers.value[row.id]
-    ? { ...row, answer: answers.value[row.id], status: '답변 완료' }
-    : row))
-
-  function saveAnswer(id, text) {
-    const next = { ...answers.value, [id]: text }
-    localStorage.setItem(storageKey, JSON.stringify(next))
-    answers.value = next
+export const useAdminInquiries = defineStore('admin-inquiries', () => {
+  const rows = ref([])
+  const error = ref('')
+  async function load() {
+    try {
+      rows.value = (await adminList('/inquiries')).map(normalize)
+      error.value = ''
+    } catch (e) { rows.value = []; error.value = adminError(e) }
   }
-
-  return { rows, saveAnswer }
+  async function saveAnswer(id, content) {
+    await adminRequest('post', '/inquiries/' + id + '/answer', { data: { content } })
+    await load()
+  }
+  return { rows, error, load, saveAnswer }
 })

@@ -1,0 +1,35 @@
+# Local configuration and secrets
+.env
+.env.*
+*.local
+*.pem
+*.key
+*.p12
+*.jks
+
+# Build output and local tools
+node_modules/
+dist/
+.gradle/
+build/
+.codex-test/
+.vite/
+.idea/
+.run/
+*.class
+*.pyc
+__pycache__/
+
+# Local artifacts and database exports
+*.log
+*.zip
+*.dump
+*.backup
+*.bak
+*.sql
+!db/migrations/*.sql
+!tests/fixtures/*.sql
+screenshots/
+reports/
+outputs/
+!backend-fin/src/test/resources/fixtures/isolated-db-integration-seed.sql
