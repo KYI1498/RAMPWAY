@@ -10,11 +10,9 @@ const destinations = {
   book: bookingRoute,
   lookup: bookingLookupRoute,
   timetable: { name: 'voyage-timetable' },
-  status: { name: 'voyage-status' },
+  regulations: { name: 'voyage-regulations' },
   fares: { name: 'voyage-fares' },
-  sailingDetails: {
-    name: 'voyage-status',
-  },
+  sailingDetails: { name: 'voyage-guide' },
   notices: noticeRoute(),
   faq: faqRoute,
   contact: { name: 'inquiries' },
@@ -25,7 +23,7 @@ const destinations = {
 
 export const NAVIGATION = [
   { id: 'ticket', items: ['book', 'lookup'] },
-  { id: 'schedule', items: ['timetable', 'sailingDetails', 'fares', 'status'] },
+  { id: 'schedule', items: ['timetable', 'sailingDetails', 'fares', 'regulations'] },
   { id: 'destinations', items: DESTINATIONS.map(({ key }) => key) },
   { id: 'community', items: ['notices', 'faq', 'contact', 'resources'] },
 ].map(({ id, items }) => ({

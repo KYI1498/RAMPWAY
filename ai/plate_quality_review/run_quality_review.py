@@ -1,4 +1,4 @@
-"""YOLO + TrOCR 번호판 품질 평가·재판독 (이미지/영상 실험용 CLI)."""
+"""YOLO + TrOCR 번호판 품질 평가 (이미지/영상 실험용 CLI)."""
 from __future__ import annotations
 import argparse,json,math,sys,tempfile,uuid
 from pathlib import Path
@@ -6,7 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cv2
 import numpy as np
 from plate_quality_review import (QualityConfig,ReviewStore,FrameTracker,assess_quality,
-                                  recognize_with_review,analyze_candidates,RetryConfig,DeferredReview,recognize_original)
+                                  recognize_with_review,analyze_candidates,recognize_original)
+from rampway_review import RampwayReview
 
 IMAGE_EXT={'.jpg','.jpeg','.png','.bmp','.webp','.tif','.tiff'}
 VIDEO_EXT={'.mp4','.avi','.mov','.mkv','.wmv','.m4v','.webm'}
@@ -84,22 +85,6 @@ class TrOCRReader:
                                if token not in set(self.tokenizer.all_special_ids)]
         return {'raw_text':text,'ocr_confidence':float(np.mean(probabilities)) if probabilities else 0.0}
 
-# 별도 재판독 모델을 첫 재판독이 필요할 때 불러옵니다.
-class LazyRetryReader:
-    """첫 재판독 시에만 별도 모델을 메모리에 올린다."""
-    # 재판독 모델 경로와 실행 장치를 확인합니다.
-    def __init__(self, path, device):
-        self.path=Path(path);self.device=device;self.reader=None
-        if not self.path.exists():
-            raise FileNotFoundError(f'재판독 모델을 찾을 수 없습니다: {self.path}')
-
-    # 필요하면 재판독 모델을 로드한 후 번호판을 인식합니다.
-    def recognize(self, crop):
-        if self.reader is None:
-            self.reader=TrOCRReader(self.path,self.device)
-        return self.reader.recognize(crop)
-
-
 # 한글 경로를 포함한 이미지 파일을 OpenCV 배열로 읽습니다.
 def read_image(path):
     image=cv2.imdecode(np.fromfile(str(path),dtype=np.uint8),cv2.IMREAD_COLOR)
@@ -121,7 +106,7 @@ def detections_for(detector,frame,imgsz,conf,device):
     return items
 
 # 한 프레임의 탐지·추적·품질 측정·일반 OCR과 후보 이미지 보관을 수행합니다.
-def handle_frame(frame,source,frame_id,timestamp,detector,reader,tracker,store,args,run_id,deferred=None,retry_reader=None):
+def handle_frame(frame,source,frame_id,timestamp,detector,reader,tracker,store,args,run_id,deferred=None):
     detections=detections_for(detector,frame,args.imgsz,args.conf,args.yolo_device)
     tracks=tracker.update([d['bbox'] for d in detections],timestamp)
     events=[]
@@ -132,13 +117,13 @@ def handle_frame(frame,source,frame_id,timestamp,detector,reader,tracker,store,a
         px,py=round((x2-x1)*.03),round((y2-y1)*.03)
         height,width=frame.shape[:2]
         ocr_crop=frame[max(0,y1-py):min(height,y2+py),max(0,x1-px):min(width,x2+px)]
-        due=tracker.due(track,timestamp) and (deferred is None or not deferred.summary(track)['confirmed'])
+        finalized = deferred is not None and getattr(deferred,'is_finalized',lambda _track: False)(track)
+        due=not finalized and tracker.due(track,timestamp) and (deferred is None or not deferred.summary(track)['confirmed'])
         result=None
         if due:
             if deferred is None:
                 result=recognize_with_review(ocr_crop,reader.recognize,quality,gate=not args.no_quality_gate,
-                                             retry_threshold=args.retry_threshold,review_threshold=args.review_threshold,
-                                             retry_recognize=retry_reader.recognize if retry_reader else None)
+                                             target_threshold=args.target_threshold,review_threshold=args.review_threshold)
             else:
                 # 영상에서는 고정 픽셀 크기로 일반 OCR을 생략하지 않는다.
                 result=recognize_original(ocr_crop,reader.recognize,quality,deferred.config,gate=False)
@@ -171,7 +156,7 @@ def handle_frame(frame,source,frame_id,timestamp,detector,reader,tracker,store,a
                           if args.calibration is not None else
                           '품질 판정과 오류 유형은 검증 전 휴리스틱이며, 신뢰도는 보정되지 않았습니다.')}
         if deferred is not None:
-            event['retry_buffer_size']=len(deferred.state(track)['images'])
+            event['candidate_buffer_size']=len(deferred.state(track)['images'])
             event['analysis']['review_required']=False  # 영상의 수동 검토 확정은 종료 시점에만
             event['analysis']['provisional']=True
         elif event['analysis']['review_required']:
@@ -182,7 +167,7 @@ def handle_frame(frame,source,frame_id,timestamp,detector,reader,tracker,store,a
 
 # 종료 추적을 JSONL에 기록하고 필요한 경우 수동 검토 목록에 넣습니다.
 def write_final(event,out,store,run_id,args):
-    if event is None or event.get('status')=='retry_skipped_low_confidence':return
+    if event is None:return
     summary=event['analysis']
     if args.calibration is not None and summary.get('ocr_confidence') is not None:
         from calibrate_ocr_confidence import predict
@@ -190,20 +175,21 @@ def write_final(event,out,store,run_id,args):
         summary['confidence_calibrated']=True
         summary['calibration_model_id']=args.calibration['model_id']
     event['ordinary_ocr_model']=str(args.ocr)
-    event['retry_ocr_model']=str(args.retry_ocr)
-    out.write(json.dumps(event,ensure_ascii=False)+'\n')
+    event = {key: value for key, value in event.items() if key != 'selected_crop'}
+    if hasattr(event.get('recognized_at'), 'isoformat'):
+        event['recognized_at'] = event['recognized_at'].isoformat()
+    out.write(json.dumps(event,ensure_ascii=False,default=str)+'\n')
     if summary['review_required']:store.put(run_id,event['track_id'],event)
 
 
-# 명령행 옵션을 확인하고 이미지 또는 동영상 품질·재판독 시험을 실행합니다.
+# 명령행 옵션을 확인하고 이미지 또는 동영상 품질 시험을 실행합니다.
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest='command',required=True)
     run=sub.add_parser('run',help='이미지·영상 분석')
     run.add_argument('--source',type=Path,required=True,help='이미지, 이미지 폴더 또는 영상 파일')
     run.add_argument('--yolo',type=Path,default=Path('models/test2.pt'))
-    run.add_argument('--ocr',type=Path,default=Path('models/trocr_test6.pt'),help='일반 OCR 모델')
-    run.add_argument('--retry-ocr',type=Path,default=Path(__file__).resolve().parents[1] / 'models' / 'bestV2.pt',help='별도 재판독 OCR 모델')
+    run.add_argument('--ocr',type=Path,default=Path(__file__).resolve().parents[1] / 'models' / 'bestV2.pt',help='일반 OCR 모델')
     run.add_argument('--output',type=Path,required=True,help='새 결과 폴더 (기존 폴더는 덮어쓰지 않음)')
     run.add_argument('--device',default='auto',help='auto, cpu, cuda:0')
     run.add_argument('--imgsz',type=int,default=640);run.add_argument('--conf',type=float,default=.25)
@@ -212,16 +198,7 @@ def main():
     run.add_argument('--ocr-interval',type=float,default=.5,help='동일 추적 대상 판독 간격(영상 시간, 초)')
     run.add_argument('--track-iou',type=float,default=.2,help='추적 상자 최소 IoU (작을수록 오연결 위험 증가)')
     run.add_argument('--track-max-age',type=float,default=1.0,help='추적 유지 시간(영상 시간, 초)')
-    run.add_argument('--retry-threshold',type=float,default=.985);run.add_argument('--review-threshold',type=float,default=.8)
-    run.add_argument('--retry-min-confidence',type=float,default=.8,help='재판독을 위한 일반 OCR 최고 신뢰도 하한 (기본 0.8)')
-    run.add_argument('--retry-min-width',type=int,default=1,help='보관할 크롭의 최소 너비 (기본 1: 고정 크기 제한 없음)')
-    run.add_argument('--retry-min-height',type=int,default=1,help='보관할 크롭의 최소 높이 (기본 1: 고정 크기 제한 없음)')
-    run.add_argument('--retry-wait',type=float,default=None,help='기존 명령 호환용: 종료 후 재판독에는 영향을 주지 않습니다')
-    run.add_argument('--retry-buffer-size',type=int,default=3)
-    run.add_argument('--max-retries',type=int,choices=[1],default=1,help='추적당 재판독 횟수: 1회로 제한')
-    run.add_argument('--retry-sample-gap',type=float,default=.25)
-    run.add_argument('--retry-queue-size',type=int,default=16)
-    run.add_argument('--retry-max-wait',type=float,default=5.0,help='영상 시간 기준 대기 제한(초)')
+    run.add_argument('--target-threshold',type=float,default=.985);run.add_argument('--review-threshold',type=float,default=.8)
     run.add_argument('--no-quality-gate',action='store_true',help='이미지 입력에서 품질 경고를 유지하며 OCR 실행')
     run.add_argument('--quality-config',type=Path,help='품질 임계값 JSON (미지정 시 실험용 기본값)')
     run.add_argument('--calibration',type=Path,help='별도 학습 및 검증한 신뢰도 보정 JSON')
@@ -240,12 +217,8 @@ def main():
             print(json.dumps(store.list(args.status),ensure_ascii=False,indent=2))
         finally:store.close()
         return
-    if args.stride<1 or args.imgsz<1 or args.max_frames<0 or args.ocr_interval<=0 or args.track_max_age<=0 or not 0<=args.track_iou<=1 or not 0<=args.conf<=1 or not 0<=args.retry_threshold<=1 or not 0<=args.review_threshold<=1 or not 0<=args.retry_min_confidence<=1:
+    if args.stride<1 or args.imgsz<1 or args.max_frames<0 or args.ocr_interval<=0 or args.track_max_age<=0 or not 0<=args.track_iou<=1 or not 0<=args.conf<=1 or not 0<=args.target_threshold<=1 or not 0<=args.review_threshold<=1:
         parser.error('stride/imgsz는 양수, max-frames는 0 이상, OCR 간격은 양수, 신뢰도 값은 0~1이어야 합니다.')
-    if min(args.retry_min_width,args.retry_min_height,args.retry_buffer_size,args.max_retries,args.retry_queue_size)<1 or args.retry_sample_gap<0 or args.retry_max_wait<=0 or (args.retry_wait is not None and (not math.isfinite(args.retry_wait) or args.retry_wait<0)):
-        parser.error('재판독 크기/개수는 양수, 후보 간격은 0 이상, 대기 제한은 양수여야 합니다.')
-    if args.retry_wait is not None:
-        print('안내: --retry-wait는 호환용이며 재판독은 추적 종료 후 시작합니다.')
     if args.output.exists():raise FileExistsError(f'기존 결과 폴더를 덮어쓰지 않습니다: {args.output}')
     if not args.source.exists():raise FileNotFoundError(args.source)
     import torch
@@ -261,8 +234,7 @@ def main():
         args.calibration=calibration
     detector=RTDETR(str(args.yolo)) if args.yolo.stem.startswith('rtdetr') else YOLO(str(args.yolo))
     reader=TrOCRReader(args.ocr,str(device))
-    retry_reader=LazyRetryReader(args.retry_ocr,str(device))
-    print(f'일반 OCR: {args.ocr} / 재판독 OCR: {args.retry_ocr} / 추적당 최대 1회')
+    print(f'OCR: {args.ocr}')
     args.output.mkdir(parents=True,exist_ok=False)
     store=ReviewStore(args.output/'review_queue.sqlite3');run_id=uuid.uuid4().hex
     processed=0
@@ -274,7 +246,7 @@ def main():
                 for image_path in images[:args.max_frames or None]:
                     tracker=FrameTracker(ocr_interval=args.ocr_interval,min_iou=args.track_iou,max_age=args.track_max_age)
                     # 이미지마다 독립된 추적 식별자: 검토 DB 충돌을 방지한다.
-                    event=handle_frame(read_image(image_path),image_path,0,0.,detector,reader,tracker,store,args,uuid.uuid4().hex,retry_reader=retry_reader)
+                    event=handle_frame(read_image(image_path),image_path,0,0.,detector,reader,tracker,store,args,uuid.uuid4().hex)
                     out.write(json.dumps(event,ensure_ascii=False)+'\n');processed+=1
             elif args.source.suffix.lower() in VIDEO_EXT:
                 cap=cv2.VideoCapture(str(args.source))
@@ -282,10 +254,7 @@ def main():
                 fps=cap.get(cv2.CAP_PROP_FPS)
                 if not math.isfinite(fps) or fps<=0:raise ValueError('영상 FPS를 읽을 수 없습니다.')
                 tracker=FrameTracker(ocr_interval=args.ocr_interval,min_iou=args.track_iou,max_age=args.track_max_age)
-                deferred=DeferredReview(RetryConfig(target=args.retry_threshold,min_width=args.retry_min_width,
-                    min_height=args.retry_min_height,max_images=args.retry_buffer_size,min_sample_gap=args.retry_sample_gap,
-                    max_retries=args.max_retries,max_pending=args.retry_queue_size,max_wait=args.retry_max_wait,
-                    review_threshold=args.review_threshold,min_retry_confidence=args.retry_min_confidence))
+                deferred=RampwayReview()
                 try:
                     with (args.output/'track_results.jsonl').open('x',encoding='utf8') as final_out:
                         index=-1;timestamp=0.;end_reason='video_end'
@@ -297,24 +266,12 @@ def main():
                             timestamp=index/fps
                             event=handle_frame(frame,args.source,index,timestamp,detector,reader,tracker,store,args,run_id,deferred)
                             out.write(json.dumps(event,ensure_ascii=False)+'\n');processed+=1
-                            for final in deferred.expire_pending(timestamp):
-                                write_final(final,final_out,store,run_id,args)
                             for tid,track in tracker.pop_expired():
                                 write_final(deferred.enqueue(tid,track,args.source,timestamp,'track_lost'),final_out,store,run_id,args)
-                            # 추적은 마지막 탐지 이후 유지 시간 동안 보존한다. 만료된 추적만 위에서 재판독을 신청한다.
-                            # 현재 프레임에서 일반 OCR이 수행되지 않은 경우에만 보정 1회.
-                            # 재판독 모델을 순차 호출하므로 스레드/GPU 동시 접근이 없다.
-                            if not any(p['ocr_attempted'] for p in event['plates']):
-                                write_final(deferred.step(retry_reader.recognize),final_out,store,run_id,args)
                             if args.max_frames and processed>=args.max_frames:
                                 end_reason='frame_limit';break
-                        # 영상 끝에서는 남은 작업을 먼저 처리한 뒤 마지막 추적도 누락 없이 종료.
-                        while deferred.pending:
-                            write_final(deferred.step(retry_reader.recognize),final_out,store,run_id,args)
                         for tid,track in tracker.finish():
                             write_final(deferred.enqueue(tid,track,args.source,timestamp,end_reason),final_out,store,run_id,args)
-                            while deferred.pending:
-                                write_final(deferred.step(retry_reader.recognize),final_out,store,run_id,args)
                 finally:cap.release()
             else:raise ValueError(f'지원하지 않는 입력입니다: {args.source}')
         if (args.output/'track_results.jsonl').exists():
@@ -323,7 +280,7 @@ def main():
                 report_path=args.output/'판독결과_보고서.txt'
                 report(args.output/'track_results.jsonl', report_path)
                 print(f'읽기 쉬운 보고서: {report_path}')
-            except (OSError, ValueError, TypeError, KeyError) as exc:
+            except (ImportError, OSError, ValueError, TypeError, KeyError) as exc:
                 print(f'보고서 생성 실패 (원본 결과는 저장됨): {exc}', file=sys.stderr)
         print(f'완료: {processed}프레임/이미지, 장치 {device}')
         print(f'결과: {args.output / "events.jsonl"}')

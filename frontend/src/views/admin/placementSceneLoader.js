@@ -7,7 +7,9 @@ export function watchPlacementScene({
   getScene, getPlan, onReset, onSuccess, onError,
 }) {
   let lastRequestedStopId = null
+  let loadedPlanId = null
   let activeRequest = null
+  let acceptedPlanId = null
 
   function cancelRequest() {
     if (activeRequest) {
@@ -22,17 +24,26 @@ export function watchPlacementScene({
     const request = new AbortController()
     activeRequest = request
     const sameStop = String(loadedSceneStopId.value) === String(id)
+    const planId = String(selectedPlanStopId.value) === String(id) ? selectedPlanId.value : null
+    const sameSelection = sameStop && String(loadedPlanId) === String(planId)
+    if (!sameSelection) {
+      liveScene.value = null
+      livePlanDetail.value = null
+    }
     loadingScene.value = true
     try {
-      const planId = String(selectedPlanStopId.value) === String(id) ? selectedPlanId.value : null
       const data = await getScene(id, request.signal, planId)
       if (request.signal.aborted) return false
+      if (planId != null && String(data.plan?.id) !== String(planId)) {
+        throw new Error('선택한 배치안의 2.5D 상세를 불러오지 못했습니다.')
+      }
       const detail = data.plan?.id ? await getPlan(data.plan.id, request.signal) : null
       if (request.signal.aborted) return false
       liveScene.value = data
       livePlanDetail.value = detail
       loadedSceneStopId.value = String(id)
-      onSuccess(data, sameStop)
+      loadedPlanId = planId
+      onSuccess(data, sameSelection)
       return true
     } catch (error) {
       if (!request.signal.aborted) onError(error)
@@ -45,7 +56,7 @@ export function watchPlacementScene({
     }
   }
 
-  watch([isLoadingPage, signedIn, stopId, selectedPlanId, reloadScene], ([loading, authenticated, id], _, onCleanup) => {
+  watch([isLoadingPage, signedIn, stopId, selectedPlanId, selectedPlanStopId, reloadScene], ([loading, authenticated, id], _, onCleanup) => {
     onCleanup(cancelRequest)
     const requestStop = loading && authenticated && id ? String(id) : null
     if (requestStop !== lastRequestedStopId) {
@@ -57,23 +68,24 @@ export function watchPlacementScene({
       livePlanDetail.value = null
       loadedSceneStopId.value = null
     }
+    if (requestStop && acceptedPlanId != null && String(acceptedPlanId) === String(selectedPlanId.value)
+      && String(loadedSceneStopId.value) === requestStop) {
+      acceptedPlanId = null
+      return
+    }
+    acceptedPlanId = null
     if (requestStop) void loadScene(id)
   }, { immediate: true })
 
   return {
+    acceptSavedPlan(id) {
+      loadedPlanId = id
+      // 새 버전 선택에 따른 한 번의 장면 재조회를 건너뛴다.
+      acceptedPlanId = id
+    },
     refresh() {
       if (!isLoadingPage.value || !signedIn.value || !stopId.value) return Promise.resolve(false)
       return loadScene(stopId.value)
     },
   }
-}
-
-export function watchPlacementScenePolling({ isLoadingPage, signedIn, stopId, deckEditing, loadingScene, reloadScene }, timers = globalThis) {
-  return watch([isLoadingPage, signedIn, stopId, deckEditing, loadingScene], ([loading, authenticated, id, editing, fetching], _, onCleanup) => {
-    if (!loading || !authenticated || !id || editing || fetching) return
-    const timer = timers.setTimeout(() => {
-      if (!loadingScene.value && !deckEditing.value) reloadScene.value += 1
-    }, 2000)
-    onCleanup(() => timers.clearTimeout(timer))
-  }, { immediate: true })
 }

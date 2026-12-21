@@ -134,14 +134,16 @@ public final class V74PlacementAdapter {
         JsonNode vessel = input.path("vessel");
         require(integer(vessel, "lengthMm") == 56_470 && integer(vessel, "widthMm") == 13_500,
                 "STERN40_VESSEL_DIMENSIONS_MISMATCH");
-        require(text(vessel, "description").toUpperCase().contains("SYNTHETIC"),
-                "SYNTHETIC_VESSEL_MARKER_REQUIRED");
-
         JsonNode decks = input.path("decks");
         require(decks.isArray() && decks.size() == 1, "STERN40_SINGLE_DECK_REQUIRED");
         JsonNode deck = decks.get(0);
         JsonNode layout = deck.path("layoutData");
         JsonNode v74 = layout.path("v74");
+        boolean signedVirtual = "RAMPWAY_SIGNED_VIRTUAL_V1".equals(v74.path("sourceContract").asString());
+        if (!signedVirtual) {
+            require(vessel.path("description").asString("").toUpperCase().contains("SYNTHETIC"),
+                    "SYNTHETIC_VESSEL_MARKER_REQUIRED");
+        }
         BigDecimal capRatio = decimal(v74, "capRatio");
         require(capRatio.signum() > 0 && capRatio.compareTo(BigDecimal.ONE) <= 0,
                 "STERN40_CAP_RATIO_INVALID");
@@ -151,8 +153,15 @@ public final class V74PlacementAdapter {
                         && decimal(deck, "maxWeightKg").compareTo(expectedCapacity) == 0
                         && integer(deck, "usableVehicleAreaMm2") == AREA_MM2,
                 "STERN40_DECK_DIMENSIONS_OR_CAPACITY_MISMATCH");
-        require(decimal(vessel, "maxTotalLoadKg").compareTo(expectedCapacity) == 0,
-                "STERN40_VESSEL_CAPACITY_MISMATCH");
+        if (signedVirtual) {
+            require(layout.path("virtual_deck").asBoolean(false)
+                            && decimal(vessel, "maxTotalLoadKg").compareTo(expectedCapacity) >= 0
+                            && decimal(layout.path("weight_budget"), "vehicle_limit_kg").compareTo(expectedCapacity) == 0,
+                    "STERN40_VESSEL_CAPACITY_MISMATCH");
+        } else {
+            require(decimal(vessel, "maxTotalLoadKg").compareTo(expectedCapacity) == 0,
+                    "STERN40_VESSEL_CAPACITY_MISMATCH");
+        }
         require("STERN_40".equals(text(v74, "profileId"))
                         && HeightZoneProfile.STERN_40.geometryFingerprint.equals(text(v74, "geometryFingerprint"))
                         && COORDINATE_CONTRACT.equals(text(v74, "coordinateContract")),
@@ -160,14 +169,18 @@ public final class V74PlacementAdapter {
         require("STERN_40".equals(text(layout, "profile")) && "mm".equals(text(layout, "unit")),
                 "STERN40_PROFILE_OR_UNIT_MISMATCH");
         verifyAxes(layout.path("coordinate_system"));
-        verifyBoundary(layout.path("boundary"));
-        verifyHeightZones(layout.path("height_zones"));
-        verifyObstacle(layout.path("obstacles"));
-        verifyProtectedZones(deck.path("protectedVehicleZones"));
-        verifyLanes(layout.path("lanes"));
-        require("VISUAL_ONLY_NO_PHYSICAL_GEOMETRY".equals(text(layout, "ramp_visual_status"))
-                        && layout.path("ramps").isArray() && layout.path("ramps").isEmpty(),
-                "STERN40_PHYSICAL_RAMP_DATA_UNVERIFIED");
+        if (signedVirtual) {
+            verifySignedVirtualLayout(layout, deck.path("protectedVehicleZones"));
+        } else {
+            verifyBoundary(layout.path("boundary"));
+            verifyHeightZones(layout.path("height_zones"));
+            verifyObstacle(layout.path("obstacles"));
+            verifyProtectedZones(deck.path("protectedVehicleZones"));
+            verifyLanes(layout.path("lanes"));
+            require("VISUAL_ONLY_NO_PHYSICAL_GEOMETRY".equals(text(layout, "ramp_visual_status"))
+                            && layout.path("ramps").isArray() && layout.path("ramps").isEmpty(),
+                    "STERN40_PHYSICAL_RAMP_DATA_UNVERIFIED");
+        }
 
         BigDecimal total = BigDecimal.ZERO;
         for (JsonNode vehicle : input.path("vehicles")) {
@@ -181,7 +194,89 @@ public final class V74PlacementAdapter {
                     "VEHICLE_WEIGHT_LIMIT_EXCEEDED");
             total = total.add(weight);
         }
-        require(total.compareTo(expectedCapacity) <= 0, "VOYAGE_WEIGHT_LIMIT_EXCEEDED");
+        if (signedVirtual) {
+            JsonNode route = input.path("route");
+            require(route.isArray() && route.size() > 1, "ROUTE_REQUIRED");
+            for (JsonNode stop : route) {
+                long order = integer(stop, "stopOrder");
+                BigDecimal onboard = BigDecimal.ZERO;
+                for (JsonNode vehicle : input.path("vehicles")) {
+                    if (integer(vehicle, "boardingStopOrder") <= order
+                            && order < integer(vehicle, "alightingStopOrder")) {
+                        String weightField = "FINAL".equals(text(input, "executionMode"))
+                                && integer(vehicle, "boardingStopOrder") == integer(input, "currentStopOrder")
+                                ? "actualWeightKg" : "weightKg";
+                        onboard = onboard.add(decimal(vehicle, weightField));
+                    }
+                }
+                require(onboard.compareTo(expectedCapacity) <= 0, "VOYAGE_WEIGHT_LIMIT_EXCEEDED");
+            }
+        } else {
+            require(total.compareTo(expectedCapacity) <= 0, "VOYAGE_WEIGHT_LIMIT_EXCEEDED");
+        }
+    }
+
+    // DB의 중심 원점 좌표를 사용하는 가상 갑판을 엔진의 동일한 물리 범위로 검증한다.
+    private void verifySignedVirtualLayout(JsonNode layout, JsonNode protectedZones) {
+        JsonNode boundary = layout.path("boundary");
+        int[][] expected = {{-6400, 0}, {6400, 0}, {6400, 50200}, {-6400, 50200}};
+        require(boundary.isArray() && boundary.size() == expected.length, "STERN40_BOUNDARY_MISMATCH");
+        for (int i = 0; i < expected.length; i++) {
+            JsonNode p = boundary.get(i);
+            require(p.isArray() && p.size() == 2 && p.get(0).asInt(Integer.MIN_VALUE) == expected[i][0]
+                            && p.get(1).asInt(Integer.MIN_VALUE) == expected[i][1],
+                    "STERN40_BOUNDARY_MISMATCH");
+        }
+        JsonNode parking = layout.path("parking_boundary");
+        int[][] parkingExpected = {{-5800, 6600}, {5800, 6600}, {5800, 49600}, {-5800, 49600}};
+        require(parking.isArray() && parking.size() == 4, "STERN40_PARKING_BOUNDARY_MISMATCH");
+        for (int i = 0; i < parkingExpected.length; i++) {
+            JsonNode p = parking.get(i);
+            require(p.isArray() && p.size() == 2 && p.get(0).asInt(Integer.MIN_VALUE) == parkingExpected[i][0]
+                            && p.get(1).asInt(Integer.MIN_VALUE) == parkingExpected[i][1],
+                    "STERN40_PARKING_BOUNDARY_MISMATCH");
+        }
+        JsonNode zones = layout.path("height_zones");
+        require(zones.isArray() && zones.size() == 2, "STERN40_HEIGHT_ZONE_MISMATCH");
+        JsonNode bow = zones.get(0), stern = zones.get(1);
+        require("BOW_OPEN".equals(text(bow, "id")) && integer(bow, "z_min_mm") == 6600
+                        && integer(bow, "z_max_mm") == 32400 && integer(bow, "max_height_mm") == 4500
+                        && "STERN_RESTRICTED".equals(text(stern, "id"))
+                        && integer(stern, "z_min_mm") == 32400 && integer(stern, "z_max_mm") == 49600
+                        && integer(stern, "max_height_mm") == 3000, "STERN40_HEIGHT_ZONE_MISMATCH");
+        JsonNode obstacles = layout.path("obstacles");
+        require(obstacles.isArray() && obstacles.size() == 1, "STERN40_OBSTACLE_MISMATCH");
+        JsonNode c = obstacles.get(0), e = c.path("exclusion_zone");
+        require("CENTER_CASING".equals(text(c, "id")) && "CASING".equals(text(c, "type"))
+                        && integer(c, "x_min_mm") == -800 && integer(c, "x_max_mm") == 800
+                        && integer(c, "z_min_mm") == 42900 && integer(c, "z_max_mm") == 49900,
+                "STERN40_CASING_MISMATCH");
+        require(integer(e, "x_min_mm") == -1400 && integer(e, "x_max_mm") == 1400
+                        && integer(e, "z_min_mm") == 41900 && integer(e, "z_max_mm") == 50200,
+                "STERN40_CASING_CLEARANCE_MISMATCH");
+        JsonNode clearance = layout.path("clearance");
+        for (String key : new String[]{"vehicle_mm", "wall_mm", "front_mm", "rear_mm", "casing_side_mm"})
+            require(integer(clearance, key) == 600, "STERN40_CLEARANCE_MISMATCH");
+        require(integer(clearance, "casing_entrance_mm") == 1000, "STERN40_CLEARANCE_MISMATCH");
+        JsonNode restricted = layout.path("restricted_zones");
+        require(restricted.isArray() && restricted.size() == 1
+                        && "BOW_MOVEMENT_ZONE".equals(text(restricted.get(0), "id"))
+                        && integer(restricted.get(0), "x_min_mm") == -6400
+                        && integer(restricted.get(0), "x_max_mm") == 6400
+                        && integer(restricted.get(0), "z_min_mm") == 0
+                        && integer(restricted.get(0), "z_max_mm") == 6000, "STERN40_MOVEMENT_ZONE_MISMATCH");
+        JsonNode lanes = layout.path("lanes");
+        require(lanes.isArray() && lanes.isEmpty()
+                        && "DYNAMIC".equals(text(layout.path("lane_policy"), "type"))
+                        && layout.path("lane_policy").path("require_swept_footprint_validation").asBoolean(false),
+                "STERN40_LANE_POLICY_MISMATCH");
+        require(protectedZones.path("WHITELIST").isArray() && protectedZones.path("WHITELIST").isEmpty()
+                        && protectedZones.path("ISLAND_RESIDENT").isArray()
+                        && protectedZones.path("ISLAND_RESIDENT").isEmpty(), "STERN40_PROTECTED_ZONES_MISMATCH");
+        JsonNode ramps = layout.path("ramps");
+        require(ramps.isArray() && ramps.size() == 1 && "BOW_CENTER".equals(text(ramps.get(0), "position"))
+                        && integer(ramps.get(0), "x_center_mm") == 0 && integer(ramps.get(0), "z_mm") == 0,
+                "STERN40_PHYSICAL_RAMP_DATA_UNVERIFIED");
     }
 
     private void verifyAxes(JsonNode axes) {

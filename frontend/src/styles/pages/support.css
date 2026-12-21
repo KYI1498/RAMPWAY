@@ -150,3 +150,13 @@
   margin-top: 8px;
   white-space: pre-wrap;
 }
+
+.support-login-required {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+}
+.support-login-required p {
+  margin: 0;
+}

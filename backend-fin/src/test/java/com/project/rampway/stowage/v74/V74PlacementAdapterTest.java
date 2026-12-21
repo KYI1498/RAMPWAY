@@ -37,6 +37,53 @@ class V74PlacementAdapterTest {
     }
 
     @Test
+    void acceptsSignedVirtualDeckAndRejectsChangedGeometry() throws Exception {
+        var adapter = new V74PlacementAdapter(json, new StowageEngineService(json));
+        var input = (tools.jackson.databind.node.ObjectNode) fixture();
+        var vessel = (tools.jackson.databind.node.ObjectNode) input.path("vessel");
+        vessel.putNull("description");
+        vessel.put("maxTotalLoadKg", 177277);
+        var deck = (tools.jackson.databind.node.ObjectNode) input.path("decks").get(0);
+        var layout = (tools.jackson.databind.node.ObjectNode) deck.path("layoutData");
+        ((tools.jackson.databind.node.ObjectNode) layout.path("v74")).put("sourceContract", "RAMPWAY_SIGNED_VIRTUAL_V1");
+        layout.put("virtual_deck", true);
+        layout.putObject("weight_budget").put("vehicle_limit_kg", 175277);
+        layout.set("boundary", json.readTree("[[-6400,0],[6400,0],[6400,50200],[-6400,50200]]"));
+        layout.set("parking_boundary", json.readTree("[[-5800,6600],[5800,6600],[5800,49600],[-5800,49600]]"));
+        layout.set("height_zones", json.readTree("""
+                [{"id":"BOW_OPEN","z_min_mm":6600,"z_max_mm":32400,"max_height_mm":4500},
+                 {"id":"STERN_RESTRICTED","z_min_mm":32400,"z_max_mm":49600,"max_height_mm":3000}]
+                """));
+        layout.set("obstacles", json.readTree("""
+                [{"id":"CENTER_CASING","type":"CASING","x_min_mm":-800,"x_max_mm":800,
+                  "z_min_mm":42900,"z_max_mm":49900,"exclusion_zone":
+                  {"x_min_mm":-1400,"x_max_mm":1400,"z_min_mm":41900,"z_max_mm":50200}}]
+                """));
+        layout.set("clearance", json.readTree("""
+                {"vehicle_mm":600,"wall_mm":600,"front_mm":600,"rear_mm":600,
+                 "casing_side_mm":600,"casing_entrance_mm":1000}
+                """));
+        layout.set("restricted_zones", json.readTree("""
+                [{"id":"BOW_MOVEMENT_ZONE","x_min_mm":-6400,"x_max_mm":6400,"z_min_mm":0,"z_max_mm":6000}]
+                """));
+        layout.putArray("lanes");
+        layout.set("ramps", json.readTree(""" 
+                [{"id":"BOW_RAMP","position":"BOW_CENTER","x_center_mm":0,"z_mm":0}]
+                """));
+        layout.putObject("lane_policy").put("type", "DYNAMIC").put("require_swept_footprint_validation", true);
+        deck.set("protectedVehicleZones", json.readTree("{\"WHITELIST\":[],\"ISLAND_RESIDENT\":[]}"));
+        input.set("route", json.readTree("[{\"stopOrder\":1},{\"stopOrder\":2}]"));
+        try {
+            adapter.verify(input);
+        } catch (AdminRequestException error) {
+            throw new AssertionError(error.code(), error);
+        }
+        ((tools.jackson.databind.node.ObjectNode) layout.path("obstacles").get(0))
+                .put("x_max_mm", 801);
+        assertThrows(AdminRequestException.class, () -> adapter.verify(input));
+    }
+
+    @Test
     void acceptsCurrentCenteredDynamicDeckAndRejectsShiftedHeight() throws Exception {
         var adapter = new V74PlacementAdapter(json, new StowageEngineService(json));
         JsonNode input = fixture();

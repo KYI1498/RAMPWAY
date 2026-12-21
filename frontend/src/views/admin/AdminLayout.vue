@@ -103,7 +103,7 @@ async function logout() {
         </nav>
       </aside>
       <section class="admin-workspace" :class="{ 'admin-dashboard': active === 'dashboard' }" aria-labelledby="site-admin-title">
-        <div class="admin-heading">
+        <div v-if="active !== 'dashboard'" class="admin-heading">
           <h1 id="site-admin-title">{{ title }}</h1>
         </div>
         <slot />

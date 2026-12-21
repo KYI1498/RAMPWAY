@@ -13,6 +13,8 @@ import com.project.rampway.dashboard.admin.service.AdminDashboardService;
 import com.project.rampway.dashboard.admin.service.AdminDashboardService.Occupancy;
 import com.project.rampway.dashboard.admin.service.AdminDashboardService.OccupancyItem;
 import com.project.rampway.members.admin.service.SuperAdminOverview;
+import com.project.rampway.voyages.dto.VoyageDtos;
+import com.project.rampway.voyages.service.VoyageService;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -38,12 +40,20 @@ public class AdminDashboardController {
     private final AdminDashboardService dashboards;
     private final SuperAdminOverview superAdmin;
     private final OperationsDashboardService operations;
+    private final VoyageService voyages;
 
     public AdminDashboardController(
-            AdminDashboardService dashboards, SuperAdminOverview superAdmin, OperationsDashboardService operations) {
+            AdminDashboardService dashboards, SuperAdminOverview superAdmin, OperationsDashboardService operations,
+            VoyageService voyages) {
         this.dashboards = dashboards;
         this.superAdmin = superAdmin;
         this.operations = operations;
+        this.voyages = voyages;
+    }
+
+    @GetMapping("/dashboard/assigned-voyages/{id}")
+    public ResponseEntity<VoyageDtos.Detail> assignedVoyage(Principal actor, @PathVariable @Positive long id) {
+        return noStore(voyages.getAssignedVoyage(Long.parseLong(actor.getName()), id));
     }
 
     // 최고 관리자는 시스템 집계를, 현장·선박 관리자는 활성 담당 범위 집계를 조회한다.

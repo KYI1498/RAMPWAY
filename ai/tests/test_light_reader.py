@@ -1,4 +1,4 @@
-"""경량 OCR의 자동 감지와 일반·재판독 결과 형식을 확인한다."""
+"""경량 OCR의 자동 감지와 일반 OCR 결과 형식을 확인한다."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 from plate_transformer_engine import PlateTransformer, PlateTransformerOCR
-from run_quality_review import LazyRetryReader, TrOCRReader
+from run_quality_review import TrOCRReader
 
 
 class LightReaderTests(unittest.TestCase):
@@ -35,12 +35,6 @@ class LightReaderTests(unittest.TestCase):
         self.assertEqual(expected[0], '가')
         self.assertEqual(result['raw_text'], expected[0])
         self.assertAlmostEqual(result['ocr_confidence'], expected[1], places=6)
-
-    def test_retry_loads_light_model_lazily(self):
-        reader = LazyRetryReader(self.path, 'cpu')
-        self.assertIsNone(reader.reader)
-        self.assertEqual(reader.recognize(self.image)['raw_text'], '가')
-        self.assertIsNotNone(reader.reader)
 
     def test_unknown_checkpoint_is_rejected(self):
         path = Path(self.temp.name) / 'other.pt'

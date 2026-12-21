@@ -19,24 +19,52 @@ public class BoardingCallService {
     private final AdminScopeService scope;
     private final VehicleOperationService operations;
     private final Set<String> loadingCameras;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final com.project.rampway.reservations.repository.ReservationVehicleRepository vehicles;
 
     public BoardingCallService(JdbcTemplate db, AdminScopeService scope, VehicleOperationService operations,
+            org.springframework.context.ApplicationEventPublisher events,
+            com.project.rampway.reservations.repository.ReservationVehicleRepository vehicles,
             @Value("${rampway.boarding.loading-camera-ids:}") String cameras) {
         this.db = db;
         this.scope = scope;
         this.operations = operations;
+        this.events = events;
+        this.vehicles = vehicles;
         this.loadingCameras = new HashSet<>();
         for (String camera : cameras.split(",")) if (!camera.isBlank()) loadingCameras.add(camera.strip());
     }
 
+    public boolean schemaReady() {
+        return Boolean.TRUE.equals(db.queryForObject("select to_regclass('public.boarding_calls') is not null", Boolean.class));
+    }
+
+    private void requireSchema() {
+        if (!schemaReady()) throw new AdminRequestException(HttpStatus.SERVICE_UNAVAILABLE,
+                "BOARDING_SCHEMA_REQUIRED", "승선 호출 DB 마이그레이션을 적용해 주세요.");
+    }
+
     private void authorize(long actor, long stop) {
-        if (scope.role(actor) != AdminRole.VESSEL_MANAGER) throw AdminScopeService.forbidden();
-        scope.requireStop(actor, stop, false);
+        requireSchema();
+        var role = scope.role(actor);
+        if (role != AdminRole.VESSEL_MANAGER && role != AdminRole.FIELD_MANAGER) throw AdminScopeService.forbidden();
+        scope.requireStop(actor, stop, role == AdminRole.FIELD_MANAGER);
     }
 
     // 승선 호출 화면의 조회 권한은 활성 선박 관리자 역할로 판단한다.
     @Transactional(readOnly = true)
     public List<Map<String, Object>> boardingStops(long actor) {
+        requireSchema();
+        if (scope.role(actor) == AdminRole.FIELD_MANAGER) {
+            return db.queryForList("""
+                select s.id as "stopId", v.id as "voyageId", ship.name as "vesselName"
+                from voyage_stops s join voyages v on v.id=s.voyage_id
+                join vessels ship on ship.id=v.vessel_id
+                join stop_assignments a on a.voyage_stop_id=s.id and a.member_id=? and a.ended_at is null
+                where s.status='BOARDING' and s.boarding_allowed and s.actual_arrival_at is not null
+                  and s.actual_departure_at is null order by ship.name,v.id,s.id
+                """, actor);
+        }
         if (scope.role(actor) != AdminRole.VESSEL_MANAGER) throw AdminScopeService.forbidden();
         return db.queryForList("""
             select s.id as "stopId", v.id as "voyageId", ship.name as "vesselName"
@@ -57,10 +85,10 @@ public class BoardingCallService {
 
     @Transactional(readOnly = true)
     public List<String> notifications(long actor) {
-        if (scope.role(actor) != AdminRole.VESSEL_MANAGER) throw AdminScopeService.forbidden();
+        if (scope.role(actor) != AdminRole.VESSEL_MANAGER && scope.role(actor) != AdminRole.FIELD_MANAGER) throw AdminScopeService.forbidden();
         return db.queryForList("""
             select n->>'title' from members m cross join lateral jsonb_array_elements(m.notifications) n
-            where m.id=? and n->>'type'='BOARDING_NO_SHOW' and n->>'readAt' is null
+            where m.id=? and n->>'type' in ('BOARDING_NO_SHOW','BOARDING_REPLAN_READY','BOARDING_REPLAN_FAILED') and n->>'readAt' is null
             order by n->>'createdAt' desc
             """, String.class, actor);
     }
@@ -71,13 +99,25 @@ public class BoardingCallService {
         db.queryForList("select id from voyage_stops where id=? for update", stop);
         Integer active = db.queryForObject("select count(*) from boarding_calls where voyage_stop_id=? and status in ('CALLED','REMINDER_1','REMINDER_2','REMINDER_3')", Integer.class, stop);
         if (active != null && active > 0) return;
+        Integer unresolved = db.queryForObject("select count(*) from boarding_calls where voyage_stop_id=? and status='NO_SHOW_ALERTED'", Integer.class, stop);
+        if (unresolved != null && unresolved > 0) return;
+        Integer pendingReplan = db.queryForObject("""
+            select count(*) from boarding_calls c join reservation_vehicles rv on rv.id=c.reservation_vehicle_id
+            where c.voyage_stop_id=? and rv.status='NO_SHOW'
+              and not exists (select 1 from placement_plans p where p.voyage_stop_id=c.voyage_stop_id
+                and p.status='APPROVED' and p.execution_mode in ('FINAL','REARRANGEMENT')
+                and p.approved_at >= c.updated_at)
+            """, Integer.class, stop);
+        if (pendingReplan != null && pendingReplan > 0)
+            throw new AdminRequestException(HttpStatus.CONFLICT, "REPLAN_APPROVAL_REQUIRED", "노쇼 반영 재배치안을 검증하고 확정해 주세요.");
+
         var candidates = db.queryForList("""
             select rv.id, rv.plate_number, vp.loading_order, rv.status
             from vehicle_placements vp join placement_plans p on p.id=vp.placement_plan_id
             join reservation_vehicles rv on rv.id=vp.reservation_vehicle_id
             join reservations r on r.id=rv.reservation_id
             join voyage_stops s on s.id=p.voyage_stop_id
-            where p.voyage_stop_id=? and p.status='APPROVED' and p.execution_mode='FINAL'
+            where p.voyage_stop_id=? and p.status='APPROVED' and p.execution_mode in ('FINAL','REARRANGEMENT')
               and s.actual_arrival_at is not null and s.actual_departure_at is null
               and s.boarding_allowed and s.status='BOARDING' and r.boarding_stop_id=s.id
               and r.status in ('CONFIRMED','PARTIALLY_CANCELLED') and rv.status in ('RESERVED','CHECKED_IN')
@@ -87,9 +127,6 @@ public class BoardingCallService {
             """, stop);
         if (candidates.isEmpty()) return;
         var row = candidates.get(0);
-        if (!"CHECKED_IN".equals(row.get("status"))) {
-            throw new AdminRequestException(HttpStatus.CONFLICT, "BOARDING_NOT_READY", "다음 순번 차량의 현장 접수를 확인해 주세요.");
-        }
         db.update("""
             insert into boarding_calls(voyage_stop_id,reservation_vehicle_id,actor_id,loading_order,plate_number,status,next_at)
             values (?,?,?,?,?,'CALLED',now()+interval '60 seconds')
@@ -110,6 +147,72 @@ public class BoardingCallService {
             where id=? and voyage_stop_id=? and status in ('CALLED','REMINDER_1','REMINDER_2','REMINDER_3','NO_SHOW_ALERTED')
             """, skip ? "SKIPPED" : "CALLED", skip, id, stop);
         if (changed == 0) throw new AdminRequestException(HttpStatus.CONFLICT, "CALL_CLOSED", "종료된 호출입니다.");
+    }
+
+
+    public record DecisionRecorded(long stop, long vesselActor, boolean noShow) {}
+
+    // 현장 담당자가 해당 호출의 실제 탑승 여부를 확정한다.
+    @Transactional
+    public void fieldDecision(long actor, long stop, long id, boolean noShow) {
+        requireSchema();
+        if (scope.role(actor) != AdminRole.FIELD_MANAGER) throw AdminScopeService.forbidden();
+        scope.requireStop(actor, stop, true);
+        db.queryForList("select id from voyage_stops where id=? for update", stop);
+        var rows = db.queryForList("select * from boarding_calls where id=? and voyage_stop_id=? for update", id, stop);
+        if (rows.isEmpty()) throw new AdminRequestException(HttpStatus.NOT_FOUND, "CALL_NOT_FOUND", "호출을 찾을 수 없습니다.");
+        var row = rows.get(0);
+        String status = (String) row.get("status");
+        if (!Set.of("CALLED","REMINDER_1","REMINDER_2","REMINDER_3","NO_SHOW_ALERTED").contains(status))
+            throw new AdminRequestException(HttpStatus.CONFLICT, "CALL_CLOSED", "이미 종료된 호출입니다.");
+        long vehicle = ((Number) row.get("reservation_vehicle_id")).longValue();
+        long vesselActor = ((Number) row.get("actor_id")).longValue();
+        if (noShow) {
+            if (!"NO_SHOW_ALERTED".equals(status))
+                throw new AdminRequestException(HttpStatus.CONFLICT, "CALL_NOT_ALERTED", "재호출 안내가 끝난 후 노쇼를 확정해 주세요.");
+            var target = vehicles.findByIdForUpdate(vehicle).orElseThrow();
+            if (!Set.of("RESERVED","CHECKED_IN").contains(target.getStatus()))
+                throw new AdminRequestException(HttpStatus.CONFLICT, "VEHICLE_STATE_CHANGED", "이미 차량 상태가 변경되었습니다.");
+            target.setStatus("NO_SHOW");
+            db.update("update boarding_calls set status='SKIPPED',updated_at=now() where id=?", id);
+        } else {
+            operations.complete(VehicleOperation.LOAD, actor, vehicle, stop, "boarding-call-" + id);
+            db.update("update boarding_calls set status='BOARDED',updated_at=now() where id=?", id);
+        }
+        String notificationId = java.util.UUID.nameUUIDFromBytes(("boarding-call-" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        db.update("""
+            update members m set notifications=(
+              select jsonb_agg(case when n->>'id'=? then jsonb_set(n,'{readAt}',to_jsonb(cast(? as text))) else n end order by ord)
+              from jsonb_array_elements(m.notifications) with ordinality as x(n,ord))
+            where exists (select 1 from jsonb_array_elements(m.notifications) n where n->>'id'=?)
+            """, notificationId, Instant.now().toString(), notificationId);
+        events.publishEvent(new DecisionRecorded(stop, vesselActor, noShow));
+    }
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void notifyReplan(long stop, long actor, boolean success) {
+        String type = success ? "BOARDING_REPLAN_READY" : "BOARDING_REPLAN_FAILED";
+        String title = success ? "노쇼 반영 재배치 초안이 생성되었습니다. 검증 후 확정해 주세요."
+                : "노쇼 반영 재배치 추천에 실패했습니다. 배치 관리에서 다시 실행해 주세요.";
+        String id = java.util.UUID.nameUUIDFromBytes((type + "-" + stop + "-" + Instant.now()).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        db.update("""
+            update members set notifications=notifications || jsonb_build_array(jsonb_build_object(
+              'id',cast(? as text),'type',cast(? as text),'title',cast(? as text),
+              'createdAt',cast(? as text),'readAt',null,'targetType','VOYAGE_STOP','targetId',cast(? as text)))
+            where (id=? or id in (select member_id from stop_assignments where voyage_stop_id=? and ended_at is null))
+              and status='ACTIVE' and deleted_at is null
+            """, id, type, title, Instant.now().toString(), stop, actor, stop);
+    }
+
+    public List<Map<String, Object>> resumableStops() {
+        return db.queryForList("""
+            select distinct c.voyage_stop_id as stop, c.actor_id as actor
+            from boarding_calls c join reservation_vehicles rv on rv.id=c.reservation_vehicle_id
+            where c.status='SKIPPED' and rv.status='NO_SHOW'
+              and exists (select 1 from placement_plans p where p.voyage_stop_id=c.voyage_stop_id
+                and p.status='APPROVED' and p.execution_mode in ('FINAL','REARRANGEMENT') and p.approved_at >= c.updated_at)
+              and not exists (select 1 from boarding_calls later where later.voyage_stop_id=c.voyage_stop_id
+                and later.updated_at > c.updated_at)
+            """);
     }
 
     public List<Long> activeIds() {
@@ -166,10 +269,11 @@ public class BoardingCallService {
                 update members set notifications=notifications || jsonb_build_array(jsonb_build_object(
                   'id',cast(? as text),'type','BOARDING_NO_SHOW','title',cast(? as text),
                   'createdAt',cast(? as text),'readAt',null,'targetType','VOYAGE_STOP','targetId',cast(? as text)))
-                where id=? and status='ACTIVE' and deleted_at is null
+                where (id=? or id in (select member_id from stop_assignments where voyage_stop_id=cast(? as bigint) and ended_at is null))
+                  and status='ACTIVE' and deleted_at is null
                   and not exists (select 1 from jsonb_array_elements(notifications) n where n->>'id'=?)
                 """, java.util.UUID.nameUUIDFromBytes(("boarding-call-" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString(),
-                row.get("plate_number") + " 차량이 3회 재호출 후에도 미입장했습니다.", Instant.now().toString(), stop, actor,
+                row.get("plate_number") + " 차량이 3회 재호출 후에도 미입장했습니다.", Instant.now().toString(), stop, actor, stop,
                 java.util.UUID.nameUUIDFromBytes(("boarding-call-" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
         }
         return false;

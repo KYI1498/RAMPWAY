@@ -86,24 +86,12 @@ def assess_quality(crop, bbox=None, frame_shape=None, polygon=None, config=None)
                        "tilt_degrees":tilt,"frame_boundary_clipped":clipped,
                        "occlusion":"unknown"}, "config":asdict(config)}
 
-# 재판독용 이미지를 확대하고 노이즈와 명암을 보정합니다.
-def enhance_plate(image):
-    h,w=image.shape[:2]
-    if w < 500:
-        ratio=500/w
-        image=cv2.resize(image,(500,max(1,round(h*ratio))),interpolation=cv2.INTER_CUBIC)
-    image=cv2.bilateralFilter(image,9,75,75)
-    lab=cv2.cvtColor(image,cv2.COLOR_BGR2LAB)
-    l,a,b=cv2.split(lab)
-    l=cv2.createCLAHE(clipLimit=2.0,tileGridSize=(8,8)).apply(l)
-    return cv2.cvtColor(cv2.merge((l,a,b)),cv2.COLOR_LAB2BGR)
-
 # 문자를 숫자·한글·기타로 나눠 판독 차이를 분석합니다.
 def _charset_type(c):
     return 'digit' if c.isdigit() else ('hangul' if '가' <= c <= '힣' else 'other')
 
 # OCR 후보의 번호판 형식·신뢰도·불일치를 분석합니다.
-def analyze_candidates(candidates, quality=None, retry_threshold=0.95, review_threshold=0.8):
+def analyze_candidates(candidates, quality=None, target_threshold=0.95, review_threshold=0.8):
     if not candidates:
         return {"plate_number":"", "raw_text":"", "valid":False, "ocr_confidence":None,
                 "confidence_calibrated":False, "review_required":True,
@@ -144,20 +132,15 @@ def analyze_candidates(candidates, quality=None, retry_threshold=0.95, review_th
             'confidence_calibrated':False,'estimated_correct_probability':None,
             'agreement_counts':dict(frequencies),'candidates':copies}
 
-# 단일 이미지의 일반 OCR과 필요할 때의 보정 재판독을 수행합니다.
-def recognize_with_review(crop, recognize_once, quality, gate=True, retry_threshold=0.95, review_threshold=0.8, retry_recognize=None):
+# 단일 이미지에서 일반 OCR을 한 번 실행합니다.
+def recognize_with_review(crop, recognize_once, quality, gate=True, target_threshold=0.95, review_threshold=0.8):
     if gate and quality['decision']=='request_better_frame':
-        result=analyze_candidates([],quality,retry_threshold,review_threshold)
+        result=analyze_candidates([],quality,target_threshold,review_threshold)
         result['reasons']=['quality_gate']+quality['issues']
         result['ocr_skipped']=True
         return result
     first=dict(recognize_once(crop)); first['method']='original'
-    parsed=analyze_candidates([first],quality,retry_threshold,review_threshold)
-    candidates=[first]
-    if not parsed['valid'] or parsed['ocr_confidence'] < retry_threshold:
-        second=dict((retry_recognize or recognize_once)(enhance_plate(crop)));second['method']='enhanced'
-        candidates.append(second)
-    result=analyze_candidates(candidates,quality,retry_threshold,review_threshold)
+    result=analyze_candidates([first],quality,target_threshold,review_threshold)
     result['ocr_skipped']=False
     return result
 
@@ -264,7 +247,7 @@ class FrameTracker:
     # 일반 판독 시각과 결과를 제한된 추적 기록에 추가합니다.
     def add(self,track,timestamp,result):
         track['last_ocr']=timestamp
-        # 동일 프레임의 재판독 여러 후보를 다수결에서 여러 표로 세지 않는다.
+        # 동일 프레임의 후보를 다수결에서 여러 표로 세지 않는다.
         track['history'].append({'frame_time':timestamp,'result':result})
         track['history']=track['history'][-self.max_history:]
 
@@ -279,26 +262,17 @@ class FrameTracker:
             frame_candidates.append({'raw_text':r['raw_text'],'ocr_confidence':r['ocr_confidence'],
                                      'method':r.get('method','original'),'frame_time':entry['frame_time']})
         summary=analyze_candidates(frame_candidates,quality)
-        # 단일 프레임 내 재판독 충돌도 숨기지 않는다.
+        # 단일 프레임 내 후보 충돌도 숨기지 않는다.
         reasons=set(summary['reasons'])
         for entry in history: reasons.update(entry['result'].get('reasons',[]))
         summary['reasons']=sorted(reasons);summary['review_required']=bool(reasons)
         summary['frame_count']=len(history)
         return summary
 
-# 영상 전용 설정. 시간은 입력 영상의 타임스탬프 기준이다.
-# 재판독 목표·최저 신뢰도·후보와 대기열 제한을 정의합니다.
+# 일반 OCR 판독에 사용할 신뢰도 기준.
 @dataclass(frozen=True)
-class RetryConfig:
+class OcrConfig:
     target: float = 0.95
-    min_width: int = 1
-    min_height: int = 1
-    max_images: int = 3
-    min_sample_gap: float = 0.25
-    max_retries: int = 1
-    min_retry_confidence: float = 0.8
-    max_pending: int = 16
-    max_wait: float = 5.0
     review_threshold: float = 0.8
 
 
@@ -311,211 +285,9 @@ def recognize_original(crop, recognize_once, quality, config, gate=True):
         result.update(ocr_skipped=True,reasons=['quality_gate','plate_too_small'])
         return result
     first=dict(recognize_once(crop),method='original')
-    result=analyze_candidates([first],retry_threshold=config.target,review_threshold=config.review_threshold)
+    result=analyze_candidates([first],target_threshold=config.target,review_threshold=config.review_threshold)
     result['ocr_skipped']=False
     return result
-
-
-# 추적별 이미지 후보와 비동기 재판독 대기열을 관리합니다.
-class DeferredReview:
-    """추적 대상별 crop 버퍼 및 동일 모델을 순차 호출하는 재판독 큐."""
-    # 재판독 설정과 빈 작업 대기열을 만듭니다.
-    def __init__(self, config=None):
-        self.config=config or RetryConfig()
-        self.pending=[]
-
-    # 해당 추적의 후보 이미지·판독 결과·호출 횟수를 초기화하거나 반환합니다.
-    def state(self,track):
-        if 'deferred' not in track:
-            track['deferred']={'images':[], 'evidence':[], 'high_texts':[],
-                               'attempts':0, 'ordinary_calls':0, 'errors':[],
-                               'best_quality':None, 'last_sample':None,
-                               'retry_started':False, 'retry_reason':None, 'max_ordinary_confidence':None}
-        return track['deferred']
-
-    # 일반 또는 재판독 결과와 신뢰도를 추적별 근거에 기록합니다.
-    def observe(self,track,result,frame_id,timestamp,quality,detection,method='original'):
-        state=self.state(track)
-        if result.get('ocr_skipped') or result.get('ocr_confidence') is None:
-            return
-        candidate={'raw_text':result['raw_text'],'plate_number':result['plate_number'],
-                   'valid':result['valid'],'ocr_confidence':result['ocr_confidence'],
-                   'method':method,'frame':frame_id,'frame_time':timestamp,
-                   'bbox':list(detection['bbox']),'quality':quality}
-        if method=='original':
-            current=state['max_ordinary_confidence']
-            state['max_ordinary_confidence']=candidate['ocr_confidence'] if current is None else max(current,candidate['ocr_confidence'])
-        state['evidence'].append(candidate)
-        # 최고 신뢰도 기록이 긴 추적에서 사라지지 않게 유지. 같은 프레임의
-        # 보정/원본은 독립된 일치 증거로 세지 않는다.
-        state['evidence'].sort(key=lambda c:(c['valid'],c['ocr_confidence']),reverse=True)
-        state['evidence']=state['evidence'][:20]
-        if candidate['valid'] and candidate['ocr_confidence']>=self.config.target:
-            texts=state['high_texts']
-            if candidate['plate_number'] not in texts and len(texts)<2:
-                texts.append(candidate['plate_number'])
-
-    # 최고 판독, 목표 도달, 재판독 일치 및 최종 확정 여부를 판단합니다.
-    def summary(self,track):
-        state=self.state(track); evidence=state['evidence']; cfg=self.config
-        # 일반 판독과 재판독의 신뢰도 및 문자 일치 여부를 따로 고려합니다.
-        best=evidence[0] if evidence else None
-        if best is None:
-            result=analyze_candidates([])
-            result.update(target_met=False,confirmed=False,matching_frames=0,matching_original_enhanced=False)
-            return result
-        text=best['plate_number']
-        matching={c['frame'] for c in evidence if c['valid'] and c['plate_number']==text
-                  and c['ocr_confidence']>=min(cfg.review_threshold,cfg.target)}
-        matching_methods={}
-        for c in evidence:
-            if c['valid'] and c['plate_number']==text and c['ocr_confidence']>=min(cfg.review_threshold,cfg.target):
-                matching_methods.setdefault(c['frame'],set()).add(c.get('method'))
-        same_image_agreement=any({'original','enhanced'} <= methods for methods in matching_methods.values())
-        high=bool(best['valid'] and best['ocr_confidence']>=cfg.target)
-        conflict=len(state['high_texts'])>1
-        originals=[c for c in evidence if c['method']=='original' and c['valid']]
-        strongest_original=max(originals,key=lambda c:c['ocr_confidence']) if originals else None
-        best_is_retry=best.get('method')=='enhanced'
-        retry_agreement=bool(best_is_retry and strongest_original and strongest_original['plate_number']==text)
-        confirmed=high and not conflict and (not best_is_retry or retry_agreement)
-        reasons=[]
-        if not best['valid']: reasons.append('plate_format_invalid')
-        if not high: reasons.append('target_not_met')
-        if high and best_is_retry and not retry_agreement: reasons.append('retry_disagreement')
-        if conflict: reasons.append('high_confidence_disagreement')
-        result={**best,'target_met':high,'confirmed':confirmed,'matching_frames':len(matching),
-                'matching_original_enhanced':same_image_agreement,'retry_agreement':retry_agreement,
-                'review_required':not confirmed,'reasons':reasons,'confidence_calibrated':False,
-                'estimated_correct_probability':None,
-                'candidates':[{k:v for k,v in c.items() if k!='quality'} for c in evidence]}
-        return result
-
-    # 품질 점수와 시간 간격을 고려해 재판독용 이미지를 최대 개수만 보관합니다.
-    def keep_image(self,track,crop,quality,detection,frame_id,timestamp,result=None):
-        state=self.state(track); cfg=self.config; m=quality['metrics']
-        if self.summary(track)['target_met']:
-            state['images'].clear()
-            return
-        if state['retry_started'] and not any(item['track'] is track for item in self.pending):
-            state['images'].clear()
-            return
-        if m['width']<cfg.min_width or m['height']<cfg.min_height:
-            return
-        # 크기·선명도·노출·경계 잘림을 점수화한다. 흐리거나 어둡다는 이유만으로
-        # 배제하지 않으며, OCR이 실행되지 않은 프레임도 보관할 수 있다.
-        size=min(1.0, math.sqrt(m['width']*m['height']/(200*60)))
-        sharp=min(1.0,math.log1p(max(0,m['laplacian_variance']))/math.log1p(500))
-        exposure=max(0.0,1.0-abs(m['mean_brightness']-128)/128)
-        exposure*=1.0-max(m['dark_fraction'],m['bright_fraction'])
-        conf=(result or {}).get('ocr_confidence')
-        score=.45*size+.35*sharp+.20*exposure
-        if conf is not None: score=.90*score+.10*conf
-        if m['frame_boundary_clipped']: score*=.5
-        images=state['images']
-        entry={'score':score,'frame':frame_id,'frame_time':timestamp,'quality':quality,
-               'detection':dict(detection)}
-        near=[i for i,c in enumerate(images) if abs(c['frame_time']-timestamp)<cfg.min_sample_gap]
-        if near:
-            i=near[0]
-            if images[i]['score']>=score:return
-            # 교체 후 다른 후보와도 최소 간격을 유지한다.
-            if any(images[j]['score']>=score for j in near):return
-            for j in reversed(near):images.pop(j)
-        elif len(images)>=cfg.max_images:
-            if min(c['score'] for c in images)>=score:return
-            images.pop(min(range(len(images)),key=lambda i:images[i]['score']))
-        entry['crop']=crop.copy()
-        images.append(entry);images.sort(key=lambda c:c['score'],reverse=True)
-
-    # 종료 추적을 목표치와 80% 하한으로 분류하고 필요한 재판독을 대기열에 넣습니다.
-    def enqueue(self,track_id,track,source,timestamp,end_reason):
-        state=self.state(track)
-        # 시간 경과 중 이미 대기 중이던 추적이 사라진 경우, 동일 작업을 재등록하지 않는다.
-        for item in self.pending:
-            if item['track'] is track:
-                item['ended'] = end_reason != 'active_wait'
-                if item['ended']:
-                    item['end_reason'] = end_reason
-                return None
-        item={'track_id':track_id,'track':track,'source':str(source),'queued_at':timestamp,
-              'end_reason':end_reason, 'ended':end_reason != 'active_wait'}
-        # 목표 도달(단일 고신뢰도 포함) 시 추가 추론하지 않고 최종 판정만 한다.
-        if self.summary(track)['target_met']:
-            return self.finalize(item) if item['ended'] else None
-        if state['retry_started']:
-            return self.finalize(item, state['retry_reason']) if item['ended'] else None
-        highest=state['max_ordinary_confidence']
-        if highest is None or highest < self.config.min_retry_confidence:
-            return self.finalize(item,'retry_below_min_confidence') if item['ended'] else None
-        if not state['images']:
-            return self.finalize(item,'no_retry_candidate') if item['ended'] else None
-        if len(self.pending)>=self.config.max_pending:
-            state['retry_started'] = True
-            state['retry_reason'] = 'retry_queue_full'
-            return self.finalize(item,'retry_queue_full') if item['ended'] else None
-        state['retry_started'] = True
-        self.pending.append(item)
-        return None
-
-    # 한 추적의 확정·수동 검토·저신뢰 제외 결과를 만들고 후보 이미지를 해제합니다.
-    def finalize(self,item,reason=None):
-        track=item['track'];state=self.state(track);summary=self.summary(track)
-        reasons=list(summary['reasons'])
-        if reason:reasons.append(reason)
-        if state['errors']:reasons.append('retry_error')
-        summary['reasons']=list(dict.fromkeys(reasons))
-        skipped=reason=='retry_below_min_confidence'
-        summary['review_required']=not summary['confirmed'] and not skipped
-        event={'event_type':'track_final','source':item['source'],'track_id':item['track_id'],
-               'video_time_seconds':round(track['seen'],3),'end_reason':item['end_reason'],
-               'last_frame':track.get('last_frame'),'last_bbox':track.get('box'),
-               'ordinary_ocr_calls':state['ordinary_calls'],'max_ordinary_confidence':state['max_ordinary_confidence'],
-               'retry_min_confidence':self.config.min_retry_confidence,'retry_attempts':state['attempts'],
-               'retry_errors':state['errors'],'analysis':summary,
-               'status':('confirmed' if summary['confirmed'] else
-                         'retry_skipped_low_confidence' if skipped else 'manual_review')}
-        state['images'].clear()
-        return event
-
-    # 영상 시간 기준으로 너무 오래 대기한 재판독 작업을 종료합니다.
-    def expire_pending(self,timestamp):
-        ready=[];remaining=[]
-        for item in self.pending:
-            if timestamp-item['queued_at']>self.config.max_wait:
-                self.state(item['track'])['retry_reason'] = 'retry_queue_timeout'
-                self.state(item['track'])['images'].clear()
-                if item['ended']:
-                    ready.append(self.finalize(item,'retry_queue_timeout'))
-            else:remaining.append(item)
-        self.pending=remaining
-        return ready
-
-    # 대기 중인 후보 하나를 별도 OCR로 최대 한 번 재판독합니다.
-    def step(self,recognize_once):
-        """한 번에 최대 OCR 1회. 정상 영상 처리와 같은 모델을 순차 사용."""
-        if not self.pending:return None
-        item=self.pending[0];track=item['track'];state=self.state(track)
-        # 대기 중 일반 OCR이 목표에 도달했으면 보정 추론을 하지 않는다.
-        if self.summary(track)['target_met'] or not state['images']:
-            self.pending.pop(0)
-            state['images'].clear()
-            return self.finalize(item) if item['ended'] else None
-        candidate=state['images'].pop(0)
-        state['attempts']+=1
-        try:
-            raw=dict(recognize_once(enhance_plate(candidate['crop'])),method='enhanced')
-            result=analyze_candidates([raw],retry_threshold=self.config.target,
-                                      review_threshold=self.config.review_threshold)
-            self.observe(track,result,candidate['frame'],candidate['frame_time'],
-                         candidate['quality'],candidate['detection'],method='enhanced')
-        except Exception as exc:
-            state['errors'].append(str(exc))
-        if self.summary(track)['target_met'] or not state['images'] or state['attempts']>=1:
-            self.pending.pop(0)
-            state['images'].clear()
-            return self.finalize(item) if item['ended'] else None
-        return None
 
 
 # 별도 실험에서 수동 검토 항목을 SQLite에 보관합니다.

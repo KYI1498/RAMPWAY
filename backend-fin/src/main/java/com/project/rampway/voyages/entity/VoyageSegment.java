@@ -64,11 +64,10 @@ public class VoyageSegment {
     @Column(name = "status", length = 20)
     private String status;
 
-    // 해당 구간의 현장 화이트리스트 확보 면적을 배치 입력 확정 후 일반 풀에 개방한 시각.
+    // 현재 출항 구간의 미사용 화이트리스트 공간을 개방한 시각.
     @Column(name = "whitelist_released_at")
     private Instant whitelistReleasedAt;
 
-    // DB 보호 트리거가 요구하는 관리자·사유 감사 기록을 기존 이벤트 배열에 추가한다.
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "protection_release_details", columnDefinition = "jsonb")
     private com.fasterxml.jackson.databind.JsonNode protectionReleaseDetails;

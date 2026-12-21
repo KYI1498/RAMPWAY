@@ -7,14 +7,15 @@ root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root));sys.path.insert(0,str(root/'plate_quality_review'))
 import camera_runtime as app
 import run_quality_review as runner
-from plate_quality_review import FrameTracker,DeferredReview,RetryConfig,QualityConfig,assess_quality
+from plate_quality_review import FrameTracker,QualityConfig,assess_quality
+from rampway_review import RampwayReview
 class QualityWebTests(unittest.TestCase):
  def test_dark_warning_while_ocr_still_runs(self):
   frame=np.zeros((100,240,3),np.uint8);det={'bbox':[20,20,180,70],'detection_confidence':.9,'polygon':None}
   calls=[];reader=SimpleNamespace(recognize=lambda crop:calls.append(1) or {'raw_text':'12가3456','ocr_confidence':.9})
-  args=SimpleNamespace(imgsz=640,conf=.25,yolo_device='cpu',quality_config=QualityConfig(),no_quality_gate=False,retry_threshold=.985,review_threshold=.8,calibration=None)
+  args=SimpleNamespace(imgsz=640,conf=.25,yolo_device='cpu',quality_config=QualityConfig(),no_quality_gate=False,target_threshold=.985,review_threshold=.8,calibration=None)
   with patch.object(runner,'detections_for',return_value=[det]):
-   e=runner.handle_frame(frame,'s',1,1.,None,reader,FrameTracker(),None,args,'r',DeferredReview(RetryConfig(target=.985)))
+   e=runner.handle_frame(frame,'s',1,1.,None,reader,FrameTracker(),None,args,'r',RampwayReview())
   quality=app.display_quality(e['plates'][0]['quality'])
   self.assertEqual(calls,[1]);self.assertIn('underexposed',quality['issues']);self.assertTrue(quality['guidance'])
   self.assertEqual(quality['occlusion'],'unknown');self.assertIsNone(quality['metrics']['tilt_degrees'])
@@ -41,23 +42,24 @@ class QualityWebTests(unittest.TestCase):
   frame=np.zeros((100,200,3),np.uint8)
   class Capture:
    finished=False
-   def next(self,previous):
+   def next_jpeg(self,previous):
     if previous:self.finished=True;return None
-    return (1,0.,frame)
-  trial=app.Trial('',root,None,None,None,'cpu',640,.25)
+    ok, image=cv2.imencode('.jpg',frame)
+    return (1,0.,image.tobytes())
+  trial=app.Trial('',root,None,None,'cpu',640,.25)
   trial.capture=Capture();trial.state='판독 중';trial.annotated_sequence=1
   trial.annotated_frame=app.draw_plate_boxes(frame,[{'bbox':[30,20,120,60]}])
   packet=next(trial.stream());jpeg=packet.split(b'\r\n\r\n',1)[1].removesuffix(b'\r\n')
   displayed=cv2.imdecode(np.frombuffer(jpeg,np.uint8),cv2.IMREAD_COLOR)
   self.assertGreater(int(displayed[20,30,1]),100)
  def test_quality_monitor_is_off_by_default(self):
-  trial=app.Trial('',root,None,None,None,'cpu',640,.25)
+  trial=app.Trial('',root,None,None,'cpu',640,.25)
   self.assertFalse(trial.status()['quality_monitor'])
  def test_ocr_interval_limits_consecutive_detected_frames(self):
   frame=np.zeros((100,240,3),np.uint8);det={'bbox':[20,20,180,70],'detection_confidence':.9,'polygon':None}
   calls=[];reader=SimpleNamespace(recognize=lambda crop:calls.append(1) or {'raw_text':'12가3456','ocr_confidence':.9})
-  args=SimpleNamespace(imgsz=640,conf=.25,yolo_device='cpu',quality_config=QualityConfig(),no_quality_gate=False,retry_threshold=.985,review_threshold=.8,calibration=None)
-  tracker=FrameTracker(ocr_interval=.5);review=DeferredReview(RetryConfig(target=.985))
+  args=SimpleNamespace(imgsz=640,conf=.25,yolo_device='cpu',quality_config=QualityConfig(),no_quality_gate=False,target_threshold=.985,review_threshold=.8,calibration=None)
+  tracker=FrameTracker(ocr_interval=.5);review=RampwayReview()
   with patch.object(runner,'detections_for',return_value=[det]):
    runner.handle_frame(frame,'s',1,1.,None,reader,tracker,None,args,'r',review)
    runner.handle_frame(frame,'s',2,1.05,None,reader,tracker,None,args,'r',review)

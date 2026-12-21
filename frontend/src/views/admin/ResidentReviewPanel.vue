@@ -1,4 +1,5 @@
 <script setup>
+import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { adminRequest, adminError, dateLabel } from '../../services/adminData'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
@@ -79,10 +80,9 @@ onUnmounted(() => { ++listSequence; ++detailSequence; clearEvidence() })
 <template>
   <div class="admin-panel admin-filters">
     <label>심사 상태
-      <select v-model="filter" @change="selected = null; clearEvidence(); load()">
-        <option value="">전체</option>
-        <option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option>
-      </select>
+      <UiDropdown v-model="filter" :label="labels[filter] ?? '전체'"
+        :options="[{ value: '', label: '전체' }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))]"
+        @update:model-value="selected = null; clearEvidence(); load()" />
     </label>
     <button class="admin-outline" :disabled="busy" @click="load(page)">새로고침</button>
   </div>

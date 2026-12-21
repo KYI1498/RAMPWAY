@@ -54,6 +54,7 @@ public class ReservationAvailabilityQueryService {
         }
 
         var voyage = voyageRepository.findById(request.voyageId())
+                .filter(row -> !row.isAdminTestVoyage())
                 .orElseThrow(() -> new ApiException(ErrorCode.HTTP_404, "요청한 항차를 찾을 수 없습니다."));
         var vessel = voyage.getVesselIdReference();
         var vesselLoad = loadProperties.vessels().get(vessel.getId());

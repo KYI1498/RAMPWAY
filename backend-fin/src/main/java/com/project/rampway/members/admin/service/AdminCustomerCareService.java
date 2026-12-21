@@ -23,16 +23,19 @@ public class AdminCustomerCareService {
         this.jdbc=jdbc; this.json=json; this.evidence=evidence;
     }
 
-    private void authorize(long actor, boolean lock) {
-        var allowed=jdbc.queryForList("select id from members where id=? and role='SUPER_ADMIN' and status='ACTIVE' and deleted_at is null" + (lock ? " for update" : ""), Long.class, actor);
-        if(allowed.isEmpty()) throw error(HttpStatus.FORBIDDEN,"FORBIDDEN","최고관리자 권한이 필요합니다.");
+    private void authorize(long actor, boolean lock) { authorize(actor, lock, false); }
+    private void authorize(long actor, boolean lock, boolean inquiry) {
+        String roles = inquiry ? "role in ('ADMIN','SUPER_ADMIN')" : "role='SUPER_ADMIN'";
+        var allowed=jdbc.queryForList("select id from members where id=? and " + roles +
+                " and status='ACTIVE' and deleted_at is null" + (lock ? " for update" : ""), Long.class, actor);
+        if(allowed.isEmpty()) throw error(HttpStatus.FORBIDDEN,"FORBIDDEN","관리자 권한을 확인해 주세요.");
     }
     private static AdminRequestException error(HttpStatus status,String code,String message) { return new AdminRequestException(status,code,message); }
     private static final String INQUIRIES=" from members m cross join lateral jsonb_array_elements(m.inquiries) with ordinality i(payload,position) where m.role='USER' and m.deleted_at is null";
     private static final String APPLICATIONS=" from members m where m.role='USER' and m.deleted_at is null and m.island_resident_application is not null and m.island_resident_application->>'applicationId' is not null";
     private static final String MEMBER="jsonb_build_object('memberId',m.id,'memberName',m.name,'loginId',m.login_id)";
     public AdminPage<JsonNode> list(long actor,boolean resident,String status,int page,int size) {
-        authorize(actor,false);
+        authorize(actor,false,!resident);
         if(page<0 || size<1 || size>100) throw error(HttpStatus.BAD_REQUEST,"INVALID_PAGE","페이지 범위를 확인해 주세요.");
         if(status!=null && !(resident ? Set.of("PENDING","APPROVED","REJECTED") : Set.of("RECEIVED","ANSWERED")).contains(status))
             throw error(HttpStatus.BAD_REQUEST,"INVALID_STATUS","상태를 확인해 주세요.");
@@ -44,7 +47,7 @@ public class AdminCustomerCareService {
         var rows=jdbc.query("select cast("+MEMBER+" || "+payload+" as text)"+from+" order by "+payload+"->>'"+(resident ? "submittedAt" : "createdAt")+"' desc,m.id desc"+(resident ? "" : ",i.position desc")+" limit ? offset ?",(rs,n)->json.readTree(rs.getString(1)),args.toArray());
         return new AdminPage<>(rows,page,size,count,(int)((count+size-1)/size));
     }
-    public JsonNode detail(long actor,boolean resident,UUID id) { authorize(actor,false); return find(resident,id,false); }
+    public JsonNode detail(long actor,boolean resident,UUID id) { authorize(actor,false,!resident); return find(resident,id,false); }
     private JsonNode find(boolean resident,UUID id,boolean lock) {
         String payload=resident ? "m.island_resident_application" : "i.payload";
         String extra=resident ? " || jsonb_build_object('eligibility',m.island_resident_verification,'evidenceAvailable',m.island_resident_evidence is not null)" : "";
@@ -54,7 +57,7 @@ public class AdminCustomerCareService {
     }
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public JsonNode answer(long actor,UUID id,String content) {
-        authorize(actor,true);
+        authorize(actor,true,true);
         if(content==null || content.isBlank() || content.length()>5000) throw error(HttpStatus.BAD_REQUEST,"INVALID_ANSWER","답변은 1~5000자입니다.");
         var row=find(false,id,true);
         if(!"RECEIVED".equals(row.path("status").asText())) throw error(HttpStatus.CONFLICT,"INQUIRY_ALREADY_ANSWERED","이미 답변된 문의입니다.");
@@ -71,7 +74,7 @@ public class AdminCustomerCareService {
     // 기존 답변 시각과 알림은 유지하고 수정 시각과 변경 이력을 남긴다.
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public JsonNode editAnswer(long actor, UUID id, String content) {
-        authorize(actor,true);
+        authorize(actor,true,true);
         if(content==null || content.isBlank() || content.length()>5000)
             throw error(HttpStatus.BAD_REQUEST,"INVALID_ANSWER","답변은 1~5000자입니다.");
         var row=find(false,id,true);

@@ -135,3 +135,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* 밝은 배너 사진 위 문구는 테마와 관계없이 네이비로 표시한다. */
+.notices-hero::after {
+  background: linear-gradient(90deg, rgb(224 237 250 / 96%), rgb(224 237 250 / 82%) 38%, transparent 88%);
+}
+
+.notices-hero .notices-hero-copy,
+.notices-hero .notices-hero-copy :is(h1, p, a, span) {
+  color: #102b50;
+}

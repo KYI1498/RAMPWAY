@@ -39,7 +39,7 @@ class CameraIdStorageTest(unittest.TestCase):
     def test_insert_uses_only_camera_id(self):
         cursor = Cursor()
         context = {
-            'camera_id': 'camera-1',
+            'camera_id': '0',
             'recognition_type': 'ENTRY',
             'port_id': 1,
             'voyage_id': 2,
@@ -58,7 +58,7 @@ class CameraIdStorageTest(unittest.TestCase):
         sql, params = cursor.calls[0]
         self.assertIn('camera_id', sql)
         self.assertNotIn('camera_code', sql)
-        self.assertEqual(params[1], 'camera-1')
+        self.assertEqual(params[1], '0')
         self.assertEqual(sql.count('%s'), len(params))
 
 

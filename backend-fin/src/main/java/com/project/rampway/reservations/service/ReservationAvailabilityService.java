@@ -64,6 +64,7 @@ public class ReservationAvailabilityService {
 
         // 취소됐거나 끝난 항차는 남은 공간이 있더라도 예약 대상으로 판단하지 않는다.
         var voyage = voyageRepository.findById(leg.voyageId())
+                .filter(row -> !row.isAdminTestVoyage())
                 .orElseThrow(() -> new ApiException(ErrorCode.HTTP_404, "요청한 항차를 찾을 수 없습니다."));
         if ("CANCELLED".equals(voyage.getStatus()) || "COMPLETED".equals(voyage.getStatus())) {
             return new Inspection(new CapacityCheck(false, null, FailureReason.VOYAGE_NOT_BOOKABLE), List.of());

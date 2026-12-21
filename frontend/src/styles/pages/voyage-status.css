@@ -40,3 +40,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.timetable-page .voyage-status-filters { margin-block: 32px 16px; }
+.timetable-page .fare-section > .ui-table, .timetable-page .voyage-status-filters + .ui-table { margin-top: 16px; }
+.timetable-page .fare-section > .fare-intro { margin-bottom: 16px; }

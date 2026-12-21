@@ -1,4 +1,5 @@
 <script setup>
+import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { computed, onMounted, ref } from 'vue'
 import { adminError } from '../../services/adminData'
 import { downloadAdminCsv } from '../../services/adminCsv'
@@ -66,9 +67,8 @@ onMounted(() => load())
   <section class="admin-panel">
     <form class="admin-filters" @submit.prevent="load(0, true)">
       <label>보고서
-        <select v-model="kind">
-          <option v-for="(item, key) in reportDefinitions" :key="key" :value="key">{{ item.label }}</option>
-        </select>
+        <UiDropdown v-model="kind" :label="reportDefinitions[kind].label"
+          :options="Object.entries(reportDefinitions).map(([value, item]) => ({ value, label: item.label }))" />
       </label>
       <label>시작일 <input v-model="from" type="date" required /></label>
       <label>종료일 <input v-model="to" type="date" required /></label>

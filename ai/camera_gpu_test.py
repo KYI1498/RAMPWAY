@@ -4,13 +4,25 @@ import json
 import sys
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-import torch
-from ultralytics import YOLO
+
+
+# HTTP 응답 스트림에서 정확한 바이트 수만큼 읽어 옵니다.
+def _read_exact(stream, size):
+    chunks = []
+    remaining = size
+    while remaining > 0:
+        chunk = stream.read(remaining)
+        if not chunk:
+            return None
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b''.join(chunks)
 
 
 # 카메라 수신은 별도 스레드에서 계속하고 최신 프레임 하나만 보관합니다.
@@ -20,8 +32,14 @@ class LatestCapture:
     def __init__(self, source, replay_file=False):
         self.source = source
         self.replay_file = replay_file
+        self.is_http = (
+            not replay_file
+            and isinstance(source, str)
+            and source.lower().startswith(('http://', 'https://'))
+        )
         self.condition = threading.Condition()
         self.frame = None
+        self.jpeg = None
         self.sequence = 0
         self.received_at = 0.0
         self.finished = False
@@ -33,9 +51,99 @@ class LatestCapture:
     def start(self):
         self.thread.start()
 
-    # 카메라 영상을 읽어 최신 프레임으로 교체하고 종료 시 자원을 반환합니다.
+    # 수신 소스에 따라 HTTP MJPEG 직접 수신 또는 OpenCV 수신을 선택합니다.
     def _run(self):
+        if self.is_http:
+            self._run_http_mjpeg()
+        else:
+            self._run_opencv()
+
+    # HTTP MJPEG 스트림에서 디코딩 없이 최신 원본 JPEG 1장만 보관합니다.
+    def _run_http_mjpeg(self):
+        # 무선이 잠깐 끊겨도 판독 작업을 종료하지 않고 새 스트림에 재접속한다.
+        delay = 0.25
+        try:
+            while not self.stop_event.is_set():
+                previous_sequence = self.sequence
+                try:
+                    self._receive_http_mjpeg()
+                    if not self.stop_event.is_set():
+                        raise EOFError('영상 스트림이 종료되었습니다')
+                except Exception as exc:
+                    if self.stop_event.is_set():
+                        break
+                    if self.sequence != previous_sequence:
+                        delay = 0.25
+                    with self.condition:
+                        self.error = f'영상 스트림 재연결 중: {exc}'
+                        self.condition.notify_all()
+                    if self.stop_event.wait(delay):
+                        break
+                    delay = min(delay * 2, 2.0)
+        finally:
+            with self.condition:
+                self.finished = True
+                self.condition.notify_all()
+
+    def _receive_http_mjpeg(self):
+        resp = None
+        recv_count = 0
+        recv_bytes = 0
+        last_log = time.monotonic()
+        try:
+            req = urllib.request.Request(self.source, headers={'Connection': 'keep-alive'})
+            resp = urllib.request.urlopen(req, timeout=5)
+            content_length = None
+            while not self.stop_event.is_set():
+                line = resp.readline()
+                if not line:
+                    break
+                stripped = line.strip()
+                if stripped.lower().startswith(b'content-length:'):
+                    try:
+                        content_length = int(stripped.split(b':', 1)[1].strip())
+                    except ValueError:
+                        content_length = None
+                    continue
+                if stripped != b'':
+                    continue
+                if content_length and content_length > 0:
+                    data = _read_exact(resp, content_length)
+                    content_length = None
+                    if not data:
+                        break
+                    if data.startswith(b'\xff\xd8'):
+                        now = time.monotonic()
+                        with self.condition:
+                            self.jpeg = data
+                            self.frame = None
+                            self.received_at = now
+                            self.sequence += 1
+                            self.error = None
+                            self.condition.notify_all()
+                        recv_count += 1
+                        recv_bytes += len(data)
+                        if now - last_log >= 2.0:
+                            elapsed = now - last_log
+                            print(
+                                f'[RECV] {recv_count / elapsed:.1f}fps | '
+                                f'평균 {recv_bytes / max(1, recv_count) / 1024:.1f}KB',
+                                flush=True,
+                            )
+                            recv_count = 0
+                            recv_bytes = 0
+                            last_log = now
+        finally:
+            if resp is not None:
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+
+    # 로컬 동영상 파일이나 비-HTTP 카메라를 OpenCV로 읽습니다.
+    def _run_opencv(self):
         cap = cv2.VideoCapture(self.source)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         try:
             if not cap.isOpened():
                 self.error = '영상 주소를 열 수 없습니다. 서버와 경로를 확인하세요.'
@@ -49,6 +157,7 @@ class LatestCapture:
                     break
                 with self.condition:
                     self.frame = frame
+                    self.jpeg = None
                     self.received_at = time.monotonic()
                     self.sequence += 1
                     self.condition.notify_all()
@@ -62,13 +171,35 @@ class LatestCapture:
                 self.finished = True
                 self.condition.notify_all()
 
-    # 이전 번호 이후의 최신 프레임을 기다렸다가 복사해 전달합니다.
+    # 이전 번호 이후의 최신 원본 JPEG 바이트를 디코딩 없이 전달합니다.
+    def next_jpeg(self, previous):
+        with self.condition:
+            self.condition.wait_for(lambda: self.sequence != previous or self.finished, timeout=3)
+            if self.sequence == previous:
+                return None
+            seq, received_at, jpeg, frame = self.sequence, self.received_at, self.jpeg, self.frame
+        if jpeg is not None:
+            return seq, received_at, jpeg
+        if frame is not None:
+            ok, encoded = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            if ok:
+                return seq, received_at, encoded.tobytes()
+        return None
+
+    # 이전 번호 이후의 최신 프레임을 필요할 때만 디코딩해 복사본으로 전달합니다.
     def next(self, previous):
         with self.condition:
             self.condition.wait_for(lambda: self.sequence != previous or self.finished, timeout=3)
             if self.sequence == previous:
                 return None
-            return self.sequence, self.received_at, self.frame.copy()
+            seq, received_at, jpeg, frame = self.sequence, self.received_at, self.jpeg, self.frame
+        if frame is not None:
+            return seq, received_at, frame.copy()
+        if jpeg is not None:
+            decoded = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
+            if decoded is not None:
+                return seq, received_at, decoded
+        return None
 
     # 수신 중지를 요청하고 스레드 종료를 기다립니다.
     def close(self):
@@ -101,8 +232,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True, help='MJPEG 영상 주소 또는 시험용 동영상 파일')
     parser.add_argument('--project', type=Path, default=Path(__file__).resolve().parent)
-    parser.add_argument('--yolo', type=Path, default=Path(__file__).resolve().parent / 'models' / 'test2.pt')
-    parser.add_argument('--ocr', type=Path, default=Path(__file__).resolve().parent / 'models' / 'rampwayOCR' / 'best')
+    parser.add_argument('--yolo', type=Path, default=Path(__file__).resolve().parent / 'models' / 'yolo26n.pt')
+    parser.add_argument('--ocr', type=Path, default=Path(__file__).resolve().parent / 'models' / 'bestV2.pt')
     parser.add_argument('--device', default='cuda:0')
     parser.add_argument('--conf', type=float, default=.25)
     parser.add_argument('--imgsz', type=int, default=640)
@@ -111,6 +242,8 @@ def main():
     args = parser.parse_args()
     if args.max_frames < 0 or args.imgsz <= 0 or not 0 <= args.conf <= 1:
         parser.error('프레임 수, 이미지 크기 또는 신뢰도 설정을 확인하세요.')
+    import torch
+    from ultralytics import YOLO
     if args.device.startswith('cuda') and not torch.cuda.is_available():
         parser.error('CUDA를 사용할 수 없습니다. GPU 환경을 확인하거나 --device cpu를 지정하세요.')
     sys.path.insert(0, str(args.project / 'plate_quality_review'))

@@ -1,4 +1,4 @@
-"""단일 카메라의 실시간 번호판 판독·재판독을 확인하는 로컬 웹 시험 서버."""
+"""단일 카메라의 실시간 번호판 판독을 확인하는 로컬 웹 시험 서버."""
 import argparse
 import re
 import sys
@@ -64,7 +64,7 @@ def draw_plate_boxes(frame, plates):
     return annotated
 
 
-# 동일 추적의 실제 OCR 관측만 비교합니다. 재판독·확정 판정에는 관여하지 않습니다.
+# 동일 추적의 실제 OCR 관측만 비교합니다. 최종 판정에는 관여하지 않습니다.
 class OcclusionMonitor:
     def __init__(self):
         self.tracks = {}
@@ -104,12 +104,13 @@ class OcclusionMonitor:
 # 단일 카메라의 수신·판독 스레드와 화면에 보여 줄 결과를 관리합니다.
 class Trial:
     # 카메라 주소와 모델 설정 및 공유 상태를 준비합니다.
-    def __init__(self, source, project, yolo, ocr, retry_ocr, device, imgsz, conf, quality_monitor=False, database=None):
+    def __init__(self, source, project, yolo, ocr, device, imgsz, conf, quality_monitor=False, database=None):
         self.source, self.project = source, project
-        self.yolo, self.ocr, self.retry_ocr = yolo, ocr, retry_ocr
+        self.yolo, self.ocr = yolo, ocr
         self.device, self.imgsz, self.conf = device, imgsz, conf
         self.quality_monitor = quality_monitor
         self.lock = threading.RLock()
+        self.annotation_ready = threading.Condition(self.lock)
         self.capture = None
         self.worker = None
         self.stop_event = threading.Event()
@@ -119,10 +120,16 @@ class Trial:
         self.current_crops = {}
         self.recent_crops = {}
         self.results = []
+        # 카메라별 최근 처리 번호판. 마지막 관측 후 5초가 지나야 새 통과로 처리한다.
+        self.recent_plates = {}
+        self.reentry_seconds = 5.0
         self.frames = 0
         self.annotated_frame = None
         self.annotated_sequence = 0
-        self.reader = self.retry_reader = self.detector = None
+        self.annotated_received_at = None
+        self.overlay_received_at = None
+        self.overlay_size = None
+        self.reader = self.detector = None
         self.db_worker = None
         if database is not None:
             from rampway_db import DatabaseWorker
@@ -130,12 +137,44 @@ class Trial:
 
     def _db_finished(self, session_id, result):
         with self.lock:
+            if result.get('status') not in ('SUCCESS', 'MANUAL_REVIEW'):
+                # 저장 실패는 처리 성공이 아니다. 이후 새 추적에서 다시 처리할 수 있다.
+                self.recent_plates = {plate: entry for plate, entry in self.recent_plates.items()
+                                      if entry['session_id'] != session_id}
             for item in self.results:
                 if item.get('session_id') == session_id:
                     item['database'] = result
                     item['status'] = ('matched_candidate' if result.get('status') == 'SUCCESS' else
                                       'manual_review' if result.get('status') == 'MANUAL_REVIEW' else 'db_error')
                     break
+
+    def _observe_recent_plate(self, plate, seen):
+        if not plate:
+            return
+        with self.lock:
+            entry = self.recent_plates.get(plate)
+            if entry and seen - entry['last_seen'] < self.reentry_seconds:
+                entry['last_seen'] = max(entry['last_seen'], seen)
+
+    @staticmethod
+    def _corroborated_plate(plate, candidates):
+        # 서로 다른 판독을 같은 차량으로 단정하면 수동 검토를 놓칠 수 있다.
+        return bool(plate and len(candidates) >= 2 and all(
+            c.get('valid') and c.get('plate_number') == plate for c in candidates[:2]))
+
+    def _reserve_plate(self, plate, seen, session_id):
+        if not plate or seen is None or self.db_worker is None:
+            return True
+        with self.lock:
+            # 현재 카메라에서 마지막으로 보인 시점 기준이다. 별도 카메라는 Trial이 다르다.
+            self.recent_plates = {p: e for p, e in self.recent_plates.items()
+                                  if seen - e['last_seen'] < self.reentry_seconds}
+            entry = self.recent_plates.get(plate)
+            if entry and seen - entry['last_seen'] < self.reentry_seconds:
+                entry['last_seen'] = max(entry['last_seen'], seen)
+                return False
+            self.recent_plates[plate] = {'last_seen': seen, 'session_id': session_id}
+            return True
 
     # 라즈베리파이의 영상 수신 스레드를 시작합니다.
     def open_camera(self):
@@ -148,7 +187,7 @@ class Trial:
     def status(self):
         with self.lock:
             cap = self.capture
-            return {'camera_ready': bool(cap and cap.sequence and not cap.finished),
+            return {'camera_ready': bool(cap and cap.sequence and not cap.finished and not cap.error),
                     'camera_error': (cap.error or ('카메라 연결이 종료됐습니다.' if cap.finished else None)) if cap else '카메라가 시작되지 않았습니다.',
                     'recognition': self.state, 'error': self.error, 'processed_frames': self.frames,
                     'quality_monitor': self.quality_monitor}
@@ -156,7 +195,19 @@ class Trial:
     # 현재 판독과 최근 최종 결과의 사본을 반환합니다.
     def snapshot(self):
         with self.lock:
-            return {'current': list(self.current), 'results': list(reversed(self.results))}
+            # 추적 중 OCR과 DB 저장 대기 결과는 프론트의 판독 이력으로 보내지 않는다.
+            finished = [item for item in self.results if item['database']['status'] != 'PENDING']
+            return {'current': [], 'results': list(reversed(finished))}
+
+    def overlay(self):
+        """좌표와 원본 프레임 수신 후 경과 시간을 함께 반환한다."""
+        with self.lock:
+            age = None if self.overlay_received_at is None else max(0, (time.monotonic() - self.overlay_received_at) * 1000)
+            active = self.state == '판독 중' and not self.stop_event.is_set()
+            return {'frameSize': self.overlay_size, 'ageMs': age,
+                    'plates': [{'trackId': p['track_id'], 'bbox': p['bbox'],
+                                'confidence': p['detection_confidence']} for p in self.current]
+                    if active and self.overlay_size is not None else []}
 
     # 현재 탐지 프레임의 번호판만 반환하며 디스크에는 저장하지 않습니다.
     def current_crop(self, track_id):
@@ -186,6 +237,7 @@ class Trial:
             self.frames = 0
             self.annotated_frame = None
             self.annotated_sequence = 0
+            self.annotated_received_at = None
             self.state = '모델 준비 중'
             self.worker = threading.Thread(target=self._run, name='ocr-worker', daemon=True)
             self.worker.start()
@@ -198,18 +250,24 @@ class Trial:
                 self.stop_event.set()
             else:
                 self.state = '중지'
+            self.annotation_ready.notify_all()
 
-    # 저신뢰 제외 항목은 건너뛰고 일반 판독·재판독과 사유를 화면 이력에 추가합니다.
+    # 저신뢰 제외 항목은 건너뛰고 일반 판독과 사유를 화면 이력에 추가합니다.
     def _append_final(self, final):
-        if not final or final.get('status') == 'retry_skipped_low_confidence':
+        if not final:
             return
         a = final['analysis']
+        plate = a.get('plate_number') or ''
+        dedup_plate = plate if final['status'] == 'confirmed' or self._corroborated_plate(
+            plate, a.get('candidates') or []) else ''
+        if not self._reserve_plate(dedup_plate, final.get('last_seen'), final['session_id']):
+            return
         item = {'track_id': final['track_id'], 'plate': a.get('plate_number') or '',
                 'confidence': a.get('ocr_confidence'), 'status': 'candidate' if final['status'] == 'confirmed' else 'manual_review',
-                'retries': final['retry_attempts'], 'reasons': a.get('reasons', []),
-                'original': {'plate': final.get('original_plate_number')}, 'retry': final.get('retry_details'),
+                'reasons': a.get('reasons', []),
+                'original': {'plate': final.get('original_plate_number')},
                 'session_id': final['session_id'], 'database': {'status': 'PENDING' if self.db_worker else 'NOT_CONFIGURED'},
-                'retry_errors': final.get('retry_errors', []), 'at': time.strftime('%H:%M:%S')}
+                'at': time.strftime('%H:%M:%S')}
         crop = final.get('selected_crop')
         encoded = None
         if crop is not None:
@@ -230,13 +288,13 @@ class Trial:
             if not self.db_worker.submit(final, encoded):
                 self._db_finished(final['session_id'], {'status': 'DB_ERROR', 'reason': 'queue_full'})
 
-    # 최신 카메라 프레임을 탐지하고 OCR·품질 측정·종료 후 재판독을 순차 실행합니다.
+    # 최신 카메라 프레임을 탐지하고 OCR·품질 측정을 순차 실행합니다.
     def _run(self):
         # 품질 안내는 실시간 OCR을 차단하지 않습니다. 결과는 시험 서버 메모리에 보관합니다.
         tracker = review = None
         try:
             sys.path.insert(0, str(self.project / 'plate_quality_review'))
-            from run_quality_review import TrOCRReader, LazyRetryReader, handle_frame
+            from run_quality_review import TrOCRReader, handle_frame
             from plate_quality_review import FrameTracker, QualityConfig
             from rampway_review import RampwayReview
             import torch
@@ -246,8 +304,6 @@ class Trial:
             with GPU_INFERENCE_LOCK:
                 if self.reader is None:
                     self.reader = TrOCRReader(self.ocr, self.device)
-                if self.retry_reader is None:
-                    self.retry_reader = LazyRetryReader(self.retry_ocr, self.device)
                 if self.detector is None:
                     self.detector = YOLO(str(self.yolo))
             # 확정 전 일반 OCR을 추적별로 0.5초 간격으로 실행합니다.
@@ -257,7 +313,7 @@ class Trial:
             review = RampwayReview()
             options = SimpleNamespace(imgsz=self.imgsz, conf=self.conf, yolo_device=self.device,
                                       quality_config=QualityConfig(), no_quality_gate=False,
-                                      retry_threshold=.985, review_threshold=.8, calibration=None)
+                                      target_threshold=.985, review_threshold=.8, calibration=None)
             with self.lock:
                 if not self.stop_event.is_set():
                     self.state = '판독 중'
@@ -273,31 +329,36 @@ class Trial:
                 with GPU_INFERENCE_LOCK:
                     event = handle_frame(frame, self.source, previous, received_at, self.detector,
                                          self.reader, tracker, MemoryStore(), options, 'web-trial', review)
-                for final in review.expire_pending(received_at):
-                    self._append_final(final)
                 for tid, track in tracker.pop_expired():
                     occlusion.forget(tid)
                     quality_ocr_times.pop(tid, None)
                     self._append_final(review.enqueue(tid, track, self.source, received_at, 'track_lost'))
-                if not any(p['ocr_attempted'] for p in event['plates']):
-                    with GPU_INFERENCE_LOCK:
-                        self._append_final(review.step(self.retry_reader.recognize))
                 active = []
                 current_crops = {}
                 quality_ocr_used = False
                 for plate in event['plates']:
                     a = plate['analysis']
                     tid = plate['track_id']
+                    track = tracker.tracks.get(tid)
+                    if track is not None and review.ready(track):
+                        # 최대 10장의 후보가 모이면 화면에 계속 있어도 한 번만 최종 판정한다.
+                        self._append_final(review.enqueue(tid, track, self.source, received_at, 'buffer_full'))
+                    if track is not None:
+                        state = review.state(track)
+                        candidates = (state.get('final_summary') or {}).get('candidates', []) if state.get('finalized') else state['images']
+                        if self._corroborated_plate(a.get('plate_number') or '', candidates):
+                            self._observe_recent_plate(a['plate_number'], received_at)
                     # 탐지 박스와 같은 프레임에서 번호판 영역을 복사합니다.
                     x1, y1, x2, y2 = map(int, plate['bbox'])
                     h, w = frame.shape[:2]
                     x1, x2 = max(0, min(w, x1)), max(0, min(w, x2))
                     y1, y2 = max(0, min(h, y1)), max(0, min(h, y2))
+                    box = [x1, y1, x2, y2]
                     if x2 > x1 and y2 > y1:
                         current_crops[tid] = frame[y1:y2, x1:x2].copy()
                     attempt = plate['latest_attempt'] if plate['ocr_attempted'] else None
                     # 확정 후 일반 OCR이 중단되므로 품질 확인만을 위해 초당 최대 한 번 판독합니다.
-                    # 이 결과는 확정된 번호판이나 재판독 결과를 변경하지 않습니다.
+                    # 이 결과는 확정된 번호판이나 최종 결과를 변경하지 않습니다.
                     if (self.quality_monitor and attempt is None and a.get('confirmed') and not quality_ocr_used and
                             received_at - quality_ocr_times.get(tid, float('-inf')) >= 1.0):
                         x1, y1, x2, y2 = plate['bbox']
@@ -317,6 +378,7 @@ class Trial:
                         quality['issues'].append('occlusion_or_clipping_suspected')
                         quality['guidance'].append('가림·잘림 또는 촬영 상태 저하가 의심됩니다. 번호판 전체가 보이는 화면을 확인하세요.')
                     active.append({'track_id': plate['track_id'], 'plate': a.get('plate_number') or '',
+                                   'bbox': box,
                                    'crop_available': tid in current_crops, 'crop_version': previous,
                                    'detection_confidence': plate.get('detection_confidence'),
                                    'confidence': a.get('ocr_confidence'), 'confirmed': a.get('confirmed', False),
@@ -328,6 +390,10 @@ class Trial:
                     self.frames += 1
                     self.annotated_frame = annotated
                     self.annotated_sequence = previous
+                    self.annotated_received_at = received_at
+                    self.overlay_received_at = received_at
+                    self.overlay_size = [frame.shape[1], frame.shape[0]]
+                    self.annotation_ready.notify_all()
         except Exception as exc:
             with self.lock:
                 self.error = f'{type(exc).__name__}: {exc}'
@@ -336,38 +402,66 @@ class Trial:
             if tracker is not None and review is not None:
                 for tid, track in tracker.finish():
                     self._append_final(review.enqueue(tid, track, self.source, track['seen'], 'stream_end'))
-                while review.pending:
-                    with GPU_INFERENCE_LOCK:
-                        self._append_final(review.step(self.retry_reader.recognize))
             with self.lock:
                 self.current = []
                 self.current_crops = {}
                 if self.state != '오류':
                     self.state = '중지'
+                self.annotation_ready.notify_all()
 
-    # 수신한 최신 프레임을 MJPEG로 바꾸어 웹 화면에 전송합니다.
+    # 인식 중에는 새 추론 결과를 즉시 보낸다. 박스는 항상 해당 프레임에 그려져 있다.
     def stream(self):
         previous = 0
         displayed_annotation = 0
+        sent = 0
+        last_log = time.monotonic()
         while self.capture:
-            item = self.capture.next(previous)
-            if item is None:
-                if self.capture.finished:
-                    return
-                continue
-            previous, _, frame = item
-            with self.lock:
-                # 박스는 항상 추론에 사용한 같은 프레임에 그려 위치 차이를 막습니다.
-                if self.state == '판독 중' and self.annotated_frame is not None:
-                    if self.annotated_sequence == displayed_annotation:
+            # 새 카메라 프레임을 기다리는 대신 추론 완료 알림을 기다린다.
+            with self.annotation_ready:
+                recognizing = self.state == '판독 중'
+                if recognizing:
+                    self.annotation_ready.wait_for(
+                        lambda: self.state != '판독 중' or
+                        (self.annotated_frame is not None and self.annotated_sequence != displayed_annotation) or
+                        not self.capture or self.capture.finished,
+                        timeout=1.0)
+                    if self.state != '판독 중':
+                        continue
+                    if not self.capture or self.capture.finished:
+                        return
+                    if self.annotated_frame is None or self.annotated_sequence == displayed_annotation:
                         continue
                     frame = self.annotated_frame.copy()
                     displayed_annotation = self.annotated_sequence
+                    received_at = self.annotated_received_at
                 else:
                     displayed_annotation = 0
-            ok, encoded = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
-            if ok:
-                yield b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + encoded.tobytes() + b'\r\n'
+            if recognizing:
+                ok, encoded = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                if not ok:
+                    continue
+                payload = encoded.tobytes()
+            else:
+                item = self.capture.next_jpeg(previous)
+                if item is None:
+                    if self.capture.finished:
+                        return
+                    continue
+                previous, received_at, payload = item
+            age_ms = max(0, (time.monotonic() - received_at) * 1000) if received_at is not None else 0
+            header = (
+                f'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(payload)}\r\n'
+                f'X-AI-Receive-Age-Ms: {age_ms:.1f}\r\n\r\n'
+            ).encode('ascii')
+            yield header + payload + b'\r\n'
+            sent += 1
+            now = time.monotonic()
+            if now - last_log >= 2.0:
+                # 이 시간에는 카메라 촬영·무선 전송 및 브라우저 화면 표시가 포함되지 않는다.
+                print(f'[STREAM] {sent / (now - last_log):.1f}fps | 크기 {len(payload) / 1024:.1f}KB | '
+                      f'AI 수신 후 {age_ms:.0f}ms | 모드 {"인식(박스)" if recognizing else "원본"}', flush=True)
+                sent = 0
+                last_log = now
 
     # 서버 종료 시 판독과 카메라 수신 스레드를 정리합니다.
     def close(self):
@@ -433,8 +527,7 @@ if __name__ == '__main__':
     parser.add_argument('--source', default='http://192.168.10.6:8000/video')
     parser.add_argument('--project', type=Path, default=ROOT)
     parser.add_argument('--yolo', type=Path, default=ROOT / 'models' / 'test2.pt')
-    parser.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'rampwayOCR' / 'best')
-    parser.add_argument('--retry-ocr', type=Path, default=ROOT / 'models' / 'trocr_pseudo_test2' / 'best')
+    parser.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'bestV2.pt')
     parser.add_argument('--device', default='cuda:0')
     parser.add_argument('--imgsz', type=int, default=960)
     parser.add_argument('--conf', type=float, default=.25)
@@ -442,5 +535,5 @@ if __name__ == '__main__':
     parser.add_argument('--quality-monitor', action='store_true', help='시험용 가림 의심 안내와 추가 OCR을 켭니다.')
     args = parser.parse_args()
     import uvicorn
-    trial = Trial(args.source, args.project, args.yolo, args.ocr, args.retry_ocr, args.device, args.imgsz, args.conf, args.quality_monitor)
+    trial = Trial(args.source, args.project, args.yolo, args.ocr, args.device, args.imgsz, args.conf, args.quality_monitor)
     uvicorn.run(make_app(trial), host='127.0.0.1', port=args.port, log_level='warning')

@@ -18,3 +18,8 @@ export const getSessionPlateCrop = (stop, camera, session, signal) => http.get(
   `/admin/plate-logs/session-crop/${encodeURIComponent(session)}`, {
     headers: headers(), signal, responseType: 'blob', params: { voyageStopId: stop, cameraId: camera },
   }).then(r => r.data)
+
+export const retryPlateImage = (blob, signal) => http.post(
+  `${cameraBase()}/api/ai/plates/retry`, blob,
+  { signal, headers: { 'Content-Type': 'image/jpeg' } },
+).then(r => r.data)

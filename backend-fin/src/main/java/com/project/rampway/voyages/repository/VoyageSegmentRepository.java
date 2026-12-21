@@ -15,6 +15,8 @@ import org.springframework.data.jpa.repository.Query;
 
 // voyage_segments 영속 데이터에 접근한다.
 public interface VoyageSegmentRepository extends JpaRepository<VoyageSegment, Long>, JpaSpecificationExecutor<VoyageSegment> {
+    @Query(value = "select id, placement_input_revision from voyage_segments where voyage_id = :voyage order by segment_order", nativeQuery = true)
+    List<Object[]> placementRevisions(@Param("voyage") Long voyage);
     // 예약과 현장 접수는 쓰기 트랜잭션 안에서 겹치는 구간을 같은 순서로 잠근다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
@@ -24,11 +26,6 @@ public interface VoyageSegmentRepository extends JpaRepository<VoyageSegment, Lo
             order by s.segmentOrder asc
             """)
     List<VoyageSegment> lockBookingSegments(Long voyageId, int boardingOrder, int alightingOrder);
-
-    // 특정 기항지 출항 구간의 예약 입력 확정과 화이트리스트 해제를 직렬화한다.
-    default Optional<VoyageSegment> lockCurrentStopSegment(Long voyageId, int stopOrder) {
-        return lockBookingSegments(voyageId, stopOrder, stopOrder + 1).stream().findFirst();
-    }
 
     // 공개 구간 목록을 운항 순서대로 페이지 단위로 조회한다.
     Page<VoyageSegment> findByVoyageIdOrderBySegmentOrderAsc(Long voyageId, Pageable pageable);

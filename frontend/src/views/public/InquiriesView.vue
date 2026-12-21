@@ -49,7 +49,7 @@ const buttonText = useButtonText()
       :description="t('supportPages.inquiryIntro')"
     />
     <div class="shell notices-content">
-      <section v-if="!auth.loginId" class="support-card">
+      <section v-if="!auth.loginId" class="support-card support-login-required">
         <p>{{ t('supportPages.loginRequired') }}</p>
         <RouterLink class="auth-primary mypage-action" :to="{ name: 'login', query: { returnTo: 'inquiries' } }">
           {{ buttonText('login', 'nav.login') }}
@@ -86,3 +86,4 @@ const buttonText = useButtonText()
     </div>
   </div>
 </template>
+

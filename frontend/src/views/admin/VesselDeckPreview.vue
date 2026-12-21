@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Group,
+  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, EdgesGeometry, Group,
   HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, Vector2, Vector3,
   WebGLRenderer,
@@ -9,8 +9,9 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
   CASING_CONFIG, createFerry, createVehicle, disposeFerry, disposeVehicle,
-  createVehicleWeightSurface, updateVehicleWeightSurface, updateVehicleWeightSurfacePosition, disposeVehicleWeightSurface,
-  FERRY_CONFIG, resolvePlacementPosition, setCoveredDeckVisible, updateVehicleWeight,
+  createVehicleWeightSurface, updateVehicleWeightSurface,
+  updateVehicleWeightSurfacePosition, disposeVehicleWeightSurface,
+  FERRY_CONFIG, resolvePlacementPosition, resolveLayoutRectangle, setCoveredDeckVisible, updateVehicleWeight,
 } from './vesselDeckModels.js'
 import {
   VEHICLE_DISPLAY_SCALE,
@@ -19,12 +20,13 @@ import {
 import { normalizeVehicleSpec } from './vehicleModelDefinitions.js'
 import { sceneGeometryKey } from './sceneGeometryKey.js'
 import { calculateDeckMoments } from './deckMoments.js'
-import { DECK_WEIGHT_LEGEND } from './deckWeightColor.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
+import { TtsService } from '../../services/ttsService'
 
 const props = defineProps({
   sample: { type: Boolean, default: false },
+  readOnly: { type: Boolean, default: false },
   dimensions: { type: Object, default: null },
   vehicles: { type: Array, required: true },
   selectedId: { type: String, default: '' },
@@ -36,9 +38,10 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
   canApprove: { type: Boolean, default: false },
   validationResult: { type: Object, default: null },
+  operationalRampOpen: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change', 'moments-change'])
+const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change', 'request-demo', 'exit-demo', 'ramp-open'])
 const host = ref(null)
 const stageRef = ref(null)
 const ui = useUiStore()
@@ -61,8 +64,13 @@ const demoFlow = ref('')
 const demoBoardedIds = ref(new Set())
 const demoUnloadedIds = ref(new Set())
 const confirmedUnloadedIds = ref(new Set())
+const heldUnloads = new Map()
+let departureClosing = false
 const demoHistory = ref([])
 const demoSpeed = ref(1)
+const demoVoice = ref(false)
+const demoPreparing = ref(false)
+const demoTts = new TtsService({ onError: message => { feedback.value = message } })
 const autoPlaying = ref('')
 const completedVehicle = ref(null)
 const orderedBoardingTotal = computed(() => placements.value.filter(item =>
@@ -90,19 +98,12 @@ const normalizedVehicles = computed(() =>
 )
 
 const placements = ref([])
+const currentMoments = computed(() => props.sample ? null : calculateDeckMoments(placements.value, props.dimensions))
+const momentFormatter = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 const undoStack = ref([])
 const redoStack = ref([])
 const feedback = ref('')
-const originalMoments = computed(() => calculateDeckMoments(initialPlacements(), props.dimensions))
-const currentMoments = computed(() => calculateDeckMoments(placements.value, props.dimensions))
-const deckMoments = computed(() => ({
-  original: originalMoments.value,
-  current: currentMoments.value,
-  delta: originalMoments.value && currentMoments.value ? {
-    transverse: currentMoments.value.transverse - originalMoments.value.transverse,
-    longitudinal: currentMoments.value.longitudinal - originalMoments.value.longitudinal,
-  } : null,
-}))
+let transitFailure = ''
 
 const current = computed(() => placements.value.find(item => item.id === activeSelectedId.value))
 const selectedVehicle = computed(() => {
@@ -114,11 +115,32 @@ const selectedVehicle = computed(() => {
     ...active,
   }
 })
+const selectedHeightLimit = computed(() => {
+  const vehicle = selectedVehicle.value
+  const dimensions = props.dimensions
+  if (!vehicle || !dimensions || !Number.isFinite(vehicle.xMm) || !Number.isFinite(vehicle.zMm)) return null
+  const zones = dimensions.layout?.height_zones ?? []
+  const limits = zones.flatMap(zone => {
+    const bounds = resolveLayoutRectangle(dimensions, zone)
+    const limit = Number(zone.max_height_mm)
+    if (!bounds || !Number.isFinite(limit) || limit <= 0) return []
+    const intersects = vehicle.xMm - vehicle.lengthMm / 2 < bounds.maxX
+      && vehicle.xMm + vehicle.lengthMm / 2 > bounds.minX
+      && vehicle.zMm - vehicle.widthMm / 2 < bounds.maxZ
+      && vehicle.zMm + vehicle.widthMm / 2 > bounds.minZ
+    return intersects ? [limit] : []
+  })
+  const deckLimit = Number(dimensions.deckHeightMm)
+  if (Number.isFinite(deckLimit) && deckLimit > 0) limits.push(deckLimit)
+  return limits.length ? Math.min(...limits) : null
+})
+const formatMm = value => Number(value) > 0 && Number.isFinite(Number(value))
+  ? `${Number(value).toLocaleString('ko-KR')} mm` : '미확인'
+
 const hasDimensions = item => [item.lengthMm, item.widthMm, item.heightMm].every(v => Number.isFinite(v) && v > 0)
-watch(deckMoments, value => emit('moments-change', value), { immediate: true })
 
 const meshes = new Map()
-const vehicleWeightSurfaces = new Map()
+const vehicleDeckPads = new Map()
 const animationOverrides = new Map()
 const raycaster = new Raycaster()
 let pointerStart
@@ -135,9 +157,10 @@ let frameHeight = 25
 let rampAnimationFrame = 0
 let vehicleAnimationFrame = 0
 let pulseAnimationFrame = 0
+let pendingRenderFrame = 0
+let lastPulsePaint = 0
 let pulseMaterials = []
 let sequenceHighlightGroup
-let sequenceHighlightKey = ''
 let completedTimer = 0
 let autoPlayTimer = 0
 let activeVehicleResolve = null
@@ -160,7 +183,7 @@ function orderValue(item, field) {
 
 function nextBoardingVehicle() {
   const candidates = visiblePlacements.value.filter(item => {
-    if (demoMode.value) return item.status !== 'LOADED' && !demoBoardedIds.value.has(item.id)
+    if (demoMode.value) return !demoBoardedIds.value.has(item.id)
     return item.status !== 'LOADED'
   })
   return candidates
@@ -170,7 +193,7 @@ function nextBoardingVehicle() {
 
 function nextUnloadingVehicle() {
   const candidates = visiblePlacements.value.filter(item => {
-    if (demoMode.value) return (item.status === 'LOADED' || demoBoardedIds.value.has(item.id)) && !demoUnloadedIds.value.has(item.id)
+    if (demoMode.value) return demoBoardedIds.value.has(item.id) && !demoUnloadedIds.value.has(item.id)
     return item.status === 'LOADED'
   })
   return candidates
@@ -179,7 +202,12 @@ function nextUnloadingVehicle() {
 }
 
 function render() {
-  renderer?.render(scene, camera)
+  if (!renderer || !scene || !camera || pendingRenderFrame) return
+  // 같은 프레임의 카메라·차량·강조 변경은 한 번만 렌더링한다.
+  pendingRenderFrame = requestAnimationFrame(() => {
+    pendingRenderFrame = 0
+    renderer?.render(scene, camera)
+  })
 }
 
 function updateSceneTheme() {
@@ -198,42 +226,49 @@ function disposeObject(object) {
   })
 }
 
-function syncVehicleWeightSurfaces() {
-  if (!scene || !renderer) return
+function syncVehicleDeckPads() {
+  if (!renderer || !scene) return
   const activeIds = new Set(visiblePlacements.value.map(item => item.id))
-  for (const [id, surface] of vehicleWeightSurfaces) {
+  for (const [id, pad] of vehicleDeckPads) {
     if (activeIds.has(id)) continue
-    disposeVehicleWeightSurface(surface)
-    vehicleWeightSurfaces.delete(id)
+    disposeVehicleWeightSurface(pad)
+    vehicleDeckPads.delete(id)
   }
+
   for (const item of visiblePlacements.value) {
     const sizeKey = `${item.lengthMm}x${item.widthMm}`
-    let surface = vehicleWeightSurfaces.get(item.id)
-    if (surface && surface.userData.sizeKey !== sizeKey) {
-      disposeVehicleWeightSurface(surface)
-      vehicleWeightSurfaces.delete(item.id)
-      surface = null
+    let pad = vehicleDeckPads.get(item.id)
+    if (pad && pad.userData.sizeKey !== sizeKey) {
+      disposeVehicleWeightSurface(pad)
+      vehicleDeckPads.delete(item.id)
+      pad = null
     }
-    if (!surface) {
-      surface = createVehicleWeightSurface(item)
-      if (!surface) continue
-      surface.userData.sizeKey = sizeKey
-      scene.add(surface)
-      vehicleWeightSurfaces.set(item.id, surface)
+    if (!pad) {
+      pad = createVehicleWeightSurface(item)
+      if (!pad) continue
+      pad.userData.sizeKey = sizeKey
+      scene.add(pad)
+      vehicleDeckPads.set(item.id, pad)
     }
-    if (surface.userData.displayWeight !== item.actualWeightKg) {
-      updateVehicleWeightSurface(surface, item.actualWeightKg ?? null)
-      surface.userData.displayWeight = item.actualWeightKg
-    }
-    const override = animationOverrides.get(item.id)
-    updateVehicleWeightSurfacePosition(surface, override ? { ...item, ...override } : item)
-    surface.visible = showWeightSurfaces.value
+    pad.traverse(child => {
+      if (!child.isMesh || !child.material) return
+      for (const material of [].concat(child.material)) {
+        material.opacity = vehicleOpacity(item)
+        material.transparent = material.opacity < 1
+        material.depthWrite = material.opacity === 1
+      }
+    })
+    updateVehicleWeightSurface(pad, item.actualWeightKg ?? null)
+    updateVehicleWeightSurfacePosition(pad, item)
+    pad.visible = showWeightSurfaces.value
   }
 }
 
 function updateBoardingOpacity(mesh, item) {
   const override = animationOverrides.get(item.id)
   const opacity = override?.opacity ?? vehicleOpacity(item)
+  if (mesh.userData.boardingOpacity === opacity) return
+  mesh.userData.boardingOpacity = opacity
   mesh.traverse(child => {
     if (!child.isMesh || !child.material) return
     for (const material of [].concat(child.material)) {
@@ -273,7 +308,6 @@ function sequenceTargets() {
 }
 
 function clearSequenceHighlights() {
-  sequenceHighlightKey = ''
   pulseMaterials = []
   if (sequenceHighlightGroup) {
     for (const child of [...sequenceHighlightGroup.children]) disposeObject(child)
@@ -282,34 +316,30 @@ function clearSequenceHighlights() {
 
 function syncSequenceHighlights() {
   if (!scene || !sequenceHighlightGroup) return
-  const targets = sequenceTargets()
-  const key = JSON.stringify([demoMode.value, targets.map(({ item, color, completed }) =>
-    [item.id, item.lengthMm, item.widthMm, color, Boolean(completed)])])
-  if (key === sequenceHighlightKey) {
-    for (const outline of sequenceHighlightGroup.children) {
-      const item = targets.find(target => target.item.id === outline.userData.vehicleId)?.item
-      if (!item) continue
-      const position = animationOverrides.get(item.id) ?? item
-      outline.position.set(position.xMm / 1000, 0.075, position.zMm / 1000)
-    }
-    return
-  }
   clearSequenceHighlights()
-  sequenceHighlightKey = key
+  const targets = sequenceTargets()
   for (const { item, color, completed } of targets) {
     const position = animationOverrides.get(item.id) ?? item
-    const outline = rectangleLines(item.lengthMm / 1000 + 0.38, item.widthMm / 1000 + 0.38, color)
+    // 순서 강조는 차량 외형을 감싸는 빛으로 표시하고 점유 바닥은 그대로 둔다.
+    const outline = new LineSegments(
+      new EdgesGeometry(new BoxGeometry(
+        item.lengthMm / 1000 * VEHICLE_DISPLAY_SCALE + 0.08,
+        item.heightMm / 1000 * VEHICLE_DISPLAY_SCALE + 0.08,
+        item.widthMm / 1000 * VEHICLE_DISPLAY_SCALE + 0.08,
+      )),
+      new LineBasicMaterial({ color, transparent: true }),
+    )
     outline.userData.vehicleId = item.id
-    outline.position.set(position.xMm / 1000, 0.075, position.zMm / 1000)
+    outline.position.set(position.xMm / 1000, FERRY_CONFIG.deckSurfaceY + 0.034 + item.heightMm / 2000 * VEHICLE_DISPLAY_SCALE, position.zMm / 1000)
+    outline.rotation.y = 0
     sequenceHighlightGroup.add(outline)
     outline.material.transparent = true
     outline.material.opacity = completed ? 0.8 : 0.55
     pulseMaterials.push(outline.material)
 
   }
-  const pulse = targets.length && (demoMode.value || targets.some(target => target.completed))
-  if (pulse && !pulseAnimationFrame) pulseAnimationFrame = requestAnimationFrame(pulseSequenceHighlights)
-  if (!pulse && pulseAnimationFrame) {
+  if (targets.length && !pulseAnimationFrame) pulseAnimationFrame = requestAnimationFrame(pulseSequenceHighlights)
+  if (!targets.length && pulseAnimationFrame) {
     cancelAnimationFrame(pulseAnimationFrame)
     pulseAnimationFrame = 0
   }
@@ -320,9 +350,15 @@ function pulseSequenceHighlights(time = performance.now()) {
     pulseAnimationFrame = 0
     return
   }
+  if (time - lastPulsePaint < 33) {
+    pulseAnimationFrame = requestAnimationFrame(pulseSequenceHighlights)
+    return
+  }
+  lastPulsePaint = time
   const opacity = 0.28 + (Math.sin((time * Math.PI * 2) / 1200) + 1) * 0.31
   pulseMaterials.forEach(material => {
     material.opacity = opacity
+    material.needsUpdate = true
   })
   render()
   pulseAnimationFrame = requestAnimationFrame(pulseSequenceHighlights)
@@ -386,7 +422,7 @@ function updateVehicles() {
     mesh.visible = showVehicles.value
   }
 
-  syncVehicleWeightSurfaces()
+  syncVehicleDeckPads()
   syncSequenceHighlights()
   highlight()
 }
@@ -408,28 +444,24 @@ function rectangleLines(length, width, color) {
 
 function highlight() {
   if (!scene) return
-  if (!selectionOutline) {
-    selectionOutline = rectangleLines(1, 1, 0x1d4ed8)
-    scene.add(selectionOutline)
-  }
+  if (selectionOutline) disposeObject(selectionOutline)
+  selectionOutline = new Group()
+  scene.add(selectionOutline)
 
-  if (!current.value || !isVisibleVehicle(current.value) || !hasDimensions(current.value) || !showVehicles.value) {
-    selectionOutline.visible = false
+  if (demoMode.value || !current.value || !isVisibleVehicle(current.value) || !hasDimensions(current.value) || !showVehicles.value) {
     render()
     return
   }
   const position = resolvePlacementPosition(current.value)
-  if (!position) { selectionOutline.visible = false; return }
+  if (!position) return
 
-  const length = current.value.lengthMm / 1000 + 0.36
-  const width = current.value.widthMm / 1000 + 0.36
+  const length = current.value.lengthMm / 1000 * VEHICLE_DISPLAY_SCALE + 0.12
+  const width = current.value.widthMm / 1000 * VEHICLE_DISPLAY_SCALE + 0.12
+  const height = current.value.heightMm / 1000 * VEHICLE_DISPLAY_SCALE + 0.12
   const sequenceTarget = sequenceTargets().some(({ item }) => item.id === current.value.id)
-  selectionOutline.visible = true
-  selectionOutline.material.color.setHex(invalidPlacementId.value === current.value.id
-    ? 0xef4444
-    : sequenceTarget ? 0xf59e0b : 0x1d4ed8)
-  selectionOutline.scale.set(length, 1, width)
-  selectionOutline.position.set(position.x, 0.048, position.z)
+  selectionOutline.add(new LineSegments(new EdgesGeometry(new BoxGeometry(length, height, width)),
+    new LineBasicMaterial({ color: invalidPlacementId.value === current.value.id ? 0xef4444 : sequenceTarget ? 0xf59e0b : 0x1d4ed8 })))
+  selectionOutline.position.set(position.x, FERRY_CONFIG.deckSurfaceY + 0.034 + height / 2, position.z)
   selectionOutline.rotation.y = position.rotationY
   render()
 }
@@ -699,13 +731,37 @@ function animateRamp(open) {
     rampAnimationFrame = 0
     rampBusy.value = false
     rampState.value = open ? 'OPEN' : 'CLOSED'
+    // 운항 상태에 따른 램프 이동은 승선 호출을 시작하지 않는다.
   }
   rampAnimationFrame = requestAnimationFrame(animate)
   return true
 }
 
+async function syncOperationalRamp() {
+  while (!componentUnmounted && rampBusy.value) {
+    await new Promise(resolve => window.setTimeout(resolve, 50))
+  }
+  if (componentUnmounted || demoMode.value || departureClosing || vehicleAnimationActive.value) return
+  const open = props.operationalRampOpen
+  if ((open && rampState.value !== 'OPEN') || (!open && rampState.value !== 'CLOSED')) animateRamp(open)
+}
+
+async function closeRampForDeparture() {
+  departureClosing = true
+  while (!componentUnmounted && rampBusy.value) await new Promise(resolve => window.setTimeout(resolve, 50))
+  if (componentUnmounted) return
+  if (vehicleAnimationActive.value) throw new Error('차량 이동이 끝난 뒤 출항해 주세요.')
+  if (rampState.value !== 'CLOSED' && !animateRamp(false)) throw new Error('램프를 닫을 수 없습니다.')
+  while (!componentUnmounted && rampBusy.value) await new Promise(resolve => window.setTimeout(resolve, 50))
+}
+
+function resumeOperationalRamp() {
+  departureClosing = false
+  void syncOperationalRamp()
+}
+
 function toggleRamp() {
-  if (rampBusy.value || vehicleAnimationActive.value) return
+  if ((!props.sample && !demoMode.value) || rampBusy.value || vehicleAnimationActive.value) return
   if (rampState.value === 'OPENING' || rampState.value === 'CLOSING') return
   animateRamp(rampState.value !== 'OPEN')
 }
@@ -742,6 +798,13 @@ function heapPop(heap) {
   return first
 }
 
+function transitOthers(vehicle) {
+  // 대기 중인 차량의 예정 위치는 실제 통로 장애물로 취급하지 않는다.
+  return placements.value.filter(item => item.id !== vehicle.id && (demoMode.value
+    ? demoBoardedIds.value.has(item.id) && !demoUnloadedIds.value.has(item.id)
+    : ['LOADED', 'UNLOADED_PENDING'].includes(item.status)))
+}
+
 function planSafeRoute(vehicle, start, end) {
   const length = Number(vehicle.lengthMm)
   const width = Number(vehicle.widthMm)
@@ -751,15 +814,29 @@ function planSafeRoute(vehicle, start, end) {
   const maxX = props.dimensions.deckLengthMm / 2 - length / 2 - margin
   const minZ = -props.dimensions.deckWidthMm / 2 + width / 2 + margin
   const maxZ = props.dimensions.deckWidthMm / 2 - width / 2 - margin
-  if (minX >= maxX || minZ >= maxZ) return null
-
-  const toNode = point => ({
-    i: Math.max(0, Math.min(Math.round((maxX - minX) / step), Math.round((point.xMm - minX) / step))),
-    j: Math.max(0, Math.min(Math.round((maxZ - minZ) / step), Math.round((point.zMm - minZ) / step))),
-  })
-  const fromNode = ({ i, j }) => ({ xMm: minX + i * step, zMm: minZ + j * step })
+  if (minX >= maxX || minZ >= maxZ) {
+    transitFailure = '차량 제원과 외벽 안전거리를 고려하면 이동 공간이 부족합니다.'
+    return null
+  }
+  // Include exact endpoints so a valid position is never lost to grid rounding.
+  function axis(min, max, endpoints) {
+    const values = [min, max]
+    for (let value = min + step; value < max; value += step) values.push(value)
+    for (const value of endpoints) {
+      if (Number.isFinite(value) && value >= min && value <= max) values.push(value)
+    }
+    return [...new Set(values)].sort((a, b) => a - b)
+  }
+  const xs = axis(minX, maxX, [start.xMm, end.xMm])
+  const zs = axis(minZ, maxZ, [start.zMm, end.zMm])
+  const maxI = xs.length - 1
+  const maxJ = zs.length - 1
+  const nearest = (values, value) => values.reduce((best, item, index) =>
+    Math.abs(item - value) < Math.abs(values[best] - value) ? index : best, 0)
+  const toNode = point => ({ i: nearest(xs, point.xMm), j: nearest(zs, point.zMm) })
+  const fromNode = ({ i, j }) => ({ xMm: xs[i], zMm: zs[j] })
   const key = ({ i, j }) => `${i}:${j}`
-  const others = placements.value.filter(item => item.id !== vehicle.id)
+  const others = transitOthers(vehicle)
   const freeCache = new Map()
   const isFree = node => {
     const id = key(node)
@@ -776,21 +853,76 @@ function planSafeRoute(vehicle, start, end) {
     freeCache.set(id, free)
     return free
   }
-  const startNode = toNode(start)
-  const endNode = toNode(end)
   const directProblem = point => validatePreviewPlacement({ ...vehicle, ...point, rotationDeg: 0 }, others, {
     casing: props.casing, exclusions: props.exclusions, loadingZones: [],
     dimensions: props.dimensions, allowTransitZones: true,
   })
-  if (directProblem(start) || directProblem(end)) return null
-  if (!isFree(startNode) || !isFree(endNode)) return null
+  const edgeCache = new Map()
+  function edgeClear(a, b) {
+    const id = [key(a), key(b)].sort().join('|')
+    if (edgeCache.has(id)) return edgeCache.get(id)
+    const p = fromNode(a), q = fromNode(b)
+    const steps = Math.max(1, Math.ceil(Math.hypot(q.xMm - p.xMm, q.zMm - p.zMm) / 300))
+    let clear = true
+    for (let n = 1; n <= steps; n++) {
+      const t = n / steps
+      if (directProblem({ xMm: p.xMm + (q.xMm - p.xMm) * t, zMm: p.zMm + (q.zMm - p.zMm) * t })) {
+        clear = false
+        break
+      }
+    }
+    edgeCache.set(id, clear)
+    return clear
+  }
+  const endpointProblem = directProblem(start) || directProblem(end)
+  if (endpointProblem) {
+    transitFailure = transitProblemLabel(endpointProblem)
+    return null
+  }
+  // 500mm 격자 반올림점이 장애물에 걸려도 실제 좌표에서 연결 가능한 인접 격자를 찾는다.
+  function connectedNode(point) {
+    const center = toNode(point)
+    const candidates = []
+    for (let i = center.i - 2; i <= center.i + 2; i++) {
+      for (let j = center.j - 2; j <= center.j + 2; j++) {
+        if (i < 0 || j < 0 || i > maxI || j > maxJ) continue
+        const node = { i, j }
+        const target = fromNode(node)
+        candidates.push({ node, distance: Math.hypot(target.xMm - point.xMm, target.zMm - point.zMm) })
+      }
+    }
+    candidates.sort((a, b) => a.distance - b.distance)
+    for (const { node, distance } of candidates) {
+      if (!isFree(node)) continue
+      const target = fromNode(node)
+      const steps = Math.max(1, Math.ceil(distance / 150))
+      let clear = true
+      for (let n = 1; n <= steps; n++) {
+        const t = n / steps
+        if (directProblem({ xMm: point.xMm + (target.xMm - point.xMm) * t,
+          zMm: point.zMm + (target.zMm - point.zMm) * t })) { clear = false; break }
+      }
+      if (clear) return node
+    }
+    return null
+  }
+  const startNode = connectedNode(start)
+  const endNode = connectedNode(end)
+  if (!startNode || !endNode) {
+    transitFailure = '진입 지점 또는 배정 위치 주변의 이동 공간을 확인할 수 없습니다.'
+    return null
+  }
 
   const open = []
   const startKey = key(startNode)
   const endKey = key(endNode)
   const cameFrom = new Map()
   const costs = new Map([[startKey, 0]])
-  const heuristic = node => Math.hypot(node.i - endNode.i, node.j - endNode.j)
+  const distanceBetween = (a, b) => {
+    const p = fromNode(a), q = fromNode(b)
+    return Math.hypot(p.xMm - q.xMm, p.zMm - q.zMm) / step
+  }
+  const heuristic = node => distanceBetween(node, endNode)
   heapPush(open, { ...startNode, f: heuristic(startNode) })
   const neighbors = [
     [-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1],
@@ -804,20 +936,24 @@ function planSafeRoute(vehicle, start, end) {
     const nodeKey = key(node)
     if (nodeKey === endKey) { reached = true; break }
     const currentCost = costs.get(nodeKey)
-    for (const [di, dj, moveCost] of neighbors) {
+    for (const [di, dj] of neighbors) {
       const next = { i: node.i + di, j: node.j + dj }
       const nextKey = key(next)
-      if (next.i < 0 || next.j < 0 || next.i > Math.round((maxX - minX) / step) || next.j > Math.round((maxZ - minZ) / step)) continue
+      if (next.i < 0 || next.j < 0 || next.i > maxI || next.j > maxJ) continue
       if (!isFree(next)) continue
       if (di && dj && (!isFree({ i: node.i + di, j: node.j }) || !isFree({ i: node.i, j: node.j + dj }))) continue
-      const nextCost = currentCost + moveCost
+      if (!edgeClear(node, next)) continue
+      const nextCost = currentCost + distanceBetween(node, next)
       if (nextCost >= (costs.get(nextKey) ?? Infinity)) continue
       costs.set(nextKey, nextCost)
       cameFrom.set(nextKey, nodeKey)
       heapPush(open, { ...next, f: nextCost + heuristic(next) })
     }
   }
-  if (!reached) return null
+  if (!reached) {
+    transitFailure = '현재 선적 차량과 시설을 피하는 이동 경로를 찾지 못했습니다.'
+    return null
+  }
 
   const nodes = [endNode]
   let cursor = endKey
@@ -838,17 +974,33 @@ function planSafeRoute(vehicle, start, end) {
     for (let part = 1; part <= steps; part += 1) {
       const fraction = part / steps
       const point = { xMm: a.xMm + (b.xMm - a.xMm) * fraction, zMm: a.zMm + (b.zMm - a.zMm) * fraction }
-      if (directProblem(point)) return null
+      const problem = directProblem(point)
+      if (problem) { transitFailure = transitProblemLabel(problem); return null }
       sampled.push(point)
     }
   }
   return sampled
 }
 
+function transitProblemLabel(problem) {
+  return ({ CASING: '중앙 케이싱 안전구역과 겹칩니다.', OUTSIDE_DECK: '차량 외곽이 갑판 경계를 벗어납니다.',
+    WALL_CLEARANCE: '외벽 안전거리가 부족합니다.', HEIGHT: '구역 높이 제한을 초과합니다.',
+    COLLISION: '선적 차량과 충돌합니다.', GAP: '다른 차량과의 안전거리가 부족합니다.',
+    OBSTACLE: '갑판 시설과 겹칩니다.', EXCLUSION: '제한구역과 겹칩니다.' })[problem] ?? `이동 제약을 확인해야 합니다. (${problem})`
+}
+
 function buildTransitRoute(vehicle, direction) {
-  if (rampState.value !== 'OPEN' || rampBusy.value || vehicleAnimationActive.value) return null
+  transitFailure = ''
+  if (rampState.value !== 'OPEN' || rampBusy.value || vehicleAnimationActive.value) {
+    transitFailure = '램프 개방 완료 후 차량 이동을 시작해 주세요.'
+    return null
+  }
   const ramp = ferry?.userData?.ramp
-  if (!ramp || vehicle.widthMm + 1200 > ramp.userData.widthMm) return null
+  if (!ramp) { transitFailure = '램프 모델 정보를 확인할 수 없습니다.'; return null }
+  if (vehicle.widthMm + 1200 > ramp.userData.widthMm) {
+    transitFailure = '차량 폭과 양쪽 안전거리의 합이 램프 폭을 초과합니다.'
+    return null
+  }
   const deckBow = props.dimensions.deckLengthMm / 2
   const entry = {
     xMm: deckBow - vehicle.lengthMm / 2 - 650,
@@ -867,14 +1019,14 @@ function buildTransitRoute(vehicle, direction) {
     const point = { xMm: entry.xMm + distance * fraction, zMm: 0 }
     // 갑판 안쪽의 진입 통로는 다른 차량·케이싱을 검사하고, 선수 이동구역만 통과 허용한다.
     if (point.xMm <= localMaxX + 1) {
-      const problem = validatePreviewPlacement({ ...vehicle, ...point, rotationDeg: 0 }, placements.value.filter(item => item.id !== vehicle.id), {
+      const problem = validatePreviewPlacement({ ...vehicle, ...point, rotationDeg: 0 }, transitOthers(vehicle), {
         casing: props.casing,
         exclusions: props.exclusions,
         loadingZones: [],
         dimensions: props.dimensions,
         allowTransitZones: true,
       })
-      if (problem) return null
+      if (problem) { transitFailure = transitProblemLabel(problem); return null }
     }
     corridor.push(point)
   }
@@ -894,6 +1046,7 @@ function paintAnimatedVehicle(id, item) {
   if (!override) return
   const mesh = meshes.get(id)
   if (mesh) {
+    mesh.userData.boardingOpacity = null
     mesh.position.set(override.xMm / 1000, FERRY_CONFIG.deckSurfaceY + 0.034, override.zMm / 1000)
     mesh.visible = showVehicles.value
     mesh.traverse(child => {
@@ -905,11 +1058,20 @@ function paintAnimatedVehicle(id, item) {
       }
     })
   }
-  const surface = vehicleWeightSurfaces.get(id)
-  if (surface) updateVehicleWeightSurfacePosition(surface, { ...item, xMm: override.xMm, zMm: override.zMm })
   const outline = sequenceHighlightGroup?.children.find(child => child.userData.vehicleId === id)
-  if (outline) outline.position.set(override.xMm / 1000, 0.075, override.zMm / 1000)
+  if (outline) {
+    outline.position.x = override.xMm / 1000
+    outline.position.z = override.zMm / 1000
+  }
   render()
+}
+
+function checkSelectedTransit(flow) {
+  if (!current.value) return
+  const route = buildTransitRoute(current.value, flow)
+  feedback.value = route
+    ? '현재 배치 기준으로 이동 경로를 확인했습니다. DB 상태는 변경하지 않았습니다.'
+    : transitFailure || '이동 경로를 확인할 수 없습니다.'
 }
 
 function animateVehicleAlongRoute(vehicle, route, flow) {
@@ -924,6 +1086,31 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
   const totalLength = distances.at(-1) ?? 0
   if (totalLength <= 0) return Promise.resolve(false)
   vehicleAnimationActive.value = true
+  // 승선 중에는 배정 위치에 반투명 차량을 남겨 도착 위치를 보여 준다.
+  let destinationGhost = null
+  if (flow === 'BOARDING' && scene && showVehicles.value) {
+    destinationGhost = createVehicle(vehicle)
+    if (destinationGhost) {
+      destinationGhost.scale.setScalar(VEHICLE_DISPLAY_SCALE)
+      destinationGhost.position.set(vehicle.xMm / 1000, FERRY_CONFIG.deckSurfaceY + 0.034, vehicle.zMm / 1000)
+      destinationGhost.traverse(child => {
+        if (!child.isMesh || !child.material) return
+        const materials = [].concat(child.material).map(material => {
+          const ghost = material.clone()
+          ghost.transparent = true
+          ghost.opacity = 0.45
+          ghost.depthWrite = false
+          return ghost
+        })
+        child.material = Array.isArray(child.material) ? materials : materials[0]
+      })
+      scene.add(destinationGhost)
+    }
+  }
+  const removeGhost = () => {
+    if (destinationGhost) disposeVehicle(destinationGhost)
+    destinationGhost = null
+  }
   const startedAt = performance.now()
   const duration = Math.max(2400, Math.min(9000, totalLength / 1000 * 350)) / (demoMode.value ? demoSpeed.value : 1)
   const item = placements.value.find(candidate => candidate.id === vehicle.id) ?? vehicle
@@ -931,6 +1118,7 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
     activeVehicleResolve = resolve
     const frame = timestamp => {
       if (componentUnmounted) {
+        removeGhost()
         vehicleAnimationFrame = 0
         vehicleAnimationActive.value = false
         activeVehicleResolve = null
@@ -957,6 +1145,7 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
         return
       }
       vehicleAnimationFrame = 0
+      removeGhost()
       animationOverrides.delete(vehicle.id)
       vehicleAnimationActive.value = false
       if (demoMode.value && flow === 'UNLOADING') {
@@ -981,18 +1170,29 @@ function demoSnapshot() {
 }
 
 async function runDemoStep(flow) {
-  if (!demoMode.value) {
+  if (!demoMode.value || demoPreparing.value || vehicleAnimationActive.value) {
     feedback.value = '먼저 시연 모드를 켜 주세요.'
     return false
   }
-  if (rampState.value !== 'OPEN') {
-    feedback.value = '차량 승하선 전에 램프를 완전히 개방해 주세요.'
-    return false
+  demoPreparing.value = true
+  try {
+    if (rampState.value === 'CLOSED' && !animateRamp(true)) return false
+    while (!componentUnmounted && rampBusy.value) {
+      await new Promise(resolve => window.setTimeout(resolve, 50))
+    }
+    if (componentUnmounted || rampState.value !== 'OPEN') return false
+  } finally {
+    demoPreparing.value = false
   }
+  const before = demoSnapshot()
   demoFlow.value = flow
+  // 하선만 먼저 시연할 때는 복사된 시연 차량을 승선 완료 상태로 준비한다.
+  if (flow === 'UNLOADING' && !demoBoardedIds.value.size && !demoUnloadedIds.value.size && !demoHistory.value.length) {
+    demoBoardedIds.value = new Set(placements.value.map(item => item.id))
+  }
   const vehicle = flow === 'BOARDING' ? nextBoardingVehicle() : nextUnloadingVehicle()
   if (!vehicle) {
-    feedback.value = flow === 'BOARDING' ? '시연할 승선 차량이 없습니다.' : '시연할 하선 차량이 없습니다.'
+    feedback.value = '시연할 차량이 없습니다. 시연 초기화 후 다시 시작해 주세요.'
     return false
   }
   if (orderValue(vehicle, flow === 'BOARDING' ? 'loadingOrder' : 'unloadingOrder') == null) {
@@ -1001,10 +1201,14 @@ async function runDemoStep(flow) {
   }
   const route = buildTransitRoute(vehicle, flow)
   if (!route) {
-    feedback.value = '차량 폭 또는 갑판 통로를 확인할 수 없어 이동 시연을 중단했어요.'
+    feedback.value = transitFailure || '이동 경로를 확인할 수 없어 진행을 중단했어요.'
     return false
   }
-  demoHistory.value.push(demoSnapshot())
+  demoHistory.value.push(before)
+  if (demoVoice.value) {
+    const plate = String(vehicle.plate ?? '차량').split('').join(' ')
+    demoTts.enqueue(`${flow === 'BOARDING' ? '승선' : '하선'} 순서 ${orderValue(vehicle, flow === 'BOARDING' ? 'loadingOrder' : 'unloadingOrder')}번, 차량번호 ${plate}입니다.`)
+  }
   feedback.value = flow === 'BOARDING' ? `${vehicle.plate ?? '차량'} 승선 시연 중` : `${vehicle.plate ?? '차량'} 하선 시연 중`
   const success = await animateVehicleAlongRoute(vehicle, route, flow)
   if (!success) return false
@@ -1033,6 +1237,28 @@ function toggleAutoPlay(flow) {
   void playAuto(flow)
 }
 
+// 시연 차량을 순서대로 승선시킨 뒤 같은 차량을 하선시킨다.
+async function toggleFullDemo() {
+  if (autoPlaying.value) {
+    autoPlaying.value = ''
+    return
+  }
+  autoPlaying.value = 'FULL'
+  for (const flow of ['BOARDING', 'UNLOADING']) {
+    while (autoPlaying.value === 'FULL' && demoMode.value && !componentUnmounted) {
+      const next = flow === 'BOARDING' ? nextBoardingVehicle() : nextUnloadingVehicle()
+      if (!next) break
+      if (!await runDemoStep(flow)) {
+        autoPlaying.value = ''
+        return
+      }
+      await new Promise(resolve => { autoPlayTimer = window.setTimeout(resolve, 300) })
+      autoPlayTimer = 0
+    }
+  }
+  if (autoPlaying.value === 'FULL') autoPlaying.value = ''
+}
+
 function undoDemoStep() {
   if (!demoHistory.value.length || vehicleAnimationActive.value) return
   const previous = demoHistory.value.pop()
@@ -1048,8 +1274,8 @@ function undoDemoStep() {
 function resetDemo() {
   if (vehicleAnimationActive.value) return
   autoPlaying.value = ''
-  demoFlow.value = ''
-  demoBoardedIds.value = new Set(placements.value.filter(item => item.status === 'LOADED').map(item => item.id))
+  demoFlow.value = 'BOARDING'
+  demoBoardedIds.value = new Set()
   demoUnloadedIds.value = new Set()
   demoHistory.value = []
   animationOverrides.clear()
@@ -1060,15 +1286,18 @@ function resetDemo() {
 function setDemoMode(enabled) {
   if (vehicleAnimationActive.value || rampBusy.value) return
   demoMode.value = enabled
-  demoFlow.value = ''
-  demoBoardedIds.value = enabled
-    ? new Set(placements.value.filter(item => item.status === 'LOADED').map(item => item.id))
-    : new Set()
+  demoFlow.value = enabled ? 'BOARDING' : ''
+  demoBoardedIds.value = new Set()
+  if (enabled) {
+    editing.value = false
+    moveModeActive.value = false
+  }
   demoUnloadedIds.value = new Set()
   demoHistory.value = []
   autoPlaying.value = ''
-  feedback.value = enabled ? '시연 모드 · 실제 DB와 운영 API는 변경되지 않습니다.' : ''
+  feedback.value = ''
   updateVehicles()
+  if (!enabled && !props.sample) void syncOperationalRamp()
 }
 
 async function playConfirmedBoarding(vehicleId) {
@@ -1088,33 +1317,43 @@ async function playConfirmedBoarding(vehicleId) {
   return animateVehicleAlongRoute(vehicle, route, 'BOARDING')
 }
 
+function holdForUnloading(vehicleId) {
+  const id = String(vehicleId)
+  const vehicle = placements.value.find(item => item.id === id)
+  if (!vehicle || vehicle.status !== 'LOADED' || heldUnloads.has(id) || vehicleAnimationActive.value || !resolvePlacementPosition(vehicle)) return false
+  heldUnloads.set(id, { ...vehicle })
+  return true
+}
+
+function cancelHeldUnloading(vehicleId) {
+  heldUnloads.delete(String(vehicleId))
+}
+
 async function playConfirmedUnloading(vehicleId) {
-  const vehicle = placements.value.find(item => item.id === String(vehicleId))
-  if (!vehicle) return false
-  if (rampState.value !== 'OPEN') {
-    placements.value = placements.value.filter(item => item.id !== vehicle.id)
-    feedback.value = '백엔드 하선 완료를 반영했어요. 램프가 닫혀 있어 애니메이션은 생략했어요.'
+  const id = String(vehicleId)
+  const vehicle = heldUnloads.get(id)
+  if (!vehicle || componentUnmounted) { heldUnloads.delete(id); return false }
+  if (!placements.value.some(item => item.id === id)) placements.value = [...placements.value, vehicle]
+  try {
+    if (rampState.value !== 'OPEN') {
+      feedback.value = '백엔드 하선 완료를 반영했어요. 램프가 닫혀 있어 애니메이션은 생략했어요.'
+      return false
+    }
+    const route = buildTransitRoute(vehicle, 'UNLOADING')
+    if (!route) {
+      feedback.value = '백엔드 하선 완료를 반영했어요. 안전한 이동 경로가 없어 애니메이션은 생략했어요.'
+      return false
+    }
+    return await animateVehicleAlongRoute(vehicle, route, 'UNLOADING')
+  } finally {
+    heldUnloads.delete(id)
+    confirmedUnloadedIds.value = new Set([...confirmedUnloadedIds.value, id])
+    placements.value = placements.value.filter(item => item.id !== id)
     updateVehicles()
-    return false
   }
-  const route = buildTransitRoute(vehicle, 'UNLOADING')
-  if (!route) {
-    placements.value = placements.value.filter(item => item.id !== vehicle.id)
-    feedback.value = '백엔드 하선 완료를 반영했어요. 안전한 이동 경로가 없어 애니메이션은 생략했어요.'
-    updateVehicles()
-    return false
-  }
-  const success = await animateVehicleAlongRoute(vehicle, route, 'UNLOADING')
-  if (success) placements.value = placements.value.filter(item => item.id !== vehicle.id)
-  return success
 }
 
 function syncVehicleList(list) {
-  const incomingIds = new Set(list.map(item => item.id))
-  const loadedToRemove = placements.value.filter(item => item.status === 'LOADED' && !incomingIds.has(item.id))
-  if (loadedToRemove.length) {
-    confirmedUnloadedIds.value = new Set([...confirmedUnloadedIds.value, ...loadedToRemove.map(item => item.id)])
-  }
 
   const nextPlacements = list.flatMap(vehicle => {
     const position = vehicle.placement
@@ -1122,7 +1361,12 @@ function syncVehicleList(list) {
     const existing = placements.value.find(item => item.id === vehicle.id)
     return [{ ...existing, ...vehicle, ...position, rotationDeg: 0, id: vehicle.id }]
   })
-  for (const item of loadedToRemove) nextPlacements.push({ ...item, status: 'UNLOADED_PENDING' })
+  // 조회 결과가 먼저 바뀌어도 처리 중인 차량의 승인 좌표는 유지한다.
+  for (const [id, item] of heldUnloads) {
+    const index = nextPlacements.findIndex(row => row.id === id)
+    if (index >= 0) nextPlacements[index] = item
+    else nextPlacements.push(item)
+  }
 
   const newlyBoarded = list.filter(item => item.status === 'LOADED' && lastSyncedStatuses.get(item.id) !== 'LOADED')
   lastSyncedStatuses = new Map(list.map(item => [item.id, item.status]))
@@ -1135,7 +1379,6 @@ function syncVehicleList(list) {
   if (demoMode.value) return
   queueMicrotask(async () => {
     for (const item of newlyBoarded) await playConfirmedBoarding(item.id)
-    for (const item of loadedToRemove) await playConfirmedUnloading(item.id)
   })
 }
 
@@ -1147,6 +1390,13 @@ function initialPlacements() {
       : []
   })
 }
+
+function placementSignature(items) {
+  return JSON.stringify(items.map(item => [item.id, item.xMm, item.zMm, Boolean(item.locked)])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0]))))
+}
+const placementDirty = computed(() => !demoMode.value &&
+  placementSignature(placements.value) !== placementSignature(initialPlacements()))
 
 function apply(next) {
   undoStack.value.push(placements.value)
@@ -1201,7 +1451,7 @@ onMounted(() => {
     return
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
   renderer.domElement.addEventListener('pointerdown', rememberPointer)
@@ -1218,7 +1468,7 @@ onMounted(() => {
   const light = new DirectionalLight(0xffffff, 1.8)
   light.position.set(-18, 42, 28)
   light.castShadow = true
-  light.shadow.mapSize.set(2048, 2048)
+  light.shadow.mapSize.set(1024, 1024)
   light.shadow.camera.left = light.shadow.camera.bottom = -40
   light.shadow.camera.right = light.shadow.camera.top = 40
   light.shadow.camera.far = 120
@@ -1245,6 +1495,7 @@ onMounted(() => {
   scene.add(deckPlane)
 
   buildFerry()
+  if (!props.sample) void syncOperationalRamp()
   fitView(false)
   sequenceHighlightGroup = new Group()
   sequenceHighlightGroup.name = 'BOARDING_UNLOADING_SEQUENCE_HIGHLIGHTS'
@@ -1255,6 +1506,7 @@ onMounted(() => {
   observer = new ResizeObserver(resize)
   observer.observe(host.value)
   resize()
+  if (props.sample) setDemoMode(true)
 })
 
 watch(normalizedVehicles, list => {
@@ -1267,9 +1519,16 @@ watch(normalizedVehicles, list => {
 }, { immediate: true })
 
 watch([placements, showVehicles, demoMode, demoFlow, demoBoardedIds, demoUnloadedIds], updateVehicles)
-watch(showWeightSurfaces, visible => {
-  for (const surface of vehicleWeightSurfaces.values()) surface.visible = visible
+watch(showWeightSurfaces, () => {
+  syncVehicleDeckPads()
   render()
+})
+watch(() => props.operationalRampOpen, open => {
+  if (!open) departureClosing = false
+  if (!props.sample) void syncOperationalRamp()
+}, { immediate: true })
+watch(vehicleAnimationActive, active => {
+  if (!active && !props.sample) void syncOperationalRamp()
 })
 watch(showRoof, visible => {
   setCoveredDeckVisible(ferry, visible)
@@ -1279,6 +1538,13 @@ watch(showRoof, visible => {
 
 watch(() => sceneGeometryKey(props.dimensions, props.casing), () => {
   if (!scene) return
+  if (rampAnimationFrame) {
+    cancelAnimationFrame(rampAnimationFrame)
+    rampAnimationFrame = 0
+    rampBusy.value = false
+    rampState.value = props.sample ? (rampState.value === 'OPENING' ? 'OPEN' : 'CLOSED')
+      : (props.operationalRampOpen && !departureClosing ? 'OPEN' : 'CLOSED')
+  }
   buildFerry()
   deckPlane.geometry.dispose()
   deckPlane.geometry = new PlaneGeometry(
@@ -1302,6 +1568,7 @@ watch([current, activeSelectedId], () => {
 }, { immediate: true })
 
 onBeforeUnmount(() => {
+  demoTts.stop()
   componentUnmounted = true
   autoPlaying.value = ''
   if (autoPlayTimer) window.clearTimeout(autoPlayTimer)
@@ -1310,6 +1577,7 @@ onBeforeUnmount(() => {
   activeVehicleResolve?.(false)
   activeVehicleResolve = null
   if (pulseAnimationFrame) cancelAnimationFrame(pulseAnimationFrame)
+  if (pendingRenderFrame) cancelAnimationFrame(pendingRenderFrame)
   if (completedTimer) window.clearTimeout(completedTimer)
   observer?.disconnect()
   renderer?.domElement.removeEventListener('pointerdown', rememberPointer)
@@ -1319,16 +1587,17 @@ onBeforeUnmount(() => {
   renderer?.domElement.removeEventListener('pointercancel', finishVehicleDrag)
   controls?.dispose()
   for (const vehicle of meshes.values()) disposeVehicle(vehicle)
-  for (const surface of vehicleWeightSurfaces.values()) disposeVehicleWeightSurface(surface)
-  vehicleWeightSurfaces.clear()
+  for (const pad of vehicleDeckPads.values()) disposeVehicleWeightSurface(pad)
   disposeFerry(ferry)
   for (const child of [...(scene?.children ?? [])]) disposeObject(child)
   meshes.clear()
+  vehicleDeckPads.clear()
   renderer?.dispose()
   renderer?.domElement.remove()
 })
 
-defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
+defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, cancelHeldUnloading,
+  closeRampForDeparture, resumeOperationalRamp })
 </script>
 
 <template>
@@ -1347,6 +1616,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
             <span>보기 모드</span>
           </button>
           <button
+            v-if="!sample && !demoMode && !readOnly"
             type="button"
             role="tab"
             :aria-selected="editing"
@@ -1373,14 +1643,9 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
           </button>
         </label>
         <label class="rw-toggle-label">
-          <span>중량 표시</span>
-          <button
-            type="button"
-            role="switch"
-            :aria-checked="showWeightSurfaces"
-            :class="['rw-switch', { 'is-on': showWeightSurfaces }]"
-            @click="showWeightSurfaces = !showWeightSurfaces"
-          >
+          <span>중량 바닥 표시</span>
+          <button type="button" role="switch" aria-label="중량 바닥 표시" :aria-checked="showWeightSurfaces"
+            :class="['rw-switch', { 'is-on': showWeightSurfaces }]" @click="showWeightSurfaces = !showWeightSurfaces">
             <span class="rw-switch-thumb" />
           </button>
         </label>
@@ -1398,7 +1663,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
         </label>
       </div>
 
-      <div class="rw-toolbar-right">
+      <div v-if="!sample && !demoMode && !readOnly" class="rw-toolbar-right">
         <button
           type="button"
           class="rw-history-btn"
@@ -1417,22 +1682,24 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
           <VIcon icon="mdi-redo" size="17" />
           <span>다시 실행</span>
         </button>
-        <button v-if="dimensions && !sample" type="button" class="rw-history-btn" @click="restorePlacements">
+        <button v-if="dimensions" type="button" class="rw-history-btn" @click="restorePlacements">
           <VIcon icon="mdi-backup-restore" size="17" /><span>조회 배치 복구</span>
         </button>
-        <button v-if="dimensions && !sample" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !editing || !placements.length" @click="emit('save-placement', placements.map(item => ({ ...item })))">
+        <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !editing || !placements.length" @click="emit('save-placement', placements.map(item => ({ ...item })))">
           <VIcon icon="mdi-content-save-outline" size="17" /><span>{{ busy ? '처리 중' : '배치 저장' }}</span>
         </button>
-        <button v-if="dimensions && !sample" type="button" class="rw-history-btn" :disabled="busy || !plan?.id || plan.status !== 'DRAFT'" @click="emit('validate-placement')">
+        <button v-if="dimensions" type="button" class="rw-history-btn" :disabled="busy || placementDirty || !plan?.id || plan.status !== 'DRAFT'" @click="emit('validate-placement')">
           <VIcon icon="mdi-shield-check-outline" size="17" /><span>배치 검증</span>
         </button>
-        <button v-if="dimensions && !sample" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !canApprove || plan?.status !== 'DRAFT'" @click="emit('approve-placement')">
+        <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || placementDirty || !plan?.id || plan?.status !== 'DRAFT'" @click="emit('approve-placement')">
           <VIcon icon="mdi-check" size="17" /><span>배치 확정</span>
         </button>
       </div>
+      <span v-if="placementDirty" class="rw-operation-hint" role="status">변경된 배치를 먼저 저장해 주세요.</span>
+      <span v-else-if="dimensions && plan?.id && plan.status === 'DRAFT' && !canApprove && !busy" class="rw-operation-hint" role="status">배치 확정을 누르면 안전 검증 후 승인합니다.</span>
     </div>
 
-    <section v-if="!sample" class="rw-operations-panel" aria-label="램프 및 승하선 관제">
+    <section v-if="!readOnly" class="rw-operations-panel" aria-label="램프 및 승하선 관제">
       <div class="rw-ramp-actions">
         <div class="rw-ramp-state" :class="'is-' + rampState.toLowerCase()">
           <span class="rw-state-dot" />
@@ -1441,27 +1708,32 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
         <button
           type="button"
           class="rw-history-btn rw-ramp-btn"
-          :disabled="rampBusy || vehicleAnimationActive"
+          :disabled="(!sample && !demoMode) || rampBusy || vehicleAnimationActive"
           @click="toggleRamp"
         >
           <VIcon :icon="rampState === 'OPEN' ? 'mdi-arrow-collapse-up' : 'mdi-arrow-expand-down'" size="18" />
-          <span>{{ rampState === 'OPEN' ? '램프 폐쇄' : rampState === 'CLOSED' ? '램프 개방' : '램프 이동 중' }}</span>
+          <span>{{ !sample && !demoMode ? '운항 상태 연동' : rampState === 'OPEN' ? '램프 폐쇄' : rampState === 'CLOSED' ? '램프 개방' : '램프 이동 중' }}</span>
         </button>
         <span v-if="vehicleAnimationActive" class="rw-operation-hint">차량 이동 중에는 램프를 조작할 수 없어요.</span>
       </div>
 
       <div class="rw-demo-controls">
-        <label class="rw-demo-toggle">
-          <input type="checkbox" :checked="demoMode" :disabled="vehicleAnimationActive || rampBusy" @change="setDemoMode($event.target.checked)" />
-          <span>승하선 시연 모드</span>
-        </label>
-        <span v-if="demoMode" class="rw-demo-safety">시연 데이터 · 실제 DB와 운영 API를 변경하지 않습니다</span>
+        <button v-if="!demoMode" type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || rampBusy || !placements.length" @click="setDemoMode(true)">
+          승하선 시연 시작
+        </button>
+        <span v-if="demoMode" class="rw-demo-safety">시연 모드 · 승선과 하선 동작을 재생할 수 있어요</span>
         <template v-if="demoMode">
-          <button type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || rampState !== 'OPEN'" @click="runDemoStep('BOARDING')">
-            <VIcon icon="mdi-tray-arrow-down" size="17" /><span>승선 인식 시연</span>
+          <button type="button" class="rw-history-btn rw-ramp-btn" @click="toggleFullDemo">
+            {{ autoPlaying === 'FULL' ? '전체 시연 중지' : '승선 → 하선 전체 시연' }}
           </button>
-          <button type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || rampState !== 'OPEN'" @click="runDemoStep('UNLOADING')">
-            <VIcon icon="mdi-tray-arrow-up" size="17" /><span>하선 인식 시연</span>
+          <button type="button" class="rw-history-btn" :aria-pressed="demoVoice" @click="demoVoice = !demoVoice; demoTts.setMuted(!demoVoice)">
+            {{ demoVoice ? '시연 음성 끄기' : '시연 음성 켜기' }}
+          </button>
+          <button type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="runDemoStep('BOARDING')">
+            <VIcon icon="mdi-tray-arrow-down" size="17" /><span>승선 한 대씩 시작</span>
+          </button>
+          <button type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="runDemoStep('UNLOADING')">
+            <VIcon icon="mdi-tray-arrow-up" size="17" /><span>하선 한 대씩 시작</span>
           </button>
           <button type="button" class="rw-history-btn" @click="toggleAutoPlay('BOARDING')">
             {{ autoPlaying === 'BOARDING' ? '승선 자동 재생 중지' : '승선 자동 재생' }}
@@ -1474,9 +1746,11 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
           </div>
           <button type="button" class="rw-history-btn" :disabled="!demoHistory.length || vehicleAnimationActive" @click="undoDemoStep">1단계 취소</button>
           <button type="button" class="rw-history-btn" :disabled="vehicleAnimationActive" @click="resetDemo">시연 초기화</button>
+          <button type="button" class="rw-history-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="sample ? emit('exit-demo') : setDemoMode(false)">시연 종료</button>
         </template>
       </div>
 
+      <p v-if="demoMode && feedback" class="rw-demo-feedback" role="status">{{ feedback }}</p>
       <div class="rw-operation-summary">
         <span>승선 <strong>{{ demoMode ? demoBoardedIds.size : placements.filter(item => item.status === 'LOADED').length }}</strong> / {{ orderedBoardingTotal }}대</span>
         <span>하선 <strong>{{ demoMode ? demoUnloadedIds.size : confirmedUnloadedIds.size }}</strong> / {{ orderedUnloadingTotal }}대</span>
@@ -1488,7 +1762,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
     <div v-if="!unavailable" class="rw-canvas-stage" :class="{ 'is-move-cursor': moveModeActive, 'is-editing': editing }">
       <div ref="host" class="rw-canvas-host" aria-label="선박 차량 적재 3D 뷰어" />
 
-      <div v-if="feedback" class="rw-toast-notice" role="status">
+      <div v-if="feedback && !demoMode" class="rw-toast-notice" role="status">
         {{ feedback }}
       </div>
 
@@ -1539,8 +1813,17 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
         <p>Three.js 좌표축 · X 선미→선수 · Y 갑판 위쪽 · Z 좌현→우현</p>
         <template v-if="dimensions?.stern40">
           <p>STERN_40 DB 좌표축 · X 횡방향 · Y 높이 · Z 선수→선미</p>
-          <p>노란색은 주차 금지 구역, 붉은색은 케이싱 안전구역, 회색 선은 선미 높이 제한 경계입니다.</p>
-          <p>반투명 상부 갑판은 위치 확인용 개략 표시입니다. 바닥 높이와 두께는 미확정이며, 선미 3,000 mm는 차량 높이 제한입니다.</p>
+          <p>빨간 테두리는 주차 금지 구역과 케이싱 안전구역, 회색 선은 선미 높이 제한 경계입니다.</p>
+          <p v-for="zone in dimensions.layout?.restricted_zones ?? []" :key="zone.id">
+            ⛔ {{ zone.id === 'BOW_MOVEMENT_ZONE' ? '승하선 이동·회전 공간' : (zone.name ?? '배치 제한구역') }}
+            <template v-if="Number(zone.z_max_mm) > Number(zone.z_min_mm)">
+              · 도면상 길이 {{ (Number(zone.z_max_mm) - Number(zone.z_min_mm)).toLocaleString('ko-KR') }} mm
+            </template>
+          </p>
+          <p>차량·화물 적재는 승인된 화물적재고박지침서를 확인해 주세요.
+            <a href="https://www.law.go.kr/법령/선박안전법/제39조" target="_blank" rel="noopener noreferrer">선박안전법 제39조</a>
+          </p>
+          <p>노란색은 높이 제한 구역입니다. 별도 제한이 없는 구역은 색상을 표시하지 않습니다. 상부 갑판은 위치 확인용 표시입니다. 실제 바닥 높이와 두께는 미확정이며, 선미 3,000 mm는 차량 높이 제한입니다. 차량을 보려면 천장 표시를 꺼 주세요.</p>
           <p v-for="zone in dimensions.heightZones" :key="zone.id">
             {{ zone.name }} · 주차구간 {{ Math.round(zone.share_percent) }}% · 최대 {{ Number(zone.max_height_mm).toLocaleString('ko-KR') }} mm
           </p>
@@ -1588,6 +1871,16 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
             </strong>
           </div>
 
+          <div class="rw-info-item">
+            <span class="rw-info-label">차량 높이</span>
+            <strong class="rw-info-value">{{ formatMm(selectedVehicle.heightMm) }}</strong>
+          </div>
+
+          <div class="rw-info-item">
+            <span class="rw-info-label">배치 구역 높이 제한</span>
+            <strong class="rw-info-value">{{ formatMm(selectedHeightLimit) }}</strong>
+          </div>
+
           <div class="rw-info-divider" aria-hidden="true" />
 
           <div class="rw-info-item">
@@ -1608,6 +1901,10 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
         </div>
       </div>
 
+      <div v-if="!demoMode" class="rw-selected-actions">
+        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy" @click="checkSelectedTransit('BOARDING')">승선 경로 확인</button>
+        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy" @click="checkSelectedTransit('UNLOADING')">하선 경로 확인</button>
+      </div>
       <div v-if="editing" class="rw-selected-actions">
         <button
           type="button"
@@ -1631,14 +1928,57 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading })
     </div>
 
     <footer class="rw-bottom-legend">
+      <p v-if="currentMoments">
+        현재 배치 참고 모멘트 · 횡 {{ momentFormatter.format(currentMoments.transverse) }} kg·m · 종 {{ momentFormatter.format(currentMoments.longitudinal) }} kg·m
+      </p>
       <div class="rw-legend-line">
-        <strong class="rw-legend-head">차량 및 점유 바닥 중량</strong>
-        <span v-for="level in DECK_WEIGHT_LEGEND" :key="level.color" class="rw-legend-item">
-          <i class="rw-swatch" :style="{ background: level.color }" /> {{ level.label }}
+        <strong class="rw-legend-head">실측 중량별 점유 바닥:</strong>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #BFDBFE; border-color: #93C5FD;" />
+          경량 (&lt;5t #BFDBFE)
+        </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #60A5FA; border-color: #3B82F6;" />
+          중량 (5~&lt;10t #60A5FA)
+        </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #2563EB; border-color: #1D4ED8;" />
+          고중량 (10~&lt;17t #2563EB)
+        </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #1D4ED8; border-color: #1E3A8A;" />
+          초고중량 (≥17t #1D4ED8)
+        </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #94A3B8;" />
+          계근 미확인
         </span>
       </div>
 
-      <p>차량 직사각형 80% · 점유 바닥 100% · 색상은 중량 구분이며 허용 하중 비율이 아닙니다.</p>
+      <div class="rw-legend-line">
+        <strong class="rw-legend-head">Three.js 차량 중량:</strong>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #FFFFFF; border-color: #CBD5E1;" />
+          일반 (&lt;5t #FFFFFF)
+        </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #FCA5A5; border-color: #F87171;" />
+          중량 (5~&lt;10t #FCA5A5)
+        </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #EF4444; border-color: #DC2626;" />
+          고중량 (10~&lt;17t #EF4444)
+        </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #991B1B; border-color: #7F1D1D;" />
+          초고중량 (≥17t #991B1B)
+        </span>
+        <span class="rw-legend-item">
+          <i class="rw-swatch" style="background: #94A3B8;" />
+          계근 미확인
+        </span>
+      </div>
+      <p>차량 외형 80% · 실제 점유 바닥 100% · 색상은 실측 중량이며 허용 하중 비율이 아닙니다.</p>
     </footer>
   </section>
 </template>

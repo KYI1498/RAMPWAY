@@ -40,8 +40,19 @@
   width: 100%;
   align-items: center;
   justify-content: space-between;
+  text-align: left;
+  gap: 12px;
   padding: 0 14px;
   cursor: pointer;
+}
+.ui-dropdown__trigger > span:first-child {
+  min-width: 0;
+  text-align: left;
+}
+.ui-dropdown__trigger > span:last-child {
+  flex: 0 0 auto;
+  margin-left: auto;
+  text-align: right;
 }
 .ui-dropdown__menu {
   position: absolute;

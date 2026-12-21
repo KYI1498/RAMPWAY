@@ -19,7 +19,7 @@ class FakeTrial:
     def __init__(self):
         self.capture = None
         self.worker = None
-        self.detector = self.reader = self.retry_reader = None
+        self.detector = self.reader = None
         self.running = False
 
     def open_camera(self):
@@ -46,6 +46,20 @@ class FakeTrial:
 
 
 class ApiTests(unittest.TestCase):
+    def test_camera_source_setting_does_not_override_environment(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        import app
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, '.env').write_text('RAMPWAY_CAMERA_SOURCE=http://example.test/video\n', encoding='utf-8')
+            with patch.object(app, 'ROOT', Path(tmp)), patch.dict(os.environ, {}, clear=True):
+                app.load_database_env()
+                self.assertEqual(os.environ['RAMPWAY_CAMERA_SOURCE'], 'http://example.test/video')
+                os.environ['RAMPWAY_CAMERA_SOURCE'] = 'http://override.test/video'
+                app.load_database_env()
+                self.assertEqual(os.environ['RAMPWAY_CAMERA_SOURCE'], 'http://override.test/video')
+
     def setUp(self):
         self.trial = FakeTrial()
         self.service = CameraService(self.trial)
@@ -66,7 +80,7 @@ class ApiTests(unittest.TestCase):
         with self.client as client:
             response = client.get('/api/ai/models/status', headers={'Origin': 'http://localhost:5174'})
             self.assertEqual(response.headers['access-control-allow-origin'], 'http://localhost:5174')
-            self.assertEqual(response.json(), {'detectorLoaded': False, 'ocrLoaded': False, 'retryOcrLoaded': False})
+            self.assertEqual(response.json(), {'detectorLoaded': False, 'ocrLoaded': False})
             self.assertNotIn('access-control-allow-origin', client.get('/api/ai/health', headers={'Origin':'http://example.com'}).headers)
 
     def test_image_payload_validation_and_retry_routing(self):
@@ -81,10 +95,7 @@ class ApiTests(unittest.TestCase):
                 response = client.post('/api/ai/plates/recognize', content=image.tobytes(), headers={'Content-Type':'image/jpeg'})
                 self.assertEqual(response.json(), {'plates':[]})
                 self.assertEqual(recognize.call_args.args[0].shape, (20, 40, 3))
-            with patch.object(self.service, 'recognize_image', return_value={'confirmed':False}) as retry:
-                response = client.post('/api/ai/plates/retry', content=image.tobytes(), headers={'Content-Type':'image/jpeg'})
-                self.assertFalse(response.json()['confirmed'])
-                self.assertTrue(retry.call_args.args[1])
+            self.assertEqual(client.post('/api/ai/plates/retry', content=image.tobytes(), headers={'Content-Type':'image/jpeg'}).status_code, 404)
 
     def test_multiple_camera_services_are_independent(self):
         camera1, camera3 = FakeTrial(), FakeTrial()

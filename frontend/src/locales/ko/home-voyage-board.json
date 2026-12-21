@@ -15,6 +15,7 @@
     "status": "운항정보",
     "planned": "오늘의 정기 시간표 기준이에요. 실시간 운항 상태는 확인되지 않았어요.",
     "unconfirmed": "미확정",
-    "pending": "상태 미확인"
+    "pending": "상태 미확인",
+    "allDates": "전체 운항일"
   }
 }

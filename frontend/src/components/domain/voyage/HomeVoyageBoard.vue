@@ -1,40 +1,38 @@
 <script setup>
-import { useButtonText } from '../../../composables/useButtonText'
-import { onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import LiveVoyageTable from './LiveVoyageTable.vue'
-import { usePagination } from '../../../composables/usePagination'
-import { listVoyageStatus } from '../../../services/catalogs'
-import { apiErrorMessage } from '../../../services/http'
+import UiTable from '../../ui/UiTable.vue'
+import { sampleVoyage } from '../../../constants/sample-voyage'
 
 const { t } = useI18n()
-const koreanDate = new Intl.DateTimeFormat('sv-SE', {
-  dateStyle: 'short',
-  timeZone: 'Asia/Seoul',
-}).format()
-const buttonText = useButtonText()
-const { content, isLoading, error, load } = usePagination(
-  ({ page }, signal) => listVoyageStatus({ date: koreanDate, page }, signal),
-)
-onMounted(load)
+const dateInKorea = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Seoul' })
+const displayedDate = ref(dateInKorea.format())
+const columns = computed(() => [
+  { key: 'vessel', label: t('voyage.vessel') },
+  { key: 'route', label: t('fare.route') },
+  { key: 'departure', label: t('voyage.departure') },
+  { key: 'arrival', label: t('voyage.arrival') },
+])
+const rows = computed(() => displayedDate.value === sampleVoyage.date
+  ? sampleVoyage.sailings.map(sailing => ({
+    ...sailing, vessel: sampleVoyage.vessel, route: `${sampleVoyage.from} → ${sampleVoyage.to}`,
+  }))
+  : [])
+let refreshTimer
+onMounted(() => {
+  refreshTimer = window.setInterval(() => { displayedDate.value = dateInKorea.format() }, 60000)
+})
+onBeforeUnmount(() => window.clearInterval(refreshTimer))
 </script>
 
 <template>
   <article class="info-panel home-voyage-board">
-    <header>
-      <h2 id="home-voyage-board-title">{{ t('homeVoyageBoard.title') }}</h2>
-      <RouterLink :to="{ name: 'voyage-status' }">
-        {{ buttonText('moreVoyages', 'homeVoyageBoard.more') }} <span aria-hidden="true">›</span>
-      </RouterLink>
-    </header>
-    <p class="home-voyage-note">{{ koreanDate }}</p>
-    <p v-if="isLoading" role="status">{{ t('supportPages.loading') }}</p>
-    <p v-else-if="error" role="alert">{{ apiErrorMessage(error, t('supportPages.error')) }}</p>
-    <p v-else-if="!content.length">{{ t('booking.noTrips') }}</p>
-    <LiveVoyageTable
-      v-else
-      :trips="content.slice(0, 4)"
-      labelled-by="home-voyage-board-title"
-    />
+    <header><h2>{{ t('homeVoyageBoard.title') }}</h2></header>
+    <p class="home-voyage-note"><time :datetime="displayedDate">{{ displayedDate }}</time></p>
+    <template v-if="rows.length">
+      <p class="home-voyage-note">{{ t('publicVoyage.sampleSchedule') }}</p>
+      <UiTable :columns="columns" :rows="rows" />
+    </template>
+    <p v-else>{{ t('publicVoyage.noScheduleToday') }}</p>
   </article>
 </template>

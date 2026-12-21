@@ -80,3 +80,6 @@
 .detection-overlay { position: absolute; inset: 0; pointer-events: none; padding: 12px; }
 .sample-vehicle-box { position: absolute; inset: 18% 29%; border: 2px solid #1769dc; }
 .sample-plate-box { position: absolute; inset: 66% 42% 25%; border: 2px solid #198a49; }
+
+.camera-results-layout { align-items: start; }
+.camera-results-layout .pagination { margin-top: 16px; }

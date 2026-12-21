@@ -1,11 +1,47 @@
-# 로컬 IDE 설정, 빌드 캐시 및 비밀 환경변수
+# Gradle 캐시 및 빌드 결과물
 .gradle/
+.gradle-*/
 build/
+out/
+
+# IDE 설정
 .idea/
 *.iml
+.vscode/
+
+# 환경변수 및 보안 설정
 .env
 .env.*
 *.[eE][nN][vV]
+!.env.example
+
+# Frontend
+node_modules/
+dist/
+.vite/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# 로그 및 임시 파일
+*.log
+*.tmp
+
+# 운영체제 생성 파일
+.DS_Store
+Thumbs.db
+
+# 문서 파일
 *.[mM][dD]
 *.[mM][aA][rR][kK][dD][oO][wW][nN]
+
+# DB 리소스
 /src/main/resources/db/
+/env_backend
+
+/env_backend

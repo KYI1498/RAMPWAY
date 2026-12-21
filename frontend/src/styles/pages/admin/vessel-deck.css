@@ -251,7 +251,7 @@
 .rw-canvas-stage {
   position: relative;
   width: 100%;
-  height: clamp(460px, 54vh, 620px);
+  height: clamp(460px, 68vh, 900px);
   background: #f4f7fb;
 }
 

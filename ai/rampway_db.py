@@ -4,6 +4,8 @@ import queue
 import threading
 from datetime import datetime, timezone
 
+CAMERA_TYPES = {'0': 'ENTRY', '1': 'LOADING', '2': 'UNLOADING'}
+
 
 class PlateDatabase:
     def __init__(self, dsn, context, connect=None):
@@ -12,12 +14,13 @@ class PlateDatabase:
         for key in ('camera_id','recognition_type','port_id','voyage_id','voyage_stop_id'):
             if context.get(key) in (None, ''):
                 raise ValueError(f'카메라 설정 누락: {key}')
-        if context['recognition_type'] not in ('ENTRY','LOADING','UNLOADING'):
-            raise ValueError('지원하지 않는 인식 유형')
+        camera_id = str(context['camera_id'])
+        if camera_id not in CAMERA_TYPES or context['recognition_type'] != CAMERA_TYPES[camera_id]:
+            raise ValueError('카메라 ID와 인식 유형이 일치하지 않습니다: 0=ENTRY, 1=LOADING, 2=UNLOADING')
         if any(isinstance(context[k], bool) or not isinstance(context[k], int) or context[k] <= 0
                for k in ('port_id','voyage_id','voyage_stop_id')):
             raise ValueError('운항 식별자는 양의 정수여야 합니다.')
-        self.dsn, self.context, self._connect = dsn, dict(context), connect
+        self.dsn, self.context, self._connect = dsn, dict(context, camera_id=camera_id), connect
 
     def connect(self):
         if self._connect:
@@ -32,16 +35,15 @@ class PlateDatabase:
                 # 일치 여부는 예비 검사: 최종 상태·운항 규칙은 백엔드가 다시 검증한다.
                 matches = []
                 if event['status'] == 'confirmed' and event['analysis']['plate_number']:
-                    cur.execute('''SELECT rv.id FROM public.reservation_vehicles rv
+                    stop_column = 'alighting_stop_id' if c['recognition_type'] == 'UNLOADING' else 'boarding_stop_id'
+                    cur.execute(f'''SELECT rv.id FROM public.reservation_vehicles rv
                         JOIN public.reservations r ON r.id=rv.reservation_id
                         JOIN public.voyage_stops s ON s.id=%s AND s.voyage_id=rv.voyage_id AND s.port_id=%s
                         WHERE rv.voyage_id=%s AND rv.plate_number=%s
                           AND r.status='CONFIRMED' AND rv.status=%s
-                          AND ((%s IN ('ENTRY','LOADING') AND r.boarding_stop_id=s.id)
-                            OR (%s='UNLOADING' AND r.alighting_stop_id=s.id))
+                          AND r.{stop_column}=s.id
                         LIMIT 2''', (c['voyage_stop_id'],c['port_id'],c['voyage_id'],event['analysis']['plate_number'],
-                                     {'ENTRY':'RESERVED','LOADING':'CHECKED_IN','UNLOADING':'LOADED'}[c['recognition_type']],
-                                     c['recognition_type'],c['recognition_type']))
+                                     {'ENTRY':'RESERVED','LOADING':'CHECKED_IN','UNLOADING':'LOADED'}[c['recognition_type']]))
                     matches = cur.fetchall()
                 reasons = list(event['analysis']['reasons'])
                 if event['status'] == 'confirmed' and len(matches) != 1:

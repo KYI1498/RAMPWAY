@@ -3,6 +3,7 @@ import { ref } from 'vue'
 defineProps({
   label: { type: String, default: '' },
   options: { type: Array, default: () => [] },
+  disabled: { type: Boolean, default: false },
   modelValue: { type: [String, Number], default: '' },
 })
 const emit = defineEmits(['update:modelValue'])
@@ -36,6 +37,7 @@ function select(option) {
       ref="trigger"
       class="ui-field ui-dropdown__trigger"
       :aria-expanded="isOpen"
+      :disabled="disabled"
       @click="isOpen = !isOpen"
     >
       <span>{{ label }}</span>

@@ -16,14 +16,12 @@ class QualityReviewTests(unittest.TestCase):
         self.assertEqual(quality['metrics']['occlusion'],'unknown')
         self.assertTrue(result['ocr_skipped']);self.assertFalse(calls)
         self.assertTrue(result['review_required'])
-    def test_retry_and_disagreement_are_reviewed(self):
-        rng=np.random.default_rng(2);img=rng.integers(30,220,(50,180,3),dtype=np.uint8)
-        quality=assess_quality(img)
-        outputs=iter([{'raw_text':'12가3456','ocr_confidence':.6},{'raw_text':'12나3456','ocr_confidence':.8}])
-        result=recognize_with_review(img,lambda _:next(outputs),quality,gate=False)
-        self.assertEqual(result['plate_number'],'12나3456')
-        self.assertIn('candidate_disagreement',result['reasons'])
-        self.assertTrue(result['review_required']);self.assertFalse(result['confidence_calibrated'])
+    def test_low_confidence_single_ocr_requires_review(self):
+        img=np.random.default_rng(2).integers(30,220,(50,180,3),dtype=np.uint8)
+        calls=[]
+        result=recognize_with_review(img,lambda _: calls.append(1) or {'raw_text':'12가3456','ocr_confidence':.6},assess_quality(img),gate=False)
+        self.assertEqual(len(calls),1)
+        self.assertTrue(result['review_required'])
     def test_number_hangul_difference_is_suspicion(self):
         result=analyze_candidates([{'raw_text':'12가3456','ocr_confidence':.8},
                                    {'raw_text':'12 1 3456','ocr_confidence':.7}])

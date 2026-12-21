@@ -35,7 +35,7 @@ public class TimetableService {
         LocalDate date = jdbc.queryForObject("""
                 select coalesce(min(v.operation_date) filter (where v.operation_date >= :today),
                                 max(v.operation_date))
-                from voyages v where v.status <> 'CANCELLED'
+                from voyages v where v.status <> 'CANCELLED' and v.voyage_number not like 'TEST-V74-DAILY-%'
                   and exists (select 1 from voyage_stops s where s.voyage_id = v.id)
                 """, java.util.Map.of("today", java.sql.Date.valueOf(today)), LocalDate.class);
         return new Reference(date, date == null ? null : list(date, null, null, page));
@@ -51,7 +51,7 @@ public class TimetableService {
             join ports d on d.id = first_stop.port_id
             join ports a on a.id = last_stop.port_id
             where t.scheduled_departure_at >= :start and t.scheduled_departure_at < :end
-              and t.status <> 'CANCELLED'
+              and t.status <> 'CANCELLED' and t.voyage_number not like 'TEST-V74-DAILY-%'
               and (cast(:departure as bigint) is null or d.id = :departure)
               and (cast(:arrival as bigint) is null or a.id = :arrival)
             """;

@@ -17,4 +17,3 @@ test('DB parking boundary drives the 30120 mm stern zone even without fixed lane
   assert.equal(d.heightZones[1].max_height_mm,3000)
   assert.equal(d.heightZones[1].share_percent,19480/43000*100)
 })
-

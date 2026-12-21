@@ -12,7 +12,9 @@ async function get(path, signal) {
 async function mutate(path, method, data) {
   return (await http.request({ url: path, method, data, headers: headers() })).data
 }
-export const getVesselAdminSummary = signal => get('/admin/dashboard/summary', signal)
+export const getVesselAdminSummary = (date, page, signal) =>
+  get('/admin/dashboard/summary?' + new URLSearchParams({ date, page, size: 100 }), signal)
+export const getVesselVoyageDetail = (id, signal) => get(`/admin/dashboard/assigned-voyages/${id}`, signal)
 export const getVesselPlacementPlans = (id, signal) => get(`/voyage-stops/${id}/placement-plans?page=0&size=100`, signal)
 export const getVesselPlacementScene = (id, signal, planId = null) => get(
   `/voyage-stops/${id}/placement-scene` + (planId == null ? '' : `?planId=${encodeURIComponent(planId)}`), signal)
@@ -31,3 +33,14 @@ export const updatePlacementPlan = (id, body) => mutate(`/placement-plans/${id}/
 export const createPlacementRevision = (id, body) => mutate(`/placement-plans/${id}/validated-revisions`, 'POST', body)
 export const validatePlacementPlan = (id, revision) => mutate(`/placement-plans/${id}/validate`, 'POST', { revision })
 export const approvePlacementPlan = (id, revision) => mutate(`/placement-plans/${id}/approve`, 'POST', { revision })
+
+export const getVoyageOperations = (id, signal) => get('/admin/voyages/' + id + '/operations', signal)
+export const transitionVoyage = (id, voyageStopId, action) =>
+  mutate('/admin/voyages/' + id + '/operations', 'PATCH', { voyageStopId, action })
+
+export async function completeVehicleOperation(id, voyageStopId, action, key) {
+  if (!['load', 'unload'].includes(action)) throw new Error('Unknown vehicle operation')
+  return (await http.patch('/reservation-vehicles/' + id + '/' + action, { voyageStopId }, {
+    headers: { ...headers(), 'Idempotency-Key': key },
+  })).data
+}

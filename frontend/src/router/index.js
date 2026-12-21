@@ -165,13 +165,22 @@ export default createRouter({
     },
     {
       path: '/voyages/status',
-      name: 'voyage-status',
-      component: () => import('../views/public/VoyageStatusView.vue'),
+      redirect: { name: 'voyage-regulations' },
+    },
+    {
+      path: '/voyages/regulations',
+      name: 'voyage-regulations',
+      component: () => import('../views/public/VoyageRegulationsView.vue'),
     },
     {
       path: '/voyages/timetable',
       name: 'voyage-timetable',
       component: () => import('../views/public/VoyageTimetableView.vue'),
+    },
+    {
+      path: '/voyages/guide',
+      name: 'voyage-guide',
+      component: () => import('../views/public/VoyageGuideView.vue'),
     },
     {
       path: '/voyages/fares',

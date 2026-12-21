@@ -8,18 +8,19 @@ import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
 
 
 def load_database_env():
-    """프로세스 설정을 우선하고 로컬 DB 및 크롭 인증 설정을 읽는다."""
+    """프로세스 설정을 우선하고 로컬 카메라·DB·크롭 인증 설정을 읽는다."""
     env_file = ROOT / '.env'
     if not env_file.is_file():
         return
     for line in env_file.read_text(encoding='utf-8-sig').splitlines():
         key, separator, value = line.partition('=')
-        if separator and key.strip() in ('RAMPWAY_DATABASE_URL', 'AI_INTERNAL_KEY'):
+        if separator and key.strip() in ('RAMPWAY_DATABASE_URL', 'AI_INTERNAL_KEY', 'RAMPWAY_CAMERA_SOURCE'):
             os.environ.setdefault(key.strip(), value.strip().strip('"\''))
 
 
@@ -53,10 +54,14 @@ class CameraService:
 
     def status(self):
         status = self.trial.status()
-        return {'cameraId': self.camera_id, 'camera': status, 'models': {
+        source = getattr(self.trial, 'source', '')
+        parsed = urlsplit(source) if isinstance(source, str) else None
+        # 로컬 파일 경로나 인증 정보가 포함된 주소는 브라우저에 노출하지 않는다.
+        direct_url = source if parsed and parsed.scheme in ('http', 'https') and parsed.hostname and not (
+            parsed.username or parsed.password or parsed.query or parsed.fragment) else None
+        return {'cameraId': self.camera_id, 'camera': status, 'cameraSourceUrl': direct_url, 'models': {
             'detectorLoaded': self.trial.detector is not None,
             'ocrLoaded': self.trial.reader is not None,
-            'retryOcrLoaded': bool(self.trial.retry_reader and self.trial.retry_reader.reader),
         }}
 
     def on(self):
@@ -85,7 +90,7 @@ class CameraService:
                 self.trial.capture = None
             return self.status()
 
-    def recognize_image(self, image, retry=False):
+    def recognize_image(self, image):
         """단건 추론과 영상 추론이 같은 GPU 모델에 동시에 접근하지 않게 한다."""
         with self.control_lock, trial_module.GPU_INFERENCE_LOCK:
             if self.trial.worker and self.trial.worker.is_alive():
@@ -93,17 +98,11 @@ class CameraService:
             import sys
             import torch
             sys.path.insert(0, str(self.trial.project / 'plate_quality_review'))
-            from run_quality_review import TrOCRReader, LazyRetryReader, detections_for
+            from run_quality_review import TrOCRReader, detections_for
             from plate_quality_review import analyze_candidates
             if self.trial.device.startswith('cuda') and not torch.cuda.is_available():
                 raise HTTPException(503, 'CUDA를 사용할 수 없습니다.')
             try:
-                if retry:
-                    if self.trial.retry_reader is None:
-                        self.trial.retry_reader = LazyRetryReader(self.trial.retry_ocr, self.trial.device)
-                    result = analyze_candidates([self.trial.retry_reader.recognize(image)])
-                    return {'plate': result['plate_number'], 'valid': result['valid'],
-                            'ocrConfidence': result['ocr_confidence'], 'confirmed': False}
                 if self.trial.detector is None:
                     from ultralytics import YOLO
                     self.trial.detector = YOLO(str(self.trial.yolo))
@@ -186,12 +185,6 @@ def create_app(service, allowed_origins):
         image = await read_image(request)
         return await run_in_threadpool(default_service.recognize_image, image)
 
-    @app.post('/api/ai/plates/retry')
-    async def retry(request: Request):
-        # 임시 계약: 번호판이 이미 잘린 이미지. 확정 판정은 기존 결과 비교가 필요하다.
-        image = await read_image(request)
-        return await run_in_threadpool(default_service.recognize_image, image, True)
-
     @app.post('/api/cameras/{camera_id}/on')
     def camera_on(camera_id: str):
         service = get_service(camera_id)
@@ -232,6 +225,12 @@ def create_app(service, allowed_origins):
         service.check_id(camera_id)
         return {**service.trial.snapshot(), 'cameraId': service.camera_id}
 
+    @app.get('/api/cameras/{camera_id}/overlay')
+    def camera_overlay(camera_id: str):
+        service = get_service(camera_id)
+        service.check_id(camera_id)
+        return {'cameraId': camera_id, **service.trial.overlay()}
+
     @app.get('/api/cameras/{camera_id}/tracks/{track_id}/crop')
     def camera_plate_crop(camera_id: str, track_id: int, authorization: str | None = Header(default=None)):
         require_crop_access(authorization)
@@ -251,7 +250,8 @@ def create_app(service, allowed_origins):
     def camera_stream(camera_id: str):
         service = get_service(camera_id)
         service.check_id(camera_id)
-        if not service.trial.status()['camera_ready']:
+        capture = service.trial.capture
+        if not capture or capture.finished:
             raise HTTPException(503, '카메라가 준비되지 않았습니다.')
         return StreamingResponse(service.trial.stream(),
                                  media_type='multipart/x-mixed-replace; boundary=frame',
@@ -280,14 +280,12 @@ def create_app(service, allowed_origins):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--source', default='http://192.168.10.49:8000/video')
+    p.add_argument('--source', default=os.environ.get('RAMPWAY_CAMERA_SOURCE', 'http://192.168.10.251:8000/video'))
     p.add_argument('--project', type=Path, default=ROOT)
     # 번호판 탐지 모델
     p.add_argument('--yolo', type=Path, default=ROOT / 'models' / 'test4.pt')
     # 일반 OCR 모델
-    p.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'best.pt')
-    # 재판독 OCR 모델
-    p.add_argument('--retry-ocr', type=Path, default=ROOT / 'models' / 'bestV2.pt')
+    p.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'bestV2.pt')
     p.add_argument('--device', default='cuda:0')
     p.add_argument('--imgsz', type=int, default=960)
     p.add_argument('--conf', type=float, default=.25)
@@ -300,7 +298,7 @@ def main():
     args = p.parse_args()
     if not 0 <= args.conf <= 1 or args.imgsz < 1:
         p.error('탐지 신뢰도는 0~1, 이미지 크기는 양수여야 합니다.')
-    for label, path in [('탐지', args.yolo), ('OCR', args.ocr), ('재판독 OCR', args.retry_ocr)]:
+    for label, path in [('탐지', args.yolo), ('OCR', args.ocr)]:
         if not path.exists():
             p.error(f'{label} 모델을 찾을 수 없습니다: {path}')
     origins = args.frontend_origin or ['http://127.0.0.1:5174', 'http://localhost:5174']
@@ -316,11 +314,11 @@ def main():
             if not isinstance(entry.get('source'), str) or not entry['source'].strip():
                 p.error(f'카메라 {camera_id}의 source가 필요합니다.')
             database = PlateDatabase(dsn, entry)
-            trial = trial_module.Trial(entry['source'], args.project, args.yolo, args.ocr, args.retry_ocr,
+            trial = trial_module.Trial(entry['source'], args.project, args.yolo, args.ocr,
                                        args.device, args.imgsz, args.conf, database=database)
             services[camera_id] = CameraService(trial, camera_id)
     else:
-        trial = trial_module.Trial(args.source, args.project, args.yolo, args.ocr, args.retry_ocr,
+        trial = trial_module.Trial(args.source, args.project, args.yolo, args.ocr,
                                    args.device, args.imgsz, args.conf)
         services = {args.camera_id: CameraService(trial, args.camera_id)}
     import uvicorn
