@@ -9,7 +9,7 @@ class PlateDatabase:
     def __init__(self, dsn, context, connect=None):
         if not dsn:
             raise ValueError('RAMPWAY_DATABASE_URL이 필요합니다')
-        for key in ('camera_code','recognition_type','port_id','voyage_id','voyage_stop_id'):
+        for key in ('camera_id','recognition_type','port_id','voyage_id','voyage_stop_id'):
             if context.get(key) in (None, ''):
                 raise ValueError(f'카메라 설정 누락: {key}')
         if context['recognition_type'] not in ('ENTRY','LOADING','UNLOADING'):
@@ -48,13 +48,13 @@ class PlateDatabase:
                     reasons.append('no_matching_vehicle' if not matches else 'ambiguous_vehicle_match')
                 status = 'SUCCESS' if event['status'] == 'confirmed' and len(matches) == 1 else 'MANUAL_REVIEW'
                 cur.execute('''INSERT INTO public.plate_logs
-                    (recognition_session_id,camera_code,recognition_type,port_id,voyage_id,voyage_stop_id,
+                    (recognition_session_id,camera_id,recognition_type,port_id,voyage_id,voyage_stop_id,
                      original_plate_number,plate_number,detection_confidence,ocr_confidence,status,recognized_at,
                      retry_count,retry_details,error_types,processing_time_ms,plate_crop,plate_crop_content_type,
                      reservation_vehicle_id,matched_at)
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s,%s,%s,%s)
                     ON CONFLICT (recognition_session_id) DO NOTHING RETURNING id''',
-                    (event['session_id'],c['camera_code'],c['recognition_type'],c['port_id'],c['voyage_id'],c['voyage_stop_id'],
+                    (event['session_id'],c['camera_id'],c['recognition_type'],c['port_id'],c['voyage_id'],c['voyage_stop_id'],
                      event.get('original_plate_number'),event['analysis']['plate_number'] or None,event.get('detection_confidence'),
                      event['analysis']['ocr_confidence'],status,event['recognized_at'],event['retry_attempts'],
                      json.dumps(event['retry_details'],ensure_ascii=False) if event.get('retry_details') is not None else None,
@@ -67,8 +67,8 @@ class PlateDatabase:
     def read_crop(self, session_id):
         with self.connect() as conn:
             with conn.cursor() as cur:
-                cur.execute('SELECT plate_crop,plate_crop_content_type FROM public.plate_logs WHERE recognition_session_id=%s AND camera_code=%s',
-                            (session_id, self.context['camera_code']))
+                cur.execute('SELECT plate_crop,plate_crop_content_type FROM public.plate_logs WHERE recognition_session_id=%s AND camera_id=%s',
+                            (session_id, self.context['camera_id']))
                 row = cur.fetchone()
                 return (bytes(row[0]), row[1]) if row and row[0] is not None else None
 

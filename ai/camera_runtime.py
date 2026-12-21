@@ -117,6 +117,7 @@ class Trial:
         self.error = None
         self.current = []
         self.current_crops = {}
+        self.recent_crops = {}
         self.results = []
         self.frames = 0
         self.annotated_frame = None
@@ -163,6 +164,10 @@ class Trial:
             crop = self.current_crops.get(track_id)
             return None if crop is None else crop.copy()
 
+    def recent_crop(self, session_id):
+        with self.lock:
+            return self.recent_crops.get(session_id)
+
     # 중복 시작을 막고 판독 스레드를 시작합니다.
     def start(self):
         with self.lock:
@@ -176,6 +181,7 @@ class Trial:
             self.error = None
             self.current = []
             self.current_crops = {}
+            self.recent_crops = {}
             self.results = []
             self.frames = 0
             self.annotated_frame = None
@@ -204,19 +210,23 @@ class Trial:
                 'original': {'plate': final.get('original_plate_number')}, 'retry': final.get('retry_details'),
                 'session_id': final['session_id'], 'database': {'status': 'PENDING' if self.db_worker else 'NOT_CONFIGURED'},
                 'retry_errors': final.get('retry_errors', []), 'at': time.strftime('%H:%M:%S')}
+        crop = final.get('selected_crop')
+        encoded = None
+        if crop is not None:
+            ok, jpeg = cv2.imencode('.jpg', crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            if ok:
+                encoded = jpeg.tobytes()
         with self.lock:
             self.results.append(item)
             self.results = self.results[-100:]
+            if encoded:
+                self.recent_crops[final['session_id']] = encoded
+                while len(self.recent_crops) > 20:
+                    self.recent_crops.pop(next(iter(self.recent_crops)))
         if self.db_worker:
-            crop = final.get('selected_crop')
-            encoded = None
-            if crop is not None:
-                ok, jpeg = cv2.imencode('.jpg', crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
-                if ok:
-                    encoded = jpeg.tobytes()
-                else:
-                    final['analysis']['reasons'].append('crop_encoding_failed')
-                    final['status'] = 'manual_review'
+            if crop is not None and encoded is None:
+                final['analysis']['reasons'].append('crop_encoding_failed')
+                final['status'] = 'manual_review'
             if not self.db_worker.submit(final, encoded):
                 self._db_finished(final['session_id'], {'status': 'DB_ERROR', 'reason': 'queue_full'})
 

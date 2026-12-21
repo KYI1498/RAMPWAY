@@ -2,7 +2,7 @@
 
 > 새 다중 카메라·DB 예비 연동 사용법은 `FASTAPI_사용방법.md`, DB 변경과 백엔드 계약은 `BACKEND_HANDOFF.md`를 우선 확인하세요. 아래 원본 README의 기본 모델 경로와 단일 카메라 설명은 이전 버전 기준일 수 있습니다.
 
-라즈베리파이 카메라 영상을 수신해 번호판 탐지, OCR, 재판독과 DB 예비 매칭을 시험하는 FastAPI 서버입니다. 다중 카메라 및 DB 저장은 연동 초안이며 실제 카메라·백엔드·운영 DB를 연결한 통합 검증은 아직 필요합니다. 사용자 인증과 운영 환경 보안은 구현하지 않았습니다. 프론트 관리 화면은 별도 `frontend` 폴더에 있습니다.
+단일 라즈베리파이 카메라를 노트북에서 수신하고 YOLO 탐지, TrOCR 판독과 재판독을 시험하는 FastAPI 서버입니다. 결과는 서버 메모리에만 보관합니다. 현재 코드는 로컬 연동 초안이며 사용자·관리자 인증, 예약 매칭, 데이터베이스 저장, 차량 배치 추천·검증, 다중 카메라, 운영 환경 보안은 구현하지 않았습니다. 프론트 관리 화면은 별도 `frontend` 폴더에 있습니다.
 
 ## 구성
 
@@ -10,7 +10,7 @@
 - `camera_runtime.py`, `camera_gpu_test.py`, `plate_quality_review/`: 영상 수신·탐지·OCR·재판독 로직
 - `models/test2.pt`: 기본 YOLO 번호판 탐지 모델
 - `models/rampwayOCR/best/`: 기본 TrOCR 모델과 토크나이저·전처리 설정
-- `models/trocr_pseudo_test2/best/`: 재판독 OCR 모델과 설정. 실제 배포 모델과 경로는 실행 환경에서 확인해야 합니다.
+- `models/trocr_pseudo_test2/best/`: 재판독 OCR 모델과 설정 (일반 OCR과 가중치 동일)
 - `raspberry_pi/camera_server.py`: 라즈베리파이용 카메라 영상 서버 예시
 - `tests/`: 로컬 자동 검증 코드
 
@@ -38,7 +38,7 @@ GPU 사용 시 NVIDIA 드라이버와 CUDA를 지원하는 PyTorch가 필요합�
 .venv\Scripts\python.exe app.py --source http://192.168.10.6:8000/video --yolo models\test2.pt --ocr models\rampwayOCR\best --retry-ocr models\trocr_pseudo_test2\best
 ```
 
-재판독 효과는 설정한 일반 OCR과 재판독 모델의 실제 가중치가 서로 다른지 및 별도 평가 결과를 확인해야 합니다.
+현재 rampwayOCR와 trocr_pseudo_test2의 가중치는 동일합니다. 재판독에는 보정된 이미지를 사용하지만 독립적으로 학습된 다른 모델의 판독은 아닙니다.
 
 모델 경로를 바꾸고 서버를 재시작하면 모델을 변경할 수 있습니다. YOLO 탐지 모델은 Ultralytics와 호환돼야 합니다. OCR은 TrOCR 모델 폴더, `ko-trocr-v1` 단일 PT, 또는 번호판 경량 Transformer(`state_dict`, `chars`, `dim`, `layers`가 저장된 PT)를 지원합니다. 모델 종류는 파일 내용으로 구분합니다.
 
@@ -56,7 +56,7 @@ python -m uvicorn camera_server:app --host 0.0.0.0 --port 8000
 
 ## API
 
-`GET /api/ai/health`, `GET /api/ai/models/status`, `POST /api/cameras/{camera_code}/on`, `/off`, `/recognition/start`, `/recognition/stop`, `GET /api/cameras/{camera_code}/status`, `/stream`, `/results`를 제공합니다. 단일 카메라 기본 코드는 `1`이며 다중 카메라는 별도 설정 파일을 사용합니다. on/off는 노트북의 영상 수신 연결만 제어하고 라즈베리파이 전원은 끄지 않습니다. results는 메모리의 현재 결과이며 DB 저장은 설정과 별도 작업에 따라 진행됩니다.
+`GET /api/ai/health`, `GET /api/ai/models/status`, `POST /api/cameras/{cameraId}/on`, `/off`, `/recognition/start`, `/recognition/stop`, `GET /api/cameras/{cameraId}/status`, `/stream`, `/results`를 제공합니다. 현재 등록 가능한 카메라 ID는 기본 `1` 하나입니다. on/off는 노트북의 영상 수신 연결만 제어하고 라즈베리파이 전원은 끄지 않습니다. results는 개발 시험용이며 DB에 저장되지 않습니다.
 
 `POST /api/ai/plates/recognize`는 임시 계약으로 차량 전체 JPEG·PNG 바이트를, `POST /api/ai/plates/retry`는 잘린 번호판 이미지 바이트를 받습니다. `Content-Type`에 맞는 `image/jpeg` 또는 `image/png`가 필요합니다. 수동 재판독은 기존 결과와 비교하지 않으므로 단독으로 확정하지 않습니다. 영상 판독 중 단일 이미지 요청은 409로 거부합니다. 구체적인 입출력과 백엔드 통신 방식은 팀과 확정해야 합니다.
 

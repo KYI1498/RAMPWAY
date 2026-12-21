@@ -203,7 +203,7 @@ def main():
     run.add_argument('--source',type=Path,required=True,help='이미지, 이미지 폴더 또는 영상 파일')
     run.add_argument('--yolo',type=Path,default=Path('models/test2.pt'))
     run.add_argument('--ocr',type=Path,default=Path('models/trocr_test6.pt'),help='일반 OCR 모델')
-    run.add_argument('--retry-ocr',type=Path,default=Path('models/trocr_pseudo_test2/best'),help='별도 재판독 OCR 모델')
+    run.add_argument('--retry-ocr',type=Path,default=Path(__file__).resolve().parents[1] / 'models' / 'bestV2.pt',help='별도 재판독 OCR 모델')
     run.add_argument('--output',type=Path,required=True,help='새 결과 폴더 (기존 폴더는 덮어쓰지 않음)')
     run.add_argument('--device',default='auto',help='auto, cpu, cuda:0')
     run.add_argument('--imgsz',type=int,default=640);run.add_argument('--conf',type=float,default=.25)
