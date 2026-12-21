@@ -11,8 +11,10 @@ export function adminRequest(method, path, options = {}) {
 }
 
 export function adminError(error) {
-  return apiErrorMessage(error, error?.message === '관리자 로그인이 필요합니다.'
-    ? error.message : '서버에 연결할 수 없습니다. 다시 시도해 주세요.')
+  // 로컬 응답 형식 검증 오류와 네트워크 오류를 구분한다.
+  const fallback = error && !error.response && !error.isAxiosError
+    ? error.message : '서버에 연결할 수 없습니다. 다시 시도해 주세요.'
+  return apiErrorMessage(error, fallback)
 }
 
 // 관리자 요약에도 같은 서버 목록을 사용한다.

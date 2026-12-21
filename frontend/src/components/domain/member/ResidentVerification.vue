@@ -109,6 +109,8 @@ onBeforeUnmount(() => controller.abort())
     </section>
 
     <form v-if="status && !pending" class="mypage-form" @submit.prevent="submit">
+      <p>{{ t('legal.evidenceNotice') }}</p>
+      <RouterLink class="auth-outline" to="/privacy" target="_blank">{{ t('footer.privacy') }}</RouterLink>
       <label class="auth-field">
         {{ t('resident.port') }}
         <select v-model="portId" required :disabled="saving || !activePorts.length">

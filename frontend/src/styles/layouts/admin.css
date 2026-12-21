@@ -80,7 +80,7 @@
   min-height: 100vh;
 }
 .admin-sidebar { grid-area: sidebar; min-width: 0; background: #08264f; color: white; padding: 14px 12px; }
-.admin-brand { display: flex; align-items: center; margin: 0 3px 18px; padding: 4px 8px; border-radius: 8px; }
+.admin-brand { display: flex; align-items: center; justify-content: center; margin: 0 3px 18px; padding: 4px 8px; border-radius: 8px; }
 .admin-brand img {
   display: block;
   width: 126px;

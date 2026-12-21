@@ -58,6 +58,7 @@ const buttonText = useButtonText()
       <template v-else>
         <section class="support-card">
           <h2>{{ t('supportPages.write') }}</h2>
+          <RouterLink class="auth-feedback" to="/privacy" target="_blank">{{ t('footer.privacy') }}</RouterLink>
           <form class="support-inquiry-form" @submit.prevent="submitInquiry">
             <fieldset>
               <legend>{{ t('resources.category') }}</legend>

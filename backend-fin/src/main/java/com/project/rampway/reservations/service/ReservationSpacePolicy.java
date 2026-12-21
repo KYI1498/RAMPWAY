@@ -21,6 +21,8 @@ public class ReservationSpacePolicy {
     private static final String GENERAL = "GENERAL";
     private static final String RESIDENT = "ISLAND_RESIDENT";
     private static final String WHITELIST = "WHITELIST";
+    private static final BigDecimal WHITELIST_SHARE = new BigDecimal("0.10");
+    private static final BigDecimal RESIDENT_SHARE = new BigDecimal("0.20");
 
     private final JdbcTemplate jdbc;
     private final JwtTokens tokens;
@@ -197,17 +199,8 @@ public class ReservationSpacePolicy {
                          int passengers, VoyageDtos.SegmentCapacity segment, Occupied occupied, Instant now) {
         boolean whitelistReleased = released(occupied.whitelistReleasedAt(), now);
         boolean residentReleased = released(occupied.residentReleasedAt(), now);
-        long whitelistArea = usableArea / 10;
-        long residentArea = usableArea / 5;
-        long whitelistUsed = area(occupied, WHITELIST);
-        long residentUsed = area(occupied, RESIDENT);
-        long remainingArea = switch (pool) {
-            case WHITELIST -> whitelistReleased ? 0 : whitelistArea - whitelistUsed;
-            case RESIDENT -> residentReleased ? 0 : residentArea - residentUsed;
-            default -> usableArea - whitelistArea - residentArea - area(occupied, GENERAL)
-                    + (whitelistReleased ? Math.max(0, whitelistArea - whitelistUsed) : 0)
-                    + (residentReleased ? Math.max(0, residentArea - residentUsed) : 0);
-        };
+        BigDecimal remainingArea = remainingAreaForPool(pool, usableArea, occupied,
+                whitelistReleased, residentReleased);
         // 선택한 구역은 자기 보호 중량을 쓰고, 다른 유형에 남겨둔 중량은 건드리지 않는다.
         BigDecimal protectedWeight = WHITELIST.equals(pool) ? BigDecimal.ZERO
                 : unusedWeight(configuration.path("whitelistReservedWeightKg"), occupied, WHITELIST, whitelistReleased);
@@ -219,8 +212,34 @@ public class ReservationSpacePolicy {
         // 여객 중량은 전체 적재 한도에만 차감하고 보호 중량은 차량 예산에 남긴다.
         BigDecimal availableWeight = segment.remainingCombinedVehicleWeightKg()
                 .min(segment.remainingTotalLoadKg().subtract(passengerWeight));
-        return policy.area() <= remainingArea
+        return BigDecimal.valueOf(policy.area()).compareTo(remainingArea) <= 0
                 && availableWeight.subtract(policy.weight()).compareTo(protectedWeight) >= 0;
+    }
+
+    // Each vehicle consumes exactly one recorded pool. A premium-qualified vehicle that
+    // does not fit its remaining whole quota is evaluated against GENERAL; it never splits.
+    BigDecimal remainingAreaForPool(String pool, long usableArea, Occupied occupied,
+                                    boolean whitelistReleased, boolean residentReleased) {
+        BigDecimal total = BigDecimal.valueOf(usableArea);
+        BigDecimal whitelistQuota = total.multiply(WHITELIST_SHARE);
+        BigDecimal residentQuota = total.multiply(RESIDENT_SHARE);
+        BigDecimal whitelistUsed = BigDecimal.valueOf(area(occupied, WHITELIST));
+        BigDecimal residentUsed = BigDecimal.valueOf(area(occupied, RESIDENT));
+        BigDecimal generalUsed = BigDecimal.valueOf(area(occupied, GENERAL));
+        return switch (pool) {
+            case WHITELIST -> whitelistReleased ? BigDecimal.ZERO : whitelistQuota.subtract(whitelistUsed);
+            case RESIDENT -> residentReleased ? BigDecimal.ZERO : residentQuota.subtract(residentUsed);
+            case GENERAL -> {
+                BigDecimal protectedWhitelist = whitelistReleased ? BigDecimal.ZERO
+                        : whitelistQuota.subtract(whitelistUsed).max(BigDecimal.ZERO);
+                BigDecimal protectedResident = residentReleased ? BigDecimal.ZERO
+                        : residentQuota.subtract(residentUsed).max(BigDecimal.ZERO);
+                // Subtract actual use once, then hold only the still-unused priority quotas.
+                yield total.subtract(whitelistUsed).subtract(residentUsed).subtract(generalUsed)
+                        .subtract(protectedWhitelist).subtract(protectedResident);
+            }
+            default -> throw new IllegalArgumentException("Unknown allocation pool: " + pool);
+        };
     }
 
     private boolean released(Instant release, Instant now) {

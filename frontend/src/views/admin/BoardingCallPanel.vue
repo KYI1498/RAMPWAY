@@ -36,7 +36,11 @@ const poller = createBoardingPoller({
   request: () => listBoardingCalls(props.stopId),
   interval: 2000,
   onData(data, initial) { apply(data, !initial); error.value = '' },
-  onError(e) { error.value = e.response?.data?.detail ?? '승선 호출 상태를 조회하지 못했습니다.' },
+  onError(e) {
+    error.value = e.response?.status === 404
+      ? '승선 호출 API를 찾을 수 없습니다. 백엔드의 승선 호출 기능 설정을 확인해 주세요.'
+      : e.response?.data?.detail ?? '승선 호출 상태를 조회하지 못했습니다.'
+  },
   onDenied() { accessDenied.value = true; rows.value = []; error.value = '' },
 })
 watch(() => props.stopId, () => {
@@ -91,7 +95,7 @@ onBeforeUnmount(() => { generation++; poller.stop(); tts.stop(); emit('alerts', 
       <button class="admin-outline" :disabled="busy || accessDenied || !active" @click="action('skip')">건너뛰기</button>
       <button class="admin-outline" :aria-pressed="!muted" @click="toggleMute">{{ muted ? '음성 켜기' : '음성 끄기' }}</button>
     </div>
-    <p v-if="accessDenied" role="status">승선 호출에 접근할 권한이 없습니다.</p>
+    <p v-if="accessDenied" role="status">활성 선박 관리자 권한을 확인해 주세요.</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <details v-if="rows.length">
       <summary>호출 이력</summary>

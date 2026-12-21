@@ -51,15 +51,12 @@ public class PlateLogService {
                 HttpStatus.CONFLICT, "RECOGNITION_SESSION_CONFLICT", "기항지가 일치하지 않습니다.");
         // 같은 세션을 다른 카메라나 다른 이미지로 덮어쓰지 않는다.
         if ((log.getCameraId() != null && !log.getCameraId().equals(camera))
-                || (log.getCameraCode() != null && !log.getCameraCode().equals(camera))
                 || (crop != null && log.getPlateCrop() != null
                     && !java.util.Arrays.equals(log.getPlateCrop(), crop))) {
             throw new AdminRequestException(HttpStatus.CONFLICT, "RECOGNITION_SESSION_CONFLICT",
                     "동일 세션의 카메라 또는 이미지가 다릅니다.");
         }
         log.setCameraId(camera);
-        // 기존 camera_code를 보존하고 이행 기간에 동일 식별자를 기록한다.
-        log.setCameraCode(camera);
         if (crop != null && crop.length > 0) {
             log.setPlateCrop(crop);
             log.setPlateCropContentType("image/jpeg");
@@ -79,9 +76,9 @@ public class PlateLogService {
 
     // 담당 기항지의 인식 로그를 상태·번호판 조건으로 조회한다.
     public AdminPage<Map<String, Object>> list(
-            long actor, long stop, String status, String plate, int page, int size) {
+            long actor, long stop, String status, String plate, String recognitionType, int page, int size) {
         scopes.requireStop(actor, stop, false);
-        return logs.list(stop, status, plate, page, size);
+        return logs.list(stop, status, plate, recognitionType, page, size);
     }
 
     // 담당 기항지의 성공·재시도·재촬영·수동 검토·미매칭 건수를 집계한다.

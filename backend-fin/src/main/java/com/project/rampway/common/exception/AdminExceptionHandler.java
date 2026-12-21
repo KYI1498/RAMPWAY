@@ -24,6 +24,9 @@ import java.util.List;
 @RestControllerAdvice(annotations = com.project.rampway.common.web.AdminEndpoint.class)
 class AdminExceptionHandler {
 
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(AdminExceptionHandler.class);
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<AdminProblemDetail> invalidFields(MethodArgumentNotValidException exception) {
         return invalidFields(exception.getBindingResult().getFieldErrors());
@@ -76,10 +79,15 @@ class AdminExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<AdminProblemDetail> invalidData(DataIntegrityViolationException exception) {
+        Throwable cause = exception.getMostSpecificCause();
         String state =
-                exception.getMostSpecificCause() instanceof java.sql.SQLException sql
+                cause instanceof java.sql.SQLException sql
                         ? sql.getSQLState()
                         : null;
+        String constraint = cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                ? violation.getConstraintName() : null;
+        log.warn("Admin write constraint failure: cause={}, sqlState={}, constraint={}",
+                cause.getClass().getSimpleName(), state, constraint);
         if ("23505".equals(state) || "23503".equals(state)) {
             return problem(
                     HttpStatus.CONFLICT,

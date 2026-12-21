@@ -10,7 +10,7 @@ const props = defineProps({
   title: { type: String, required: true },
   menu: { type: Array, required: true },
   active: { type: String, required: true },
-  notifications: { type: Array, required: true },
+  notifications: { type: Array, default: () => [] },
   destination: { type: Function, required: true },
 })
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`

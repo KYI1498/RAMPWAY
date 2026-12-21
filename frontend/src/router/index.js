@@ -89,6 +89,14 @@ export default createRouter({
       name: 'signup',
       component: () => import('../views/auth/SignupView.vue'),
     },
+    ...[
+      { path: '/terms', name: 'terms', document: 'terms' },
+      { path: '/privacy', name: 'privacy', document: 'privacy' },
+      { path: '/privacy/consent', name: 'privacy-consent', document: 'privacyConsent' },
+      { path: '/privacy/marketing', name: 'marketing-consent', document: 'marketing' },
+    ].map(({ path, name, document }) => ({
+      path, name, props: { document }, component: () => import('../views/public/LegalDocumentView.vue'),
+    })),
     {
       path: '/member',
       name: 'member-home',

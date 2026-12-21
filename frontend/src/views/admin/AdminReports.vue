@@ -18,6 +18,13 @@ const busy = ref(false)
 const exporting = ref(false)
 const error = ref('')
 const columns = computed(() => reportDefinitions[applied.value?.kind ?? kind.value].columns)
+function recentPeriod() {
+  const start = new Date(today + 'T00:00:00Z')
+  start.setUTCDate(start.getUTCDate() - 29)
+  from.value = start.toISOString().slice(0, 10)
+  to.value = today
+  void load(0, true)
+}
 
 async function load(nextPage = 0, apply = false) {
   if (busy.value || exporting.value) return
@@ -70,6 +77,7 @@ onMounted(() => load())
         <label>선박 ID <input v-model="vesselId" type="number" min="1" /></label>
       </template>
       <button class="admin-action" :disabled="busy || exporting">조회</button>
+      <button class="admin-outline" type="button" :disabled="busy || exporting" @click="recentPeriod">최근 30일</button>
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="admin-panel-heading">
@@ -79,7 +87,11 @@ onMounted(() => load())
     <div class="admin-table-scroll">
       <table>
         <thead><tr><th v-for="[key, label] in columns" :key="key">{{ label }}</th></tr></thead>
-        <tbody><tr v-for="(row, index) in result?.content ?? []" :key="index">
+        <tbody>
+        <tr v-if="busy"><td :colspan="columns.length">보고서를 조회하고 있습니다.</td></tr>
+        <tr v-else-if="error && !result"><td :colspan="columns.length">조회에 실패했습니다. 다시 조회해 주세요.</td></tr>
+        <tr v-else-if="result && !result.content?.length"><td :colspan="columns.length">선택한 기간과 조건에 해당하는 내역이 없습니다. 조회 기간을 변경해 주세요.</td></tr>
+        <tr v-for="(row, index) in result?.content ?? []" :key="index">
           <td v-for="[key] in columns" :key="key">{{ row[key] ?? '—' }}</td>
         </tr></tbody>
       </table>

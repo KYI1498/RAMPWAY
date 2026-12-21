@@ -210,7 +210,14 @@ public class PlacementService {
         var stop = writable(scopeForUpdate(actor, plan(id).stop));
         var current = plan(id);
         requireRevision(current, request.revision);
-        requireDraft(current);
+        if (newVersion) {
+            if (!List.of("DRAFT", "APPROVED").contains(current.status)) {
+                throw conflict("PLACEMENT_NOT_EDITABLE",
+                        "DRAFT 또는 승인된 계획에서만 새 배치 초안을 만들 수 있습니다.");
+            }
+        } else {
+            requireDraft(current);
+        }
         inputs.lockLayout(stop.vessel);
         var originalIds = new HashSet<Long>();
         for (var row : detail(id).path("placements"))
@@ -239,6 +246,9 @@ public class PlacementService {
         if (!verdict.path("safe").asBoolean(false))
             throw conflict("PLACEMENT_INVALID", "Manual placement failed safety validation: "
                     + verdict.path("reason").asString("UNKNOWN"));
+        if (PlacementAreaAllocationPolicy.check(input, rows) != null)
+            throw conflict("PLACEMENT_AREA_ALLOCATION_EXCEEDED",
+                    "현재 또는 미래 기항지의 우대 할당량·확정 예약을 지키도록 배치안을 수정해 주세요.");
         if (newVersion) {
             long revision = insert(
                             actor,
@@ -299,10 +309,13 @@ public class PlacementService {
         return transaction.execute(
                 status -> {
                     var stop = writable(scopeForUpdate(actor, stopId));
+                    inputs.lockCurrentStopSegment(stop.voyage, stop.order);
                     requireSameInput(input, recommendationInput(stop, mode));
                     long job =
                             jobs.insertSucceeded(stop.id, stop.voyage, actor, input, mode.name());
                     storeCandidates(actor, stop, mode, job, input, result);
+                    inputs.releaseCurrentStopWhitelist(
+                            stop.voyage, stop.order, actor, "현장 접수 차량 입력 확정 및 배치 계획 생성 성공");
                     return jobResult(job);
                 });
     }
@@ -345,47 +358,81 @@ public class PlacementService {
         if (!"RUNNING".equals(status)) {
             return;
         }
+        inputs.lockCurrentStopSegment(stop.voyage, stop.order);
         requireSameInput(input, recommendationInput(stop, mode));
         storeCandidates(actor, stop, mode, job, input, candidates);
+        inputs.releaseCurrentStopWhitelist(
+                stop.voyage, stop.order, actor, "현장 접수 차량 입력 확정 및 배치 계획 생성 성공");
         jobs.markSucceeded(job);
     }
 
     // AI 후보의 형식과 차량·갑판 범위를 검사한 뒤 우선순위별 배치 버전으로 저장한다.
     private void storeCandidates(
             long actor, Stop stop, Mode mode, long job, JsonNode input, JsonNode result) {
-        if (!result.isArray() || result.isEmpty() || result.size() > 3) {
+        if (!result.isArray() || result.isEmpty()) {
             throw new AdminRequestException(
                     HttpStatus.BAD_GATEWAY,
                     "INVALID_PLACEMENT_ENGINE_RESPONSE",
-                    "Expected between one and three placement candidates.");
+                    "Expected one placement candidate.");
         }
-        for (int index = 0; index < result.size(); index++) {
-            var placements = result.get(index).path("placements");
-            if (!placements.isArray() || placements.size() > 500) {
-                throw new AdminRequestException(
-                        HttpStatus.BAD_GATEWAY,
-                        "INVALID_PLACEMENT_ENGINE_RESPONSE",
-                        "A candidate must include a placements array.");
-            }
-            List<Move> moves;
-            try {
-                moves = json.readerForListOf(Move.class).readValue(placements);
-            } catch (tools.jackson.core.JacksonException exception) {
-                throw new AdminRequestException(
-                        HttpStatus.BAD_GATEWAY,
-                        "INVALID_PLACEMENT_ENGINE_RESPONSE",
-                        "The engine returned malformed vehicle placements.");
-            }
-            if (moves.stream()
-                    .anyMatch(move -> move == null || !validator.validate(move).isEmpty())) {
-                throw new AdminRequestException(
-                        HttpStatus.BAD_GATEWAY,
-                        "INVALID_PLACEMENT_ENGINE_RESPONSE",
-                        "The engine returned out-of-range or missing placement fields.");
-            }
-            long planId = insert(actor, stop, mode, null, job, index + 1, moves, input);
-            storeUnplacedReasons(planId, result.get(index).path("unplacedVehicles"));
+        var candidate = result.get(0);
+        var placements = candidate.path("placements");
+        if (!placements.isArray() || placements.size() > 500) {
+            throw new AdminRequestException(
+                    HttpStatus.BAD_GATEWAY,
+                    "INVALID_PLACEMENT_ENGINE_RESPONSE",
+                    "A candidate must include a placements array.");
         }
+        if (!retainsLoadedVehicles(input, placements))
+            throw conflict("LOADED_POSITION_CHANGED",
+                    "이미 선적된 차량의 실제 좌표를 고정한 배치 후보가 필요합니다.");
+        if (PlacementAreaAllocationPolicy.check(input, placements) != null)
+            throw conflict("PLACEMENT_AREA_ALLOCATION_EXCEEDED",
+                    "현재 또는 미래 기항지의 우대 할당량·확정 예약을 지키는 배치 후보가 없습니다.");
+        List<Move> moves;
+        try {
+            moves = json.readerForListOf(Move.class).readValue(placements);
+        } catch (tools.jackson.core.JacksonException exception) {
+            throw new AdminRequestException(
+                    HttpStatus.BAD_GATEWAY,
+                    "INVALID_PLACEMENT_ENGINE_RESPONSE",
+                    "The engine returned malformed vehicle placements.");
+        }
+        if (moves.stream().anyMatch(move -> move == null || !validator.validate(move).isEmpty())) {
+            throw new AdminRequestException(
+                    HttpStatus.BAD_GATEWAY,
+                    "INVALID_PLACEMENT_ENGINE_RESPONSE",
+                    "The engine returned out-of-range or missing placement fields.");
+        }
+        long planId = insert(actor, stop, mode, null, job, 1, moves, input);
+        storeUnplacedReasons(planId, candidate.path("unplacedVehicles"));
+    }
+
+    // 이미 선적된 차량은 후보에도 실제 좌표 그대로 고정 상태로 포함되어야 한다.
+    private boolean retainsLoadedVehicles(JsonNode input, JsonNode placements) {
+        for (JsonNode vehicle : input.path("vehicles")) {
+            if (!"LOADED".equals(vehicle.path("status").asString())) continue;
+            JsonNode actual = vehicle.path("actualPosition");
+            if (actual.isMissingNode() || actual.isNull()) return false;
+            long id = vehicle.path("id").asLong(-1);
+            JsonNode fixed = null;
+            for (JsonNode placement : placements) {
+                if (placement.path("reservationVehicleId").asLong(-2) == id) {
+                    fixed = placement;
+                    break;
+                }
+            }
+            if (fixed == null || !fixed.path("isFixed").asBoolean(false)
+                    || fixed.path("deckId").asLong(-1) != actual.path("deckId").asLong(-2)
+                    || !sameDecimal(fixed.path("xMm"), actual.path("xMm"))
+                    || !sameDecimal(fixed.path("yMm"), actual.path("yMm"))) return false;
+        }
+        return true;
+    }
+
+    private boolean sameDecimal(JsonNode left, JsonNode right) {
+        return left.isNumber() && right.isNumber()
+                && left.decimalValue().compareTo(right.decimalValue()) == 0;
     }
 
     // 계획에서 빠진 차량에만 AI 사유를 연결하고 알 수 없는 차량 ID나 잘못된 결과는 거절한다.
@@ -623,6 +670,15 @@ public class PlacementService {
         }
         var input = recommendationInput(stop, current.mode);
         var draft = (ObjectNode) detail(id);
+        if (!PlacementManifestRevision.same(draft.path("inputSnapshot"), input)) {
+            throw conflict("PLACEMENT_INPUT_CHANGED",
+                    "기항지 예약 차량 목록이 배치 생성 이후 변경되었습니다. 최신 목록으로 다시 배치해 주세요.");
+        }
+        var allocationViolation = PlacementAreaAllocationPolicy.check(input, draft.path("placements"));
+        if (allocationViolation != null) {
+            throw conflict("PLACEMENT_AREA_ALLOCATION_EXCEEDED",
+                    "현재 또는 미래 기항지의 우대 할당량·확정 예약을 지키도록 배치안을 수정해 주세요.");
+        }
         draft.remove("validationResult");
         input.set("plan", draft);
         return input;

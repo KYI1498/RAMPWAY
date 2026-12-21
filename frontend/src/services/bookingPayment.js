@@ -13,7 +13,7 @@ export class CheckoutError extends Error {
 
 // 실제 결제 요청 전에 공개 클라이언트 키 설정을 확인한다.
 export function requireCheckoutConfig() {
-  if (!/^(test|live)_ck_/.test(clientKey ?? '')) throw new CheckoutError('paymentSetupMissing')
+  if (!/^(test|live)_(gck|ck)_/.test(clientKey ?? '')) throw new CheckoutError('paymentSetupMissing')
 }
 
 export async function startBookingPayment(reservation, token, idempotencyKey) {
@@ -130,6 +130,33 @@ export async function openTossCheckout(context, returnUrl) {
   if ((context.reservationExpiresAt || context.purpose !== 'ADDITIONAL')
       && !(Date.parse(context.reservationExpiresAt) > Date.now())) throw new CheckoutError('paymentExpired')
   const TossPayments = await loadTossPayments()
+  if (/^(test|live)_gck_/.test(clientKey)) {
+    const widgets = TossPayments(clientKey).widgets({ customerKey: context.id })
+    await widgets.setAmount({ currency: 'KRW', value: context.amount })
+    const paymentWindow = await widgets.renderPaymentWindow({ orderName: context.orderName })
+    await new Promise((resolve, reject) => {
+      paymentWindow.on('cancel', () => {
+        paymentWindow.destroy()
+        reject(new CheckoutError('paymentNotOpened'))
+      })
+      paymentWindow.on('paymentRequest', async () => {
+        try {
+          await widgets.requestPayment({
+            orderId: context.orderId,
+            orderName: context.orderName,
+            successUrl: returnUrl('success', context.id),
+            failUrl: returnUrl('fail', context.id),
+            windowTarget: 'self',
+          })
+          resolve()
+        } catch (error) {
+          paymentWindow.destroy()
+          reject(error)
+        }
+      })
+    })
+    return
+  }
   const payment = TossPayments(clientKey).payment({ customerKey: context.id })
   await payment.requestPayment({
     method: 'CARD',

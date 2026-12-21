@@ -25,10 +25,12 @@ public class AiPlateImportService {
     private final PlateLogService logs;
     private final ObjectMapper mapper;
     private final String cameraId;
+    private final String internalKey;
 
     public AiPlateImportService(
             @Value("${rampway.ai.base-url:http://127.0.0.1:8001}") String baseUrl,
             @Value("${rampway.ai.camera-id:1}") String cameraId,
+            @Value("${rampway.ai.internal-key:${AI_INTERNAL_KEY:}}") String internalKey,
             AdminScopeService scopes, PlateLogService logs, ObjectMapper mapper) {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));
@@ -39,6 +41,49 @@ public class AiPlateImportService {
         this.logs = logs;
         this.mapper = mapper;
         this.cameraId = cameraId;
+        this.internalKey = internalKey;
+    }
+
+    // 담당 기항지 권한을 확인한 후 서버에 설정된 카메라의 현재 크롭만 전달한다.
+    public byte[] liveCrop(long actor, long stop, String requestedCamera, long track) {
+        scopes.requireStop(actor, stop, false);
+        if (!cameraId.equals(requestedCamera) || track < 0) {
+            throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_CAMERA", "설정된 카메라를 확인해 주세요.");
+        }
+        if (internalKey == null || internalKey.isBlank()) {
+            throw new AdminRequestException(HttpStatus.SERVICE_UNAVAILABLE, "AI_CROP_NOT_CONFIGURED",
+                    "AI 크롭 서버 인증이 설정되지 않았습니다.");
+        }
+        try {
+            return client.get().uri(baseUrl + "/api/cameras/{cameraId}/tracks/{track}/crop", cameraId, track)
+                    .header("Authorization", "Bearer " + internalKey)
+                    .retrieve().body(byte[].class);
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound missing) {
+            throw new AdminRequestException(HttpStatus.NOT_FOUND, "PLATE_IMAGE_NOT_FOUND", "현재 번호판 이미지가 없습니다.");
+        } catch (RestClientException failure) {
+            throw new AdminRequestException(HttpStatus.BAD_GATEWAY, "AI_CROP_UNAVAILABLE", "AI 번호판 이미지를 불러올 수 없습니다.");
+        }
+    }
+
+    // 최근 AI 세션의 크롭도 서버 인증을 통해서만 조회한다.
+    public byte[] sessionCrop(long actor, long stop, String requestedCamera, String session) {
+        scopes.requireStop(actor, stop, false);
+        if (!cameraId.equals(requestedCamera) || !session.matches("[a-zA-Z0-9_-]{1,80}")) {
+            throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_CAMERA", "카메라 또는 세션을 확인해 주세요.");
+        }
+        if (internalKey == null || internalKey.isBlank()) {
+            throw new AdminRequestException(HttpStatus.SERVICE_UNAVAILABLE, "AI_CROP_NOT_CONFIGURED",
+                    "AI 크롭 서버 인증이 설정되지 않았습니다.");
+        }
+        try {
+            return client.get().uri(baseUrl + "/api/cameras/{cameraId}/results/{session}/crop", cameraId, session)
+                    .header("Authorization", "Bearer " + internalKey)
+                    .retrieve().body(byte[].class);
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound missing) {
+            throw new AdminRequestException(HttpStatus.NOT_FOUND, "PLATE_IMAGE_NOT_FOUND", "번호판 이미지가 만료되었거나 없습니다.");
+        } catch (RestClientException failure) {
+            throw new AdminRequestException(HttpStatus.BAD_GATEWAY, "AI_CROP_UNAVAILABLE", "AI 번호판 이미지를 불러올 수 없습니다.");
+        }
     }
 
     @org.springframework.transaction.annotation.Transactional

@@ -7,6 +7,7 @@ import com.project.rampway.reservations.repository.ReservationVehicleRepository;
 import com.project.rampway.vessels.repository.VesselDeckRepository;
 import com.project.rampway.vessels.repository.VesselRepository;
 import com.project.rampway.voyages.repository.VoyageRepository;
+import com.project.rampway.voyages.repository.VoyageSegmentRepository;
 import com.project.rampway.voyages.repository.VoyageStopRepository;
 
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ import java.util.Optional;
 @Service
 public class PlacementInputService {
     private final VoyageStopRepository stops;
+    private final VoyageSegmentRepository segments;
     private final VoyageRepository voyages;
     private final VesselRepository vessels;
     private final VesselDeckRepository decks;
@@ -32,6 +34,7 @@ public class PlacementInputService {
 
     public PlacementInputService(
             VoyageStopRepository stops,
+            VoyageSegmentRepository segments,
             VoyageRepository voyages,
             VesselRepository vessels,
             VesselDeckRepository decks,
@@ -41,6 +44,7 @@ public class PlacementInputService {
             JpaJson json,
             ObjectMapper mapper) {
         this.stops = stops;
+        this.segments = segments;
         this.voyages = voyages;
         this.vessels = vessels;
         this.decks = decks;
@@ -97,6 +101,20 @@ public class PlacementInputService {
         decks.findByVesselId(id).forEach(d -> decks.findByIdForUpdate(d.getId()).orElseThrow());
     }
 
+    // 배치 생성 최종 스냅샷을 예약 쓰기와 직렬화하도록 현재 기항지 출항 구간을 잠근다.
+    public void lockCurrentStopSegment(long voyage, int stopOrder) {
+        segments.lockCurrentStopSegment(voyage, stopOrder);
+    }
+
+    // 배치안이 같은 트랜잭션에서 저장된 뒤 현재 구간의 미사용 화이트리스트 면적만 개방한다.
+    public void releaseCurrentStopWhitelist(long voyage, int stopOrder, long actor, String reason) {
+        segments.lockCurrentStopSegment(voyage, stopOrder).ifPresent(segment -> {
+            if (segment.getWhitelistReleasedAt() == null)
+                segment.recordWhitelistRelease(
+                        java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS), actor, reason);
+        });
+    }
+
     // 기항지 이후 유효한 예약 차량에 구간 순서·실측 우선 중량을 연결한다.
     public List<JsonNode> findVehicles(long voyage, int order) {
         var bookings =
@@ -113,6 +131,7 @@ public class PlacementInputService {
                                 bookings.containsKey(v.getReservationId())
                                         && List.of("RESERVED", "CHECKED_IN", "LOADED")
                                                 .contains(v.getStatus()))
+                .sorted(java.util.Comparator.comparingLong(v -> v.getId()))
                 .map(
                         v -> {
                             var result = (tools.jackson.databind.node.ObjectNode) json.view(v);

@@ -539,6 +539,10 @@ const buttonText = useButtonText()
 
               <div v-if="live" class="mypage-form">
                 <h3>{{ t('auth.memberTerms') }}</h3>
+                <div class="auth-actions">
+                  <RouterLink class="auth-outline" to="/terms">{{ t('footer.terms') }}</RouterLink>
+                  <RouterLink class="auth-outline" to="/privacy">{{ t('footer.privacy') }}</RouterLink>
+                </div>
                 <p v-if="consentPager.isLoading.value">{{ t('supportPages.loading') }}</p>
                 <p v-else-if="consentPager.error.value" role="alert">{{ apiErrorMessage(consentPager.error.value, t('supportPages.error')) }}</p>
                 <ul v-else>

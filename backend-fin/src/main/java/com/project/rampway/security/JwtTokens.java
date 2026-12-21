@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class JwtTokens {
     // 세션 만료와 토큰 만료를 함께 적용한다.
-    public static final Duration ACCESS_TTL = Duration.ofMinutes(15);
+    public static final Duration ACCESS_TTL = Duration.ofMinutes(30);
     public static final Duration REFRESH_TTL = Duration.ofDays(14);
     public static final Duration GUEST_TTL = Duration.ofMinutes(20);
     private static final String ISSUER = "rampway";

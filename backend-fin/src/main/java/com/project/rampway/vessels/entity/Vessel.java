@@ -64,9 +64,16 @@ public class Vessel {
     @Column(name = "width_mm", nullable = false)
     private Integer widthMm;
 
-    // 선체 깊이(mm). 갑판 차량 높이 제한과 별개의 선택적 제원이다.
+    // 선체 깊이(mm)이며 갑판 높이와 독립적으로 관리한다.
+    @Setter(lombok.AccessLevel.NONE)
     @Column(name = "depth_mm")
     private Integer depthMm;
+
+    // 깊이가 확인되지 않으면 null로 유지한다.
+    public void updateDepthMm(Integer depthMm) {
+        if (depthMm != null && depthMm <= 0) throw new IllegalArgumentException("선체 깊이는 양수여야 합니다.");
+        this.depthMm = depthMm;
+    }
 
     // 선박 총톤수
     @Column(name = "gross_tonnage", precision = 12, scale = 3)

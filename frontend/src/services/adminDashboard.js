@@ -6,6 +6,6 @@ function read(path, params, signal) {
   return http.get(path, { params, signal, headers: { Authorization: `Bearer ${token}` } }).then(r => r.data)
 }
 
-export const getAdminDashboard = (page, signal) => read('/admin/dashboard/summary', { page, size: 20 }, signal)
+export const getAdminDashboard = (page, signal, date) => read('/admin/dashboard/summary', { page, size: 20, date }, signal)
 export const getDashboardVoyages = (date, page, signal) => read('/admin/dashboard/voyages', { date, page, size: 10 }, signal)
 export const getDashboardOccupancy = (voyage, category, signal) => read(`/admin/voyages/${voyage}/occupancy`, { category, page: 0, size: 20 }, signal)

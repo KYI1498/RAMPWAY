@@ -1,5 +1,7 @@
 {
   "timetable": {
+    "reference": "参考運航時刻表",
+    "referenceNote": "寄港地が登録された最も近い運航日を表示します。実際の運航は日付ごとにご確認ください。",
     "description": "選択した日に登録されている運航便を表示します。時刻はすべて韓国標準時です。",
     "trip": "便",
     "tripNumber": "第{number}便",

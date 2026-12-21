@@ -64,6 +64,36 @@ public class VoyageSegment {
     @Column(name = "status", length = 20)
     private String status;
 
+    // 해당 구간의 현장 화이트리스트 확보 면적을 배치 입력 확정 후 일반 풀에 개방한 시각.
+    @Column(name = "whitelist_released_at")
+    private Instant whitelistReleasedAt;
+
+    // DB 보호 트리거가 요구하는 관리자·사유 감사 기록을 기존 이벤트 배열에 추가한다.
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "protection_release_details", columnDefinition = "jsonb")
+    private com.fasterxml.jackson.databind.JsonNode protectionReleaseDetails;
+
+    public void recordWhitelistRelease(Instant releasedAt, long releasedBy, String reason) {
+        if (whitelistReleasedAt != null) return;
+        if (releasedAt == null || releasedBy <= 0 || reason == null || reason.isBlank())
+            throw new IllegalArgumentException("Whitelist release needs an actor, reason and timestamp.");
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var details = protectionReleaseDetails == null
+                ? mapper.createArrayNode()
+                : protectionReleaseDetails.isArray()
+                        ? (com.fasterxml.jackson.databind.node.ArrayNode) protectionReleaseDetails.deepCopy()
+                        : null;
+        if (details == null)
+            throw new IllegalStateException("Protection release details must be a JSON array.");
+        var event = details.addObject();
+        event.put("pool", "WHITELIST");
+        event.put("releasedAt", releasedAt.toString());
+        event.put("releasedBy", releasedBy);
+        event.put("reason", reason.strip());
+        protectionReleaseDetails = details;
+        whitelistReleasedAt = releasedAt;
+    }
+
     // created_at 컬럼에 매핑한다.
     @CreatedDate
     @Column(name = "created_at")

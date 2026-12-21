@@ -18,6 +18,7 @@ export function createBoardingPoller({ request, onData, onError, onDenied, inter
         return
       }
       onError?.(error)
+      if (error.response?.status === 404) return
     }
     if (version === generation) timer = timers.setTimeout(() => poll(version, false), interval)
   }

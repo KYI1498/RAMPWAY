@@ -43,6 +43,68 @@ class ReservationSpacePolicyTest {
         assertTrue(fits("ISLAND_RESIDENT", released, 450));
     }
 
+    @Test
+    void allocatesLogicalAreaAsTenTwentyAndSeventyPercentWithoutIntegerRounding() {
+        var empty = new ReservationSpacePolicy.Occupied(0, null, null, List.of());
+        assertEquals(new BigDecimal("0.70"), policy.remainingAreaForPool("WHITELIST", 7, empty, false, false));
+        assertEquals(new BigDecimal("1.40"), policy.remainingAreaForPool("ISLAND_RESIDENT", 7, empty, false, false));
+        assertEquals(new BigDecimal("4.90"), policy.remainingAreaForPool("GENERAL", 7, empty, false, false));
+    }
+
+    @Test
+    void priorityQuotaIsNotAMaximumAndFallbackUsesOnlyGeneralSpace() {
+        var usedPriorityQuotas = new ReservationSpacePolicy.Occupied(0, null, null, List.of(
+                vehicle(1, "WHITELIST", 100), vehicle(2, "ISLAND_RESIDENT", 200)));
+        assertEquals(new BigDecimal("0.00"), policy.remainingAreaForPool("WHITELIST", 1000,
+                usedPriorityQuotas, false, false));
+        assertEquals(new BigDecimal("700.00"), policy.remainingAreaForPool("GENERAL", 1000,
+                usedPriorityQuotas, false, false));
+        var poolsUsedOnce = new ReservationSpacePolicy.Occupied(0, null, null, List.of(
+                vehicle(1, "WHITELIST", 100), vehicle(2, "ISLAND_RESIDENT", 200),
+                vehicle(3, "GENERAL", 100)));
+        assertEquals(new BigDecimal("600.00"), policy.remainingAreaForPool("GENERAL", 1000,
+                poolsUsedOnce, false, false));
+
+        var noWeightReservation = json.readTree("{}");
+        var largerThanWhitelistQuota = new ReservationSpacePolicy.Policy(null, 101, BigDecimal.ONE,
+                1L, 2L, "GENERAL", LocalDate.of(2026, 12, 16));
+        var segment = new VoyageDtos.SegmentCapacity(1L, "OPEN", 10, 3, BigDecimal.valueOf(1000),
+                BigDecimal.valueOf(1000), BigDecimal.valueOf(5000));
+        assertFalse(policy.fits("WHITELIST", noWeightReservation, 1000, largerThanWhitelistQuota,
+                0, segment, usedPriorityQuotas, now));
+        assertTrue(policy.fits("GENERAL", noWeightReservation, 1000, largerThanWhitelistQuota,
+                0, segment, usedPriorityQuotas, now));
+        // 101 mm² is evaluated whole against GENERAL. There is no split across pools.
+    }
+
+    @Test
+    void whitelistReleaseMakesOnlyItsUnusedBalanceAvailableAndNeverAddsAnExtraTenPercent() {
+        var exactlyUsed = new ReservationSpacePolicy.Occupied(0, now, null,
+                List.of(vehicle(1, "WHITELIST", 100)));
+        var halfUsed = new ReservationSpacePolicy.Occupied(0, now, null,
+                List.of(vehicle(1, "WHITELIST", 50)));
+        assertEquals(new BigDecimal("700.00"), policy.remainingAreaForPool("GENERAL", 1000,
+                exactlyUsed, true, false));
+        assertEquals(new BigDecimal("750.00"), policy.remainingAreaForPool("GENERAL", 1000,
+                halfUsed, true, false));
+    }
+
+    @Test
+    void quotaUseIsIndependentForEachVoyageSegment() {
+        var firstSegment = new ReservationSpacePolicy.Occupied(1, null, null,
+                List.of(vehicle(1, "WHITELIST", 100)));
+        var laterSegment = new ReservationSpacePolicy.Occupied(2, null, null, List.of());
+        assertEquals(new BigDecimal("0.00"), policy.remainingAreaForPool("WHITELIST", 1000,
+                firstSegment, false, false));
+        assertEquals(new BigDecimal("100.00"), policy.remainingAreaForPool("WHITELIST", 1000,
+                laterSegment, false, false));
+    }
+
+    private ReservationSpacePolicy.VehicleInput vehicle(long id, String pool, int area) {
+        return new ReservationSpacePolicy.VehicleInput(id, pool, area, 1, 100,
+                BigDecimal.ONE, null, "RESERVED", "GENERAL");
+    }
+
     private boolean fits(String pool, ReservationSpacePolicy.Occupied occupied, int weightBudget) {
         var settings = json.readTree("{\"whitelistReservedWeightKg\":250,\"islandResidentReservedWeightKg\":150}");
         var segment = new VoyageDtos.SegmentCapacity(1L, "OPEN", 10, 3, BigDecimal.valueOf(weightBudget),

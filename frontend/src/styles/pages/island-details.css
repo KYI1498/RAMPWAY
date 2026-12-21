@@ -136,11 +136,6 @@
   color: rgb(var(--v-theme-muted));
 }
 
-.destination-map-slot a {
-  padding: 8px;
-  text-decoration: underline;
-}
-
 .destination-kakao-map {
   width: 100%;
   min-height: 280px;

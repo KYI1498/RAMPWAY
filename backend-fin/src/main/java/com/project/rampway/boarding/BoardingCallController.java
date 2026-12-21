@@ -15,6 +15,11 @@ public class BoardingCallController {
     private final BoardingCallService calls;
     public BoardingCallController(BoardingCallService calls) { this.calls = calls; }
 
+    @GetMapping("/boarding-stops")
+    public Object stops(Principal actor) {
+        return calls.boardingStops(Long.parseLong(actor.getName()));
+    }
+
     @GetMapping("/voyage-stops/{stop}/boarding-calls")
     public Object list(@PathVariable long stop, Principal actor) {
         return calls.list(Long.parseLong(actor.getName()), stop);

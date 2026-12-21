@@ -8,6 +8,9 @@ const request = (stop, suffix = '', method = 'get') => http.request({
 }).then(response => response.data)
 
 export const listBoardingCalls = stop => request(stop)
+export const listBoardingStops = () => http.get('/admin/boarding-stops', {
+  headers: { Authorization: 'Bearer ' + useAdminAuthStore().adminAccessToken() },
+}).then(response => response.data)
 export const startBoardingCalls = stop => request(stop, '', 'post')
 export const recallBoarding = (stop, id) => request(stop, '/' + id + '/recall', 'post')
 export const skipBoarding = (stop, id) => request(stop, '/' + id + '/skip', 'post')

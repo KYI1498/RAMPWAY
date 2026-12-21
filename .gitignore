@@ -19,6 +19,7 @@ build/
 *.class
 *.pyc
 __pycache__/
+pydev/
 
 # Local artifacts and database exports
 *.log

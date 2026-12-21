@@ -83,7 +83,6 @@ class EquipmentPlateIntegrationTest {
         String session = java.util.UUID.randomUUID().toString();
         log.setRecognitionSessionId(session);
         log.setCameraId(null);
-        log.setCameraCode(null);
         log.setPlateCrop(null);
         entities.flush();
         var scopes = mock(AdminScopeService.class);
@@ -99,7 +98,6 @@ class EquipmentPlateIntegrationTest {
         entities.clear();
         var saved = plateLogs.findById(id).orElseThrow();
         assertEquals("1", saved.getCameraId());
-        assertEquals("1", saved.getCameraCode());
         assertEquals("image/jpeg", saved.getPlateCropContentType());
         assertArrayEquals(jpeg, service.crop(1, id).bytes());
         verify(scopes).requireStop(1, stop, true);
@@ -158,7 +156,7 @@ class EquipmentPlateIntegrationTest {
             var logs = mock(PlateLogService.class);
             when(logs.attachCrop(eq(1L), eq(2L), eq(session), eq("1"), any())).thenReturn(Map.of("id", 3));
             var importer = new AiPlateImportService("http://127.0.0.1:" + server.getAddress().getPort(),
-                    "1", scopes, logs, json);
+                    "1", "", scopes, logs, json);
             assertEquals(3, importer.importResult(1, new AiPlateImport(2L, "ENTRY", session)).get("id"));
             verify(logs).receive(eq(1L), argThat(input -> "SUCCESS".equals(input.status())));
             verify(logs).attachCrop(eq(1L), eq(2L), eq(session), eq("1"), aryEq(jpeg));

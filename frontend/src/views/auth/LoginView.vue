@@ -2,10 +2,10 @@
 import { adminReturnTarget } from '../../utils/adminNavigation'
 import { useAdminAuthStore } from '../../stores/adminAuth'
 import { useButtonText } from '../../composables/useButtonText'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { apiErrorMessage } from '../../services/http'
+import { loginErrorPresentation, showErrorDialog } from '../../services/errorPresentation'
 import { useAuthStore } from '../../stores/auth'
 import { socialAuthorizeUrl } from '../../services/socialAuth'
 
@@ -25,12 +25,21 @@ const providers = [
 async function submitLogin(event) {
   if (submitting.value) return
   const form = new FormData(event.currentTarget)
-  submitting.value = true
+  const loginId = String(form.get('loginId') || '').trim()
+  const password = String(form.get('password') || '')
   loginError.value = null
+  if (!loginId || !password) {
+    loginError.value = 'loginRequired'
+    const target = event.currentTarget.elements[!loginId ? 'loginId' : 'password']
+    await nextTick()
+    target.focus()
+    return
+  }
+  submitting.value = true
   try {
     const destination = await auth.signIn({
-      loginId: form.get('loginId').trim(),
-      password: form.get('password'),
+      loginId,
+      password,
     })
     if (destination.name !== 'member-home') {
       const target = adminReturnTarget(route.query.returnTo, useAdminAuthStore().role)
@@ -43,7 +52,9 @@ async function submitLogin(event) {
         ? { name: route.query.returnTo }
         : { name: 'member-home' })
   } catch (error) {
-    loginError.value = error
+    const presentation = loginErrorPresentation(error)
+    if (presentation.inline) loginError.value = presentation.inline
+    else showErrorDialog(presentation.dialog)
   } finally {
     submitting.value = false
   }
@@ -59,20 +70,21 @@ const buttonText = useButtonText()
     <h1>{{ t('nav.login') }}</h1>
     <p v-if="route.query.registered === '1'" role="status">{{ t('auth.signupCompleted') }}</p>
     <div class="auth-panel auth-panel--login">
-      <form @submit.prevent="submitLogin">
+      <form novalidate @submit.prevent="submitLogin" @input="loginError = null">
         <label class="auth-field">
           {{ t('auth.loginId') }}
-          <input name="loginId" autocomplete="username" maxlength="50" required />
+          <input name="loginId" autocomplete="username" maxlength="50" required :aria-describedby="loginError === 'loginRequired' ? 'login-input-error' : undefined" />
         </label>
         <div class="auth-field">
           <label for="login-password">{{ t('auth.password') }}</label>
           <div class="auth-password">
-            <input id="login-password" name="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" required />
+            <input id="login-password" name="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" required :aria-describedby="loginError === 'loginRequired' ? 'login-input-error' : undefined" />
             <button type="button" :aria-label="showPassword ? buttonText('hidePassword', 'auth.hidePassword') : buttonText('showPassword', 'auth.showPassword')" @click="showPassword = !showPassword">
               <v-icon :icon="showPassword ? 'mdi-eye-off-outline' : 'mdi-eye-outline'" />
             </button>
           </div>
         </div>
+        <p v-if="loginError" id="login-input-error" class="auth-login-error" role="alert">{{ t('errors.' + loginError) }}</p>
         <button class="auth-primary" type="submit" :disabled="submitting">{{ buttonText('login', 'nav.login') }}</button>
       </form>
       <div class="auth-recovery">
@@ -87,7 +99,6 @@ const buttonText = useButtonText()
           {{ t(`auth.${provider.id}`) }}
         </button>
       </div>
-      <p v-if="loginError" class="auth-feedback" role="alert">{{ apiErrorMessage(loginError, t('booking.error')) }}</p>
       <RouterLink class="auth-switch" :to="{ name: 'signup' }">{{ buttonText('signup', 'nav.join') }}</RouterLink>
     </div>
   </section>

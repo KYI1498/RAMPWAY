@@ -1,5 +1,6 @@
 <script setup>
 import BoardingCallPanel from './BoardingCallPanel.vue'
+import BoardingCallWorkspace from './BoardingCallWorkspace.vue'
 import { createBoardingPoller } from './boardingPoller.js'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
@@ -9,7 +10,7 @@ import { useAdminAuthStore } from '../../stores/adminAuth'
 import { VIcon } from 'vuetify/components'
 import AdminLayout from './AdminLayout.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
-import CameraDetectionPreview from './CameraDetectionPreview.vue'
+import LivePlatePanel from './LivePlatePanel.vue'
 import { resolveSceneDimensions, resolveScenePosition } from './vesselDeckModels.js'
 import {
   approvePlacementPlan, createPlacementRevision, getPlacementPlan, validatePlacementPlan,
@@ -61,6 +62,7 @@ const isDashboard = computed(() => active.value.id === 'dashboard')
 const isLoadingPage = computed(() => active.value.id === 'loading')
 const isSchedule = computed(() => active.value.id === 'schedule')
 const isCamera = computed(() => active.value.id === 'camera')
+const isBoarding = computed(() => active.value.id === 'boarding')
 
 const nextTrip = trips[0]
 const tripId = ref(nextTrip.id)
@@ -499,8 +501,12 @@ async function savePlacement(items) {
   try {
     const plan = liveScene.value?.plan
     const rows = placementRows(items)
-    if (!plan?.id || plan.status !== 'DRAFT') {
-      throw new Error('수정할 DRAFT를 먼저 선택해 주세요.')
+    if (!plan?.id) {
+      throw new Error('저장할 배치 계획이 선택되지 않았습니다.')
+    }
+    const forkApprovedPlan = plan.status === 'APPROVED'
+    if (plan.status !== 'DRAFT' && !forkApprovedPlan) {
+      throw new Error(`현재 계획은 ${plan.status} 상태라 수정할 수 없습니다. DRAFT 또는 승인된 계획을 선택해 주세요.`)
     }
     livePlanDetail.value = await createPlacementRevision(plan.id, {
       revision: Number(plan.revision),
@@ -511,7 +517,9 @@ async function savePlacement(items) {
     )]
     selectedPlanId.value = livePlanDetail.value?.id ?? liveScene.value?.plan?.id ?? null
     selectedPlanStopId.value = stopId.value
-    placementNotice.value = '안전 검증을 통과한 새 배치 초안을 저장했어요.'
+    placementNotice.value = forkApprovedPlan
+      ? '기존 승인 계획은 보존하고, 위치 검증을 통과한 새 DRAFT를 만들었어요.'
+      : '안전 검증을 통과한 새 배치 초안을 저장했어요.'
     placementValidation.value = null
     reloadScene.value += 1
   } catch (error) {
@@ -708,6 +716,13 @@ async function approvePlacement() {
     </template>
 
     <AdminLiveDashboard v-else-if="isDashboard" kind="vessel" :destination="destination" />
+    <template v-else-if="isBoarding || isCamera">
+      <template v-if="signedIn">
+        <BoardingCallWorkspace v-if="isBoarding" @boarded="reloadScene++" />
+        <LivePlatePanel :key="isBoarding ? 'boarding' : 'unloading'"
+          :mode="isBoarding ? 'boarding' : 'unloading'" :voyage-stop-id="stopId" />
+      </template>
+    </template>
     <template v-else-if="isSchedule">
       <div v-if="isDashboard" class="admin-metrics">
         <RouterLink v-for="metric in metrics" :key="metric.label" class="admin-panel admin-metric" :to="destination(metric.section, nextTrip.id)">
@@ -761,8 +776,6 @@ async function approvePlacement() {
         </ul>
       </section>
     </template>
-
-    <CameraDetectionPreview v-else-if="isCamera" camera-label="선박 카메라" />
 
     <template v-else>
       <div class="admin-panel admin-filters">

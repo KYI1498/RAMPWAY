@@ -58,13 +58,13 @@ public class AdminVesselService {
         return AdminPage.from(
                 repository.findAll(
                         PageRequest.of(page, size, Sort.by("id"))
-                ).map(json::view)
+                ).map(this::view)
         );
     }
 
     // 선박 기준정보 상세를 조회한다.
     public JsonNode detail(long id) {
-        return json.view(
+        return view(
                 repository.findById(id)
                         .orElseThrow(this::missing)
         );
@@ -156,12 +156,13 @@ public class AdminVesselService {
             );
         }
 
+        // PATCH에서 누락은 기존 값 유지, 명시적 null은 깊이 초기화를 뜻한다.
         if (input.has("depthMm")) {
-            JsonNode depth = input.get("depthMm");
-            if (!depth.isNull() && (!depth.isIntegralNumber() || !depth.canConvertToInt() || depth.asInt() <= 0)) {
-                throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_VESSEL_DEPTH", "선체 깊이는 양의 정수여야 합니다.");
-            }
-            entity.setDepthMm(depth.isNull() ? null : depth.asInt());
+            var depth = input.get("depthMm");
+            if (!depth.isNull() && (!depth.isIntegralNumber() || !depth.canConvertToInt() || depth.asInt() <= 0))
+                throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_VESSEL_DEPTH",
+                        "선체 깊이는 양의 정수(mm) 또는 null이어야 합니다.");
+            entity.updateDepthMm(depth.isNull() ? null : depth.asInt());
         }
 
         if (input.has("grossTonnage")) {
@@ -248,9 +249,17 @@ public class AdminVesselService {
             );
         }
 
-        return json.view(
+        return view(
                 repository.saveAndFlush(entity)
         );
+    }
+
+    // 관리자 응답에만 선체 깊이를 추가해 배치 입력 JSON 계약은 유지한다.
+    private JsonNode view(Vessel vessel) {
+        var result = (tools.jackson.databind.node.ObjectNode) json.view(vessel);
+        if (vessel.getDepthMm() == null) result.putNull("depthMm");
+        else result.put("depthMm", vessel.getDepthMm());
+        return result;
     }
 
     // 선박 장비 설정의 기본 JSON 구조를 검증한다.
