@@ -10,7 +10,7 @@ const props = defineProps({
   title: { type: String, required: true },
   menu: { type: Array, required: true },
   active: { type: String, required: true },
-  notifications: { type: Array, required: true },
+  notifications: { type: Array, default: () => [] },
   destination: { type: Function, required: true },
 })
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
@@ -36,7 +36,7 @@ onMounted(() => {
     now.value = new Date()
     if (!loggingOut.value && !adminAuth.adminAccessToken()) {
       adminAuth.clearSession()
-      router.replace({ name: 'login' })
+      router.replace({ name: 'login', query: { returnTo: router.currentRoute.value.fullPath } })
     }
   }, 1000)
 })

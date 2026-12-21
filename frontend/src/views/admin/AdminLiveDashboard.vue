@@ -8,6 +8,16 @@ const props = defineProps({ kind: { type: String, required: true }, destination:
 const summary = ref(null), voyages = ref([]), loading = ref(false), error = ref('')
 const selectedVoyage = ref(null), category = ref('BOARDED_PASSENGERS'), occupancy = ref([]), detailError = ref('')
 const detailLoading = ref(false), page = ref(0), totalPages = ref(0)
+const koreaDate = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(value)
+const selectedDate = ref(koreaDate(new Date()))
+function changeDate(date) {
+  if (!date) return
+  selectedDate.value = date
+  page.value = 0
+  selectedVoyage.value = null
+  detailController?.abort()
+  void load()
+}
 let controller, detailController, timer
 const metrics = computed(() => {
   const c = summary.value?.counts ?? summary.value?.system
@@ -59,7 +69,7 @@ async function load() {
   const current = controller = new AbortController()
   loading.value = true
   try {
-    const data = await getAdminDashboard(page.value, current.signal)
+    const data = await getAdminDashboard(page.value, current.signal, props.kind === 'vessel' ? selectedDate.value : undefined)
     const list = props.kind === 'super' ? await getDashboardVoyages(undefined, page.value, current.signal) : null
     if (current.signal.aborted) return
     summary.value = data
@@ -91,11 +101,17 @@ onBeforeUnmount(() => { controller?.abort(); detailController?.abort(); clearInt
   <div class="admin-live-dashboard">
     <div class="admin-dashboard-toolbar">
       <span>{{ summary?.date ? `${summary.date} · 한국 시간` : '전체 운영 현황' }}</span>
+      <div v-if="kind === 'vessel'" class="admin-row-actions">
+        <label>조회 날짜 <input type="date" class="rw-select" :value="selectedDate" @change="changeDate($event.target.value)" /></label>
+        <button v-if="summary?.nextDeparture?.scheduledDepartureAt" type="button" class="admin-outline"
+          @click="changeDate(koreaDate(new Date(summary.nextDeparture.scheduledDepartureAt)))">다음 출항일 보기</button>
+      </div>
       <button class="admin-outline" :disabled="loading" @click="load">새로고침</button>
     </div>
     <p v-if="error" class="admin-panel" role="alert">{{ error }} <button class="admin-outline" @click="load">다시 조회</button></p>
     <p v-if="loading && !summary" class="admin-panel" role="status">대시보드 조회 중입니다.</p>
     <template v-if="summary">
+      <p v-if="kind === 'vessel' && !rows.length" role="status">선택 날짜에 담당 선박 운항이 없습니다. 조회 날짜 또는 다음 출항일을 선택해 주세요.</p>
       <div class="admin-dashboard-toolbar">
         <span>현재 조회 집계</span>
         <button class="admin-outline" type="button" :disabled="!metrics.length" @click="exportMetrics">CSV 다운로드</button>

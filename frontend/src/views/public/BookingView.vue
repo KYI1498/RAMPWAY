@@ -639,6 +639,9 @@ const buttonText = useButtonText()
           </section>
           <section class="booking-card">
             <h2>{{ t('booking.booker') }}</h2>
+            <p class="auth-feedback">
+              <RouterLink to="/privacy" target="_blank">{{ t('footer.privacy') }}</RouterLink>
+            </p>
             <div class="booking-fields">
               <label class="auth-field">
                 {{ t('auth.name') }}

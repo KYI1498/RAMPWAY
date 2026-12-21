@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  DoubleSide,
   CanvasTexture,
   EdgesGeometry,
   ExtrudeGeometry,
@@ -7,10 +8,10 @@ import {
   LineBasicMaterial,
   LineSegments,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
+  PlaneGeometry,
   Shape,
-  Sprite,
-  SpriteMaterial,
 } from 'three';
 
 import {
@@ -23,7 +24,48 @@ import {
   resolveDeckLoadStyle,
   resolveDeckWeightStyle,
 } from './deckWeightColor.js';
+import { deckCoordinateCenter } from './placementRevisionCoordinates.js';
 
+function createNoParkingMark(length, width, reason) {
+  if (typeof document === 'undefined' || length <= 0 || width <= 0) return null;
+  const canvas = document.createElement('canvas');
+  const scale = 1024 / Math.max(length, width);
+  canvas.width = Math.max(128, Math.round(length * scale));
+  canvas.height = Math.max(128, Math.round(width * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const w = canvas.width, h = canvas.height;
+  ctx.fillStyle = 'rgba(254, 226, 226, 0.22)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#b91c1c';
+  ctx.strokeStyle = '#dc2626';
+  const size = Math.min(w * 0.12, h * 0.12);
+  const cy = h * 0.34;
+  ctx.lineWidth = size * 0.18;
+  ctx.beginPath();
+  ctx.arc(w / 2, cy, size, 0, Math.PI * 2);
+  ctx.moveTo(w / 2 - size * 0.7, cy - size * 0.7);
+  ctx.lineTo(w / 2 + size * 0.7, cy + size * 0.7);
+  ctx.stroke();
+  const fit = (text, maxWidth, maxHeight, y, bold) => {
+    let fontSize = maxHeight;
+    do {
+      ctx.font = `${bold ? 'bold ' : ''}${fontSize}px sans-serif`;
+      fontSize--;
+    } while (ctx.measureText(text).width > maxWidth && fontSize > 8);
+    ctx.fillText(text, w / 2, y);
+  };
+  fit('주차 금지', w * 0.90, h * 0.22, h * 0.57, true);
+  if (reason) fit(reason, w * 0.90, h * 0.10, h * 0.76, false);
+  const mark = new Mesh(
+    new PlaneGeometry(length, width),
+    new MeshBasicMaterial({ map: new CanvasTexture(canvas), transparent: true, depthWrite: false, side: DoubleSide }),
+  );
+  mark.rotation.x = -Math.PI / 2;
+  return mark;
+}
 
 // ==================================================
 // 1. 선박 기본 설정
@@ -53,6 +95,7 @@ export const FERRY_CONFIG = Object.freeze({
   casingRightClearanceMm: 600,
 
   coveredDeckMaxHeightMm: 3000,
+  openDeckMaxHeightMm: 4500,
   minimumVehicleGapMm: 600,
   facilityClearanceMm: 1000,
 
@@ -74,6 +117,9 @@ export const CASING_CONFIG = Object.freeze({
   heightMm: null,
   previewHeightMm: 2100,
 });
+
+// Visual-only elevation for the upper-deck illustration. It is not vessel data.
+export const COVERED_DECK_SCHEMATIC_DISPLAY_ELEVATION_M = 4.2;
 
 
 // ==================================================
@@ -110,6 +156,7 @@ export function resolveSceneDimensions(vessel, deck) {
 
   const deckLengthMm = Number(deck.lengthMm);
   const deckWidthMm = Number(deck.widthMm);
+  const deckHeightMm = Number(deck.heightMm);
 
   if (
     ![
@@ -117,6 +164,7 @@ export function resolveSceneDimensions(vessel, deck) {
       widthMm,
       deckLengthMm,
       deckWidthMm,
+      deckHeightMm,
     ].every(positiveNumber)
   ) {
     return null;
@@ -159,9 +207,12 @@ export function resolveSceneDimensions(vessel, deck) {
     widthMm,
     deckLengthMm,
     deckWidthMm,
+    deckHeightMm,
     layout,
     stern40,
   };
+
+  dimensions.heightZones = resolveDisplayHeightZones(dimensions);
 
   const boundary = points.map(([x, second]) => {
     const position = resolveScenePosition(
@@ -195,17 +246,80 @@ export function resolveScenePosition(
   // X = 선미에서 선수 방향
   // Z = 좌우 방향
 
+  const center = deckCoordinateCenter(dimensions);
   if (dimensions.stern40) {
     return {
-      xMm: dimensions.deckLengthMm / 2 - second,
-      zMm: x,
+      xMm: center.second - second,
+      zMm: x - center.first,
     };
   }
 
   return {
-    xMm: x - dimensions.deckLengthMm / 2,
-    zMm: second - dimensions.deckWidthMm / 2,
+    xMm: x - center.first,
+    zMm: second - center.second,
   };
+}
+
+/**
+ * Resolve the two visible STERN_40 height areas from scene geometry.
+ * The restricted stern range and boundary come from DB layout_data; the bow
+ * area's 4.5 m limit comes from the DB deck height and its start from DB lanes.
+ */
+export function resolveDisplayHeightZones(dimensions) {
+  const layout = dimensions?.layout;
+  if (!dimensions?.stern40 || !layout) {
+    return layout?.height_zones ?? [];
+  }
+
+  const restricted = layout.height_zones?.find(zone => zone.id === 'STERN_RESTRICTED');
+  const boundary = layout.boundary;
+  const lanes = layout.lanes;
+  if (!restricted || !Array.isArray(boundary) || !Array.isArray(lanes) || !lanes.length) {
+    return [];
+  }
+
+  const transverse = boundary.map(point => point[0]).filter(Number.isFinite);
+  const laneStarts = lanes.map(lane => Number(lane.z_start_mm)).filter(Number.isFinite);
+  const laneEnds = lanes.map(lane => Number(lane.z_end_mm)).filter(Number.isFinite);
+  const xMin = Math.min(...transverse);
+  const xMax = Math.max(...transverse);
+  const parkingStartMm = Math.min(...laneStarts);
+  const boundaryMm = Number(restricted.z_min_mm);
+  const restrictedEndMm = Number(restricted.z_max_mm);
+  const parkingEndMm = laneEnds.length ? Math.max(...laneEnds) : NaN;
+  const coveredEndMm = Math.min(restrictedEndMm, parkingEndMm);
+  const openMaxHeightMm = Number(dimensions.deckHeightMm);
+  const coveredMaxHeightMm = Number(restricted.max_height_mm);
+  if (![xMin, xMax, parkingStartMm, boundaryMm, restrictedEndMm, parkingEndMm,
+    openMaxHeightMm, coveredMaxHeightMm].every(Number.isFinite)
+    || xMax <= xMin || boundaryMm <= parkingStartMm || coveredEndMm <= boundaryMm
+    || openMaxHeightMm <= coveredMaxHeightMm) {
+    return [];
+  }
+  const parkingLengthMm = parkingEndMm - parkingStartMm;
+
+  return [
+    {
+      id: 'BOW_OPEN',
+      name: '선수 높이 구역',
+      x_min_mm: xMin,
+      x_max_mm: xMax,
+      z_min_mm: parkingStartMm,
+      z_max_mm: boundaryMm,
+      max_height_mm: openMaxHeightMm,
+      share_percent: (boundaryMm - parkingStartMm) / parkingLengthMm * 100,
+      height_source: 'DB_DECK_HEIGHT_AND_LANE_LAYOUT',
+    },
+    {
+      ...restricted,
+      name: restricted.name ?? '선미 높이 제한 구역',
+      x_min_mm: xMin,
+      x_max_mm: xMax,
+      z_max_mm: coveredEndMm,
+      share_percent: (coveredEndMm - boundaryMm) / parkingLengthMm * 100,
+      height_source: 'DB_LAYOUT_HEIGHT_ZONE',
+    },
+  ];
 }
 
 
@@ -317,12 +431,13 @@ export function resolveLayoutRectangle(
     return null;
   }
 
-  const {
-    x_min_mm: xMin,
-    x_max_mm: xMax,
-    z_min_mm: zMin,
-    z_max_mm: zMax,
-  } = zone;
+  const polygonX = (dimensions.layout?.boundary ?? [])
+    .map(point => Number(point?.[0]))
+    .filter(Number.isFinite);
+  const xMin = Number(zone.x_min_mm ?? (polygonX.length ? Math.min(...polygonX) : NaN));
+  const xMax = Number(zone.x_max_mm ?? (polygonX.length ? Math.max(...polygonX) : NaN));
+  const zMin = Number(zone.z_min_mm);
+  const zMax = Number(zone.z_max_mm);
 
   if (
     ![
@@ -830,7 +945,7 @@ function addStern40Markers(
     mesh.material.depthWrite = opacity === 1;
   }
 
-  // 주차 금지 구역은 면을 칠하지 않고 경계와 라벨만 표시한다.
+  // 금지구역의 목적과 도면상 길이를 경계와 함께 표시한다.
   for (const zone of layout.restricted_zones ?? []) {
     const bounds = resolveLayoutRectangle(dimensions, zone);
     if (!bounds) continue;
@@ -850,33 +965,17 @@ function addStern40Markers(
     );
     ferry.add(outline);
 
-    if (typeof document !== 'undefined') {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 96;
-      const context = canvas.getContext('2d');
-      if (context) {
-        context.fillStyle = 'rgba(255,255,255,0.88)';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.font = 'bold 42px sans-serif';
-        context.textAlign = 'center';
-        context.textBaseline = 'middle';
-        context.fillStyle = '#dc2626';
-        context.fillText('주차 금지', canvas.width / 2, canvas.height / 2);
-        const label = new Sprite(new SpriteMaterial({
-          map: new CanvasTexture(canvas),
-          transparent: true,
-          depthWrite: false,
-        }));
-        label.name = `${zone.id ?? 'NO_PARKING'}_LABEL`;
-        label.position.set(
-          (bounds.minX + bounds.maxX) / 2000,
-          0.09,
-          (bounds.minZ + bounds.maxZ) / 2000,
-        );
-        label.scale.set(Math.min((bounds.maxX - bounds.minX) / 1000 * 0.72, 5), 0.9, 1);
-        ferry.add(label);
-      }
+    const length = Number(zone.z_max_mm) - Number(zone.z_min_mm);
+    const reason = zone.id === 'BOW_MOVEMENT_ZONE' ? '승하선 이동·회전 공간' : (zone.name ?? '배치 제한구역');
+    const label = createNoParkingMark(
+      (bounds.maxX - bounds.minX) / 1000,
+      (bounds.maxZ - bounds.minZ) / 1000,
+      reason + (Number.isFinite(length) && length > 0 ? ' · ' + length.toLocaleString('ko-KR') + ' mm' : ''),
+    );
+    if (label) {
+      label.name = `${zone.id ?? 'NO_PARKING'}_LABEL`;
+      label.position.set((bounds.minX + bounds.maxX) / 2000, 0.075, (bounds.minZ + bounds.maxZ) / 2000);
+      ferry.add(label);
     }
   }
 
@@ -910,33 +1009,22 @@ function addStern40Markers(
 
   // 기존 높이 제한 경계 표시
   const restricted =
-    layout.height_zones?.find(
+    dimensions.heightZones?.find(
       zone => zone.id === 'STERN_RESTRICTED',
     );
 
-  if (
-    restricted &&
-    Number.isFinite(restricted.z_min_mm)
-  ) {
-    mark(
-      {
-        id: 'COVERED_DECK_BOUNDARY',
+  const open = dimensions.heightZones?.find(zone => zone.id === 'BOW_OPEN');
+  if (open) mark(open, 0x60a5fa, 0.12);
+  if (restricted) mark(restricted, 0xfbbf24, 0.16);
 
-        x_min_mm:
-          -dimensions.deckWidthMm / 2,
-
-        x_max_mm:
-          dimensions.deckWidthMm / 2,
-
-        z_min_mm:
-          restricted.z_min_mm - 35,
-
-        z_max_mm:
-          restricted.z_min_mm + 35,
-      },
-      0x64748b,
-      1,
-    );
+  if (restricted && Number.isFinite(restricted.z_min_mm)) {
+    mark({
+      id: 'COVERED_DECK_BOUNDARY',
+      x_min_mm: Math.min(...layout.boundary.map(point => point[0])),
+      x_max_mm: Math.max(...layout.boundary.map(point => point[0])),
+      z_min_mm: restricted.z_min_mm - 35,
+      z_max_mm: restricted.z_min_mm + 35,
+    }, 0x475569, 1);
   }
 }
 
@@ -967,25 +1055,12 @@ function addDeckZoneMarkers(
   marker.position.set((bow + maneuverStart) / 2, 0.045, 0);
   ferry.add(marker);
 
-  if (typeof document !== 'undefined') {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 96;
-    const context = canvas.getContext('2d');
-    if (context) {
-      context.fillStyle = 'rgba(255,255,255,0.88)';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.font = 'bold 42px sans-serif';
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      context.fillStyle = '#dc2626';
-      context.fillText('주차 금지', canvas.width / 2, canvas.height / 2);
-      const label = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), transparent: true, depthWrite: false }));
-      label.position.set((bow + maneuverStart) / 2, 0.09, 0);
-      label.scale.set(Math.min((bow - maneuverStart) * 0.55, 5), 0.9, 1);
-      label.name = 'BOW_MANEUVER_NO_PARKING_LABEL';
-      ferry.add(label);
-    }
+  const label = createNoParkingMark(bow - maneuverStart, halfWidth * 2,
+    '승하선 이동·회전 공간 · ' + FERRY_CONFIG.maneuverLengthMm.toLocaleString('ko-KR') + ' mm');
+  if (label) {
+    label.position.set((bow + maneuverStart) / 2, 0.075, 0);
+    label.name = 'BOW_MANEUVER_NO_PARKING_LABEL';
+    ferry.add(label);
   }
 }
 
@@ -1003,17 +1078,11 @@ function createCoveredDeckRoof(
   let width =
     dimensions.deckWidthMm / 1000;
 
-  let height =
-    FERRY_CONFIG.coveredDeckMaxHeightMm / 1000;
-
   let centerX = -length / 2;
   let centerZ = 0;
 
   if (dimensions.boundary) {
-    const restricted =
-      dimensions.layout?.height_zones?.find(
-        zone => zone.id === 'STERN_RESTRICTED',
-      );
+    const restricted = dimensions.heightZones?.find(zone => zone.id === 'STERN_RESTRICTED');
 
     if (!restricted) {
       return null;
@@ -1024,14 +1093,7 @@ function createCoveredDeckRoof(
       restricted,
     );
 
-    const heightMm = Number(
-      restricted.max_height_mm,
-    );
-
-    if (
-      !bounds ||
-      !positiveNumber(heightMm)
-    ) {
+    if (!bounds) {
       return null;
     }
 
@@ -1041,8 +1103,6 @@ function createCoveredDeckRoof(
     width =
       (bounds.maxZ - bounds.minZ) / 1000;
 
-    height = heightMm / 1000;
-
     centerX =
       (bounds.minX + bounds.maxX) / 2000;
 
@@ -1051,23 +1111,44 @@ function createCoveredDeckRoof(
   }
 
   const roof = new Group();
-
-  const roofMesh = box(
-    roof,
-    length,
-    0.12,
-    width,
-    0xeaf3fb,
+  const surface = new Mesh(
+    new PlaneGeometry(length, width),
+    new MeshStandardMaterial({
+      color: 0x8b98a8,
+      transparent: false,
+      opacity: 1,
+      depthWrite: true,
+      side: DoubleSide,
+      roughness: 0.85,
+    }),
+  );
+  surface.name = 'COVERED_UPPER_DECK_SURFACE';
+  surface.rotation.x = -Math.PI / 2;
+  surface.position.set(
     centerX,
-    height + 0.06,
+    COVERED_DECK_SCHEMATIC_DISPLAY_ELEVATION_M,
     centerZ,
   );
+  surface.castShadow = false;
+  surface.userData = {
+    physicalElevationKnown: false,
+    physicalThicknessMm: null,
+    displayOnlyElevationM: COVERED_DECK_SCHEMATIC_DISPLAY_ELEVATION_M,
+    lowerVehicleHeightLimitMm: dimensions.heightZones?.find(
+      zone => zone.id === 'STERN_RESTRICTED',
+    )?.max_height_mm ?? null,
+  };
+  roof.add(surface);
 
-  roofMesh.material.transparent = true;
-  roofMesh.material.opacity = 0.72;
-  roofMesh.material.depthWrite = false;
-
-  roofMesh.castShadow = false;
+  const outline = new LineSegments(
+    new EdgesGeometry(surface.geometry),
+    new LineBasicMaterial({ color: 0x475569 }),
+  );
+  outline.name = 'COVERED_UPPER_DECK_OUTLINE';
+  outline.rotation.copy(surface.rotation);
+  outline.position.copy(surface.position);
+  outline.position.y += 0.002;
+  roof.add(outline);
 
   roof.name = 'COVERED_DECK_ROOF';
   roof.visible = false;
@@ -1507,6 +1588,7 @@ function createRealScaleFerry(
   compactBow = true,
   dimensions = FERRY_CONFIG,
   rampOpen = false,
+  showSternSideStairs = true,
 ) {
   const ferry = new Group();
 
@@ -1522,25 +1604,17 @@ function createRealScaleFerry(
   const deckWidth =
     dimensions.deckWidthMm / 1000;
 
-  const sternX = compactBow
-    ? -deckLength / 2 - 2.6
-    : -length / 2;
-
-  const bowX = compactBow
-    ? deckLength / 2 + 5.2
-    : length / 2;
-
   const halfWidth = width / 2;
-
-  const bowCurveStart =
-    bowX - 7.5;
+  const hullEnvelope = resolveHullEnvelope(dimensions, compactBow);
+  const { sternX, bowX, bowCurveStart } = hullEnvelope;
+  const sternHalfWidth = hullEnvelope.sternHalfWidth;
 
   // 선체 외곽선
   const outline = new Shape();
 
   outline.moveTo(
     sternX,
-    -halfWidth + 0.6,
+    -sternHalfWidth,
   );
 
   outline.lineTo(
@@ -1564,7 +1638,7 @@ function createRealScaleFerry(
 
   outline.lineTo(
     sternX,
-    halfWidth - 0.6,
+    sternHalfWidth,
   );
 
   outline.closePath();
@@ -1694,8 +1768,8 @@ function createRealScaleFerry(
     loadingDeck.rotation.x = -Math.PI / 2;
   }
 
-  // 양쪽 선미 계단은 배 외형의 기본 요소라 DB 형식과 무관하게 유지한다.
-  createSternSideStairs(ferry, dimensions);
+  // 실제 배치 화면에서는 DB 및 엔진에 없는 시각 계단을 제외한다.
+  if (showSternSideStairs) createSternSideStairs(ferry, dimensions);
 
   // 중앙 케이싱 DB 좌표 확인
   const casingGeometry = resolveCasingGeometry(
@@ -1777,6 +1851,8 @@ function createRealScaleFerry(
 
     compactBow,
 
+    hullEnvelope,
+
     displayBowX: bowX,
 
     displayLengthMm:
@@ -1820,6 +1896,47 @@ function createRealScaleFerry(
   };
 
   return ferry;
+}
+
+/**
+ * Resolve the rendered hull envelope around the DB deck without changing the
+ * deck polygon. In STERN_40, deck coordinates are centered in the vessel view:
+ * the bow is +X and deck corners are +/- half deck width on Z.
+ */
+export function resolveHullEnvelope(dimensions, compactBow = false) {
+  const length = Number(dimensions.lengthMm) / 1000;
+  const width = Number(dimensions.widthMm) / 1000;
+  const deckLength = Number(dimensions.deckLengthMm) / 1000;
+  const deckWidth = Number(dimensions.deckWidthMm) / 1000;
+  const halfWidth = width / 2;
+  const deckHalfWidth = deckWidth / 2;
+  const deckHalfLength = deckLength / 2;
+  const sternX = compactBow ? -deckHalfLength - 2.6 : -length / 2;
+  const bowX = compactBow ? deckHalfLength + 5.2 : length / 2;
+  const hasDbBoundary = Array.isArray(dimensions.boundary);
+
+  // Preserve the former flare for the hard-coded preview. For DB-backed decks,
+  // carry the side wall past the rectangular deck's bow corner before tapering.
+  const bowCurveStart = Math.max(
+    bowX - 7.5,
+    hasDbBoundary ? deckHalfLength + 0.15 : -Infinity,
+  );
+  const sternHalfWidth = hasDbBoundary
+    ? Math.max(halfWidth - 0.6, deckHalfWidth + 0.15)
+    : halfWidth - 0.6;
+  const widthAtDeckCorner = x => sternHalfWidth
+    + (halfWidth - sternHalfWidth) * (x - sternX) / (bowCurveStart - sternX);
+
+  return {
+    sternX,
+    bowX,
+    bowCurveStart,
+    sternHalfWidth,
+    deckHalfLength,
+    deckHalfWidth,
+    sternDeckCornerHalfWidth: widthAtDeckCorner(-deckHalfLength),
+    bowDeckCornerHalfWidth: widthAtDeckCorner(deckHalfLength),
+  };
 }
 
 
@@ -2198,6 +2315,7 @@ export function createFerry(options = {}) {
 
     options.dimensions ?? FERRY_CONFIG,
     options.rampOpen === true,
+    options.showSternSideStairs !== false,
   );
 
   setCoveredDeckVisible(
@@ -2390,6 +2508,12 @@ export function validateDeckHeightPlacement(
       status: 'UNKNOWN',
       zone: null,
     };
+  }
+
+  // 실제 갑판 높이를 초과할 수 없다. 제한 구역 접촉은 허용한다.
+  const maxDeckHeight = dimensions.deckHeightMm ?? FERRY_CONFIG.openDeckMaxHeightMm;
+  if (heightMm > maxDeckHeight) {
+    return { valid: false, status: 'HEIGHT_LIMIT', zone: 'DECK_HEIGHT' };
   }
 
   const halfDeckLength =

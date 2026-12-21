@@ -4,13 +4,15 @@ import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { apiErrorMessage } from '../../services/http'
+import LegalAgreements from '../../components/legal/LegalAgreements.vue'
+import { legalReady, requiredConsents, isConsentMismatch } from '../../services/legal'
 import { checkLoginIdAvailability, requestSignupEmailCode, verifySignupEmailCode, signupMember } from '../../services/auth'
 
 const { t } = useI18n()
 const step = ref(1)
-const stepHeading = ref(null)
+const agreementHeading = ref(null)
+const detailsHeading = ref(null)
 const agreed = ref([])
-const openTerms = ref('')
 const message = ref('')
 const error = ref(null)
 const pending = ref(false)
@@ -19,14 +21,8 @@ const emailProof = ref(null)
 const challenge = ref(null)
 const code = ref('')
 const router = useRouter()
-const termsUrl = import.meta.env.VITE_SOCIAL_TERMS_URL
-const privacyUrl = import.meta.env.VITE_SOCIAL_PRIVACY_URL
-const consents = [
-  { documentType: 'TERMS', documentVersion: import.meta.env.VITE_SOCIAL_TERMS_VERSION },
-  { documentType: 'PRIVACY', documentVersion: import.meta.env.VITE_SOCIAL_PRIVACY_VERSION },
-]
-const policyReady = Boolean(termsUrl && privacyUrl && consents.every(item => item.documentVersion))
-const terms = ['terms', 'privacyPurpose', 'privacyCollection', 'privacyRetention']
+const policyReady = legalReady
+const allAgreed = computed(() => ['TERMS', 'PRIVACY'].every(type => agreed.value.includes(type)))
 const fields = [
   { id: 'loginId', autocomplete: 'username', max: 50, required: true },
   { id: 'name', autocomplete: 'name', max: 50, required: true },
@@ -36,16 +32,11 @@ const fields = [
   { id: 'phone', type: 'tel', autocomplete: 'tel', max: 20, required: true },
   { id: 'birthDate', type: 'date', autocomplete: 'bday' },
 ]
-const allAgreed = computed({
-  get: () => agreed.value.length === terms.length,
-  set: (checked) => { agreed.value = checked ? [...terms] : [] },
-})
-
 async function changeStep(nextStep) {
   step.value = nextStep
   message.value = ''
   await nextTick()
-  stepHeading.value?.focus()
+  ;(nextStep === 1 ? agreementHeading.value : detailsHeading.value)?.focus()
 }
 
 async function run(action) {
@@ -57,6 +48,11 @@ async function run(action) {
     await action()
   } catch (reason) {
     error.value = reason
+    if (isConsentMismatch(reason)) {
+      agreed.value = []
+      step.value = 1
+      message.value = 'consentVersionChanged'
+    }
   } finally {
     pending.value = false
   }
@@ -120,7 +116,7 @@ function submitSignup(event) {
       loginId: fields.get('loginId').trim(), name: fields.get('name').trim(),
       password: fields.get('password'), email, phoneNumber: fields.get('phone').trim(),
       birthDate: fields.get('birthDate') || null, gender: fields.get('gender') || null,
-      consents, emailVerificationToken: emailProof.value.emailVerificationToken,
+      consents: requiredConsents(), emailVerificationToken: emailProof.value.emailVerificationToken,
     })
     await router.replace({ name: 'login', query: { registered: '1' } })
   })
@@ -135,43 +131,17 @@ const buttonText = useButtonText()
       <li :aria-current="step === 1 ? 'step' : undefined"><span>1</span>{{ t('auth.agreements') }}</li>
       <li :aria-current="step === 2 ? 'step' : undefined"><span>2</span>{{ t('auth.details') }}</li>
     </ol>
-    <div v-if="step === 1" class="auth-panel">
-      <h2 ref="stepHeading" tabindex="-1">{{ t('auth.memberTerms') }}</h2>
-      <label class="auth-check auth-check--all">
-        <input v-model="allAgreed" type="checkbox" :indeterminate.prop="agreed.length > 0 && !allAgreed" />
-        {{ t('auth.agreeAll') }}
-      </label>
-      <ul class="auth-terms">
-        <li v-for="term in terms" :key="term">
-          <div class="auth-term">
-            <label class="auth-check">
-              <input v-model="agreed" type="checkbox" :value="term" />
-              {{ t(`auth.${term}`) }} <strong>{{ t('auth.required') }}</strong>
-            </label>
-            <button
-              class="auth-outline"
-              type="button"
-              :aria-expanded="openTerms === term"
-              :aria-controls="`term-${term}`"
-              @click="openTerms = openTerms === term ? '' : term"
-            >
-              {{ buttonText('readTerms', 'auth.readTerms') }}
-            </button>
-          </div>
-          <p v-show="openTerms === term" :id="`term-${term}`" class="auth-feedback">
-            <a v-if="policyReady" :href="term === 'terms' ? termsUrl : privacyUrl" target="_blank" rel="noopener noreferrer">
-              {{ t(`auth.${term}`) }}
-            </a>
-            <template v-else>{{ t('auth.termsPending') }}</template>
-          </p>
-        </li>
-      </ul>
+    <div v-show="step === 1" class="auth-panel">
+      <h2 ref="agreementHeading" tabindex="-1">{{ t('auth.memberTerms') }}</h2>
+      <LegalAgreements v-model="agreed" :disabled="pending" />
+      <p v-if="!policyReady" role="status">{{ t('legal.pending') }}</p>
+      <p v-if="message === 'consentVersionChanged'" role="alert">{{ t('legal.versionChanged') }}</p>
       <button class="auth-primary" type="button" :disabled="!allAgreed || !policyReady" @click="changeStep(2)">
         {{ buttonText('next', 'auth.next') }}
       </button>
     </div>
-    <div v-else class="auth-panel">
-      <h2 ref="stepHeading" tabindex="-1">{{ t('auth.details') }}</h2>
+    <div v-show="step === 2" class="auth-panel">
+      <h2 ref="detailsHeading" tabindex="-1">{{ t('auth.details') }}</h2>
       <form ref="form" @submit.prevent="submitSignup">
         <fieldset :disabled="pending">
         <div class="auth-form-grid">

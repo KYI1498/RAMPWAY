@@ -709,6 +709,9 @@ export function resolveVehicleModel({
   modelKey = null,
   vehicleModelId = null,
 } = {}) {
+  if (hasVehicleModel(modelKey)) {
+    return getVehicleModelDefinition(modelKey);
+  }
   const normalizedId = normalizeVehicleModelId(vehicleModelId);
   if (normalizedId !== null && Object.hasOwn(DB_VEHICLE_MODEL_MAP, normalizedId)) {
     return getVehicleModelDefinition(DB_VEHICLE_MODEL_MAP[normalizedId]);
