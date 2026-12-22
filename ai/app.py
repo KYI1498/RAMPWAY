@@ -164,6 +164,8 @@ def create_app(service, allowed_origins, *, exclusive_camera=False):
                 selected.off()
 
     app = FastAPI(title='RampWay AI 연동 시험', version='0.1.0', lifespan=lifespan)
+    from tts_service import router as tts_router
+    app.include_router(tts_router)
     app.add_middleware(CORSMiddleware, allow_origins=allowed_origins,
                        allow_methods=['GET', 'POST'], allow_headers=['Content-Type'])
 

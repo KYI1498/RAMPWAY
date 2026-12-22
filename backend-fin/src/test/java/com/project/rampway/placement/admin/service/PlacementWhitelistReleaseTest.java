@@ -48,7 +48,7 @@ class PlacementWhitelistReleaseTest {
         when(plans.insertPlacement(anyLong(), anyLong(), anyLong(), anyInt(), anyLong(), anyLong(),
                 any(), any(), any(), any(), anyBoolean(), anyBoolean())).thenReturn(1);
         service = new PlacementService(json, members, plans, mock(UnplacedVehicleService.class),
-                jobs, inputs, mock(PlacementEngineClient.class), mock(Validator.class),
+                jobs, inputs, mock(com.project.rampway.reservations.service.ReservationSpacePolicy.class), mock(PlacementEngineClient.class), mock(Validator.class),
                 mock(PlatformTransactionManager.class), false);
     }
 
@@ -136,3 +136,4 @@ class PlacementWhitelistReleaseTest {
         assertEquals(1, segment.getProtectionReleaseDetails().size());
     }
 }
+

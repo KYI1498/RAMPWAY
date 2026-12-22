@@ -23,6 +23,8 @@ import { calculateDeckMoments } from './deckMoments.js'
 import { isBoardingPlaybackCandidate, isUnloadingPlaybackCandidate } from './vehiclePlaybackState.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
+import { TtsService } from '../../services/ttsService'
+
 
 const props = defineProps({
   sample: { type: Boolean, default: false },
@@ -38,6 +40,7 @@ const props = defineProps({
   rampState: { type: String, default: 'CLOSED' },
   rampFinalized: { type: Boolean, default: false },
   operateRamp: { type: Function, default: null },
+
   busy: { type: Boolean, default: false },
   canApprove: { type: Boolean, default: false },
   validationResult: { type: Object, default: null },
@@ -48,6 +51,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change', 'request-demo', 'exit-demo', 'ramp-changed', 'update:roofVisible'])
+
 const host = ref(null)
 const stageRef = ref(null)
 const ui = useUiStore()
@@ -78,6 +82,7 @@ let skipVehicleAnimation = false
 function skipCurrentAnimation() {
   if (vehicleAnimationActive.value) skipVehicleAnimation = true
 }
+
 const demoMode = ref(false)
 const demoFlow = ref('')
 const demoBoardedIds = ref(new Set())
@@ -87,7 +92,10 @@ const heldUnloads = new Map()
 let departureClosing = false
 const demoHistory = ref([])
 const demoSpeed = ref(1)
+const demoVoice = ref(false)
 const demoPreparing = ref(false)
+const demoTts = new TtsService({ onError: message => { feedback.value = message } })
+
 const autoPlaying = ref('')
 const completedVehicle = ref(null)
 const orderedBoardingTotal = computed(() => placements.value.filter(item =>
@@ -98,6 +106,7 @@ const orderedUnloadingTotal = computed(() => placements.value.filter(item =>
 ).length)
 const nextBoardingPlate = computed(() => { const v = nextBoardingVehicle(); return v ? (v.plate || '번호판 미등록') : '없음' })
 const nextUnloadingPlate = computed(() => { const v = nextUnloadingVehicle(); return v ? (v.plate || '번호판 미등록') : '없음' })
+
 const rampStatusLabel = computed(() => ({ OPEN: '개방 완료', OPENING: '개방 중', CLOSED: '폐쇄 완료', CLOSING: '폐쇄 중' })[rampState.value])
 
 const internalSelectedId = ref('')
@@ -202,6 +211,7 @@ function nextBoardingVehicle() {
   const candidates = visiblePlacements.value.filter(item => isBoardingPlaybackCandidate(item, {
     sample: props.sample, stopOrder: props.unloadingStopOrder, boarded: demoBoardedIds.value, demo: demoMode.value,
   }))
+
   return candidates
     .filter(item => orderValue(item, 'loadingOrder') != null)
     .sort((a, b) => orderValue(a, 'loadingOrder') - orderValue(b, 'loadingOrder'))[0] ?? null
@@ -212,6 +222,7 @@ function nextUnloadingVehicle() {
     sample: props.sample, stopOrder: props.unloadingStopOrder, boarded: demoBoardedIds.value,
     unloaded: demoUnloadedIds.value, demo: demoMode.value,
   }))
+
   return candidates
     .filter(item => orderValue(item, 'unloadingOrder') != null)
     .sort((a, b) => orderValue(a, 'unloadingOrder') - orderValue(b, 'unloadingOrder'))[0] ?? null
@@ -311,6 +322,7 @@ function sequenceTargets() {
       }
     }
   }
+
   if (demoMode.value && demoFlow.value === 'BOARDING') {
     const item = nextBoardingVehicle()
     if (item) targets.push({ item, color: 0xf59e0b })
@@ -322,6 +334,7 @@ function sequenceTargets() {
     const unloading = nextUnloadingVehicle()
     if (boarding) targets.push({ item: boarding, color: 0xf59e0b })
     if (unloading && unloading.id !== boarding?.id && !targets.some(t => t.item.id === unloading.id)) targets.push({ item: unloading, color: 0xf59e0b })
+
   }
   if (completedVehicle.value && completedVehicle.value.until > Date.now()) {
     const item = visiblePlacements.value.find(vehicle => vehicle.id === completedVehicle.value.id)
@@ -411,7 +424,7 @@ function updateVehicles() {
     const position = resolvePlacementPosition(item)
     if (!position || !hasDimensions(item)) continue
 
-    const shapeKey = JSON.stringify([item.vehicleModelId, item.modelKey, item.lengthMm, item.widthMm, item.heightMm])
+    const shapeKey = JSON.stringify([item.vehicleModelId, item.modelKey, item.vehicleType, item.type, item.displayWhitelistEligible, item.allocatedSpacePool, item.allocated_space_pool, item.lengthMm, item.widthMm, item.heightMm])
     let mesh = meshes.get(item.id)
     if (mesh && mesh.userData.shapeKey !== shapeKey) {
       disposeVehicle(mesh)
@@ -757,6 +770,7 @@ function animateRamp(open) {
     if (!demoMode.value && !props.sample) {
       emit('ramp-changed', { rampState: open ? 'OPEN' : 'CLOSED', rampFinalized: finalizedRamp.value })
     }
+
   }
   rampAnimationFrame = requestAnimationFrame(animate)
   return true
@@ -767,6 +781,7 @@ async function syncOperationalRamp() {
     await new Promise(resolve => window.setTimeout(resolve, 50))
   }
   if (componentUnmounted || demoMode.value || props.operateRamp || departureClosing || vehicleAnimationActive.value) return
+
   const open = props.operationalRampOpen
   if ((open && rampState.value !== 'OPEN') || (!open && rampState.value !== 'CLOSED')) animateRamp(open)
 }
@@ -813,6 +828,7 @@ function syncRampFromServer() {
 }
 
 watch(() => [props.rampState, props.rampFinalized, demoMode.value], syncRampFromServer, { immediate: true })
+
 
 function heapPush(heap, item) {
   let index = heap.length
@@ -1134,6 +1150,7 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
   const totalLength = distances.at(-1) ?? 0
   if (totalLength <= 0) return Promise.resolve(false)
   skipVehicleAnimation = false
+
   vehicleAnimationActive.value = true
   // 승선 중에는 배정 위치에 반투명 차량을 남겨 도착 위치를 보여 준다.
   let destinationGhost = null
@@ -1175,6 +1192,7 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
         return
       }
       const progress = skipVehicleAnimation ? 1 : Math.min(1, (timestamp - startedAt) / duration)
+
       const eased = progress < 0.5 ? 4 * progress ** 3 : 1 - ((-2 * progress + 2) ** 3) / 2
       const traveled = totalLength * eased
       let segment = distances.findIndex((distance, index) => index < distances.length - 1 && distances[index + 1] >= traveled)
@@ -1238,6 +1256,7 @@ async function runDemoStep(flow) {
     await new Promise(resolve => window.setTimeout(resolve, 50))
   }
   if (componentUnmounted || rampState.value !== 'OPEN') return false
+
   } finally {
     demoPreparing.value = false
   }
@@ -1245,12 +1264,14 @@ async function runDemoStep(flow) {
   demoFlow.value = flow
   // 하선만 먼저 시연할 때는 복사된 시연 차량을 승선 완료 상태로 준비한다.
   if (props.sample && flow === 'UNLOADING' && !demoBoardedIds.value.size && !demoUnloadedIds.value.size && !demoHistory.value.length) {
+
     demoBoardedIds.value = new Set(placements.value.map(item => item.id))
   }
   const vehicle = flow === 'BOARDING' ? nextBoardingVehicle() : nextUnloadingVehicle()
   if (!vehicle) {
     feedback.value = props.sample ? '시연할 차량이 없습니다. 시연 초기화 후 다시 시작해 주세요.'
       : '현재 기항지에 처리할 차량이 없습니다.'
+
     return false
   }
   if (orderValue(vehicle, flow === 'BOARDING' ? 'loadingOrder' : 'unloadingOrder') == null) {
@@ -1264,6 +1285,10 @@ async function runDemoStep(flow) {
   }
   if (props.sample) demoHistory.value.push(before)
   feedback.value = flow === 'BOARDING' ? `${vehicle.plate ?? '차량'} 승선 시연 중` : `${vehicle.plate ?? '차량'} 하선 시연 중`
+  if (props.sample && demoVoice.value) {
+    const plate = String(vehicle.plate ?? '차량').split('').join(' ')
+    demoTts.enqueue(`${flow === 'BOARDING' ? '승선' : '하선'} 순서 ${orderValue(vehicle, flow === 'BOARDING' ? 'loadingOrder' : 'unloadingOrder')}번, 차량번호 ${plate}입니다.`)
+  }
   const playback = () => animateVehicleAlongRoute(vehicle, route, flow)
   const success = props.sample ? await playback()
     : await props.processDemoVehicle?.(vehicle.id, flow, playback)
@@ -1271,6 +1296,7 @@ async function runDemoStep(flow) {
   if (flow === 'BOARDING') demoBoardedIds.value = new Set([...demoBoardedIds.value, vehicle.id])
   updateVehicles()
   feedback.value = `${vehicle.plate ?? '차량'} ${flow === 'BOARDING' ? '승선' : '하선'} ${props.sample ? '시연 완료' : '처리 완료 · DB 반영'}`
+
   return true
 }
 
@@ -1329,6 +1355,7 @@ function undoDemoStep() {
 
 function resetDemo() {
   if (!props.sample || vehicleAnimationActive.value) return
+
   autoPlaying.value = ''
   demoFlow.value = 'BOARDING'
   demoBoardedIds.value = new Set()
@@ -1344,11 +1371,13 @@ function initialDemoBoardedIds() {
   return new Set(placements.value.filter(item => item.status === 'LOADED').map(item => item.id))
 }
 
+
 function setDemoMode(enabled) {
   if (vehicleAnimationActive.value || rampBusy.value) return
   demoMode.value = enabled
   demoFlow.value = enabled ? 'BOARDING' : ''
   demoBoardedIds.value = initialDemoBoardedIds()
+
   if (enabled) {
     editing.value = false
     moveModeActive.value = false
@@ -1482,6 +1511,7 @@ watch(placementDirty, dirty => {
     requestViewMode()
   }
 })
+
 function apply(next) {
   undoStack.value.push(placements.value)
   redoStack.value = []
@@ -1600,6 +1630,7 @@ watch(normalizedVehicles, list => {
       ...list.filter(item => item.status === 'LOADED' && !demoUnloadedIds.value.has(item.id)).map(item => item.id)])
   }
 
+
   if (!props.selectedId && !internalSelectedId.value && list.length) {
     const defaultTarget = list.find(v => (v.actualWeightKg ?? 0) >= 10000) ?? list[0]
     internalSelectedId.value = defaultTarget.id
@@ -1619,6 +1650,7 @@ watch(vehicleAnimationActive, active => {
   if (!active && !props.sample) void syncOperationalRamp()
 })
 watch(() => props.unloadingStopOrder, () => syncSequenceHighlights())
+
 watch(showRoof, visible => {
   setCoveredDeckVisible(ferry, visible)
   render()
@@ -1633,6 +1665,7 @@ watch(() => sceneGeometryKey(props.dimensions, props.casing), () => {
     rampBusy.value = false
     rampState.value = props.sample ? (rampState.value === 'OPENING' ? 'OPEN' : 'CLOSED')
       : (props.operateRamp ? props.rampState : props.operationalRampOpen && !departureClosing ? 'OPEN' : 'CLOSED')
+
   }
   buildFerry()
   deckPlane.geometry.dispose()
@@ -1657,6 +1690,8 @@ watch([current, activeSelectedId], () => {
 }, { immediate: true })
 
 onBeforeUnmount(() => {
+  demoTts.stop()
+
   componentUnmounted = true
   autoPlaying.value = ''
   if (autoPlayTimer) window.clearTimeout(autoPlayTimer)
@@ -1699,6 +1734,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
             :aria-selected="!editing"
             :class="['rw-mode-btn', { 'is-active': !editing }]"
             @click="requestViewMode"
+
           >
             <VIcon icon="mdi-eye-outline" size="18" />
             <span>보기 모드</span>
@@ -1708,12 +1744,14 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
             type="button"
             role="tab"
             :disabled="rampFinalized || rampState !== 'CLOSED' || !['DRAFT', 'APPROVED'].includes(plan?.status)"
+
             :aria-selected="editing"
             :class="['rw-mode-btn', { 'is-active': editing }]"
             @click="editing = true; moveModeActive = true; feedback = '차량을 마우스로 끌어 이동하세요.'"
           >
             <VIcon icon="mdi-cursor-move" size="18" />
-            <span>배치 수동 모드</span>
+            <span>배치 수정 모드</span>
+
           </button>
         </div>
 
@@ -1777,6 +1815,10 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
         <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !editing || !placements.length" @click="emit('save-placement', placements.map(item => ({ ...item })))">
           <VIcon icon="mdi-content-save-outline" size="17" /><span>{{ busy ? '처리 중' : '배치 저장' }}</span>
         </button>
+        <button v-if="dimensions" type="button" class="rw-history-btn" :disabled="busy || placementDirty || !plan?.id || plan.status !== 'DRAFT'" @click="emit('validate-placement')">
+          <VIcon icon="mdi-shield-check-outline" size="17" /><span>배치 검증</span>
+        </button>
+
         <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || placementDirty || !plan?.id || plan?.status !== 'DRAFT'" @click="emit('approve-placement')">
           <VIcon icon="mdi-check" size="17" /><span>배치 확정</span>
         </button>
@@ -1796,12 +1838,14 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
           type="button"
           class="rw-history-btn rw-ramp-btn"
           :disabled="rampBusy || rampCommandBusy || vehicleAnimationActive || (!demoMode && !sample && (finalizedRamp || placementDirty || (rampState === 'CLOSED' && plan?.status !== 'APPROVED')))"
+
           @click="toggleRamp"
         >
           <VIcon :icon="rampState === 'OPEN' ? 'mdi-arrow-collapse-up' : 'mdi-arrow-expand-down'" size="18" />
           <span>{{ !sample && !demoMode ? '운항 상태 연동' : rampState === 'OPEN' ? '램프 폐쇄' : rampState === 'CLOSED' ? '램프 개방' : '램프 이동 중' }}</span>
         </button>
         <span v-if="finalizedRamp && !demoMode && !sample" class="rw-operation-hint">기항지 배치 종료</span>
+
         <span v-if="vehicleAnimationActive" class="rw-operation-hint">차량 이동 중에는 램프를 조작할 수 없어요.</span>
       </div>
 
@@ -1810,10 +1854,15 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
           승하선 시연 시작
         </button>
         <span v-if="demoMode" class="rw-demo-safety">{{ sample ? '샘플 시연 모드' : '운항 연동 · 승하선 처리 시 DB에 반영됩니다' }}</span>
+
         <template v-if="demoMode">
           <button type="button" class="rw-history-btn rw-ramp-btn" @click="toggleFullDemo">
             {{ autoPlaying === 'FULL' ? '전체 시연 중지' : '승선 → 하선 전체 시연' }}
           </button>
+          <button type="button" class="rw-history-btn" :aria-pressed="demoVoice" @click="demoVoice = !demoVoice; demoTts.setMuted(!demoVoice)">
+            {{ demoVoice ? '시연 음성 끄기' : '시연 음성 켜기' }}
+          </button>
+
           <button type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="runDemoStep('BOARDING')">
             <VIcon icon="mdi-tray-arrow-down" size="17" /><span>승선 한 대씩 시작</span>
           </button>
@@ -1831,6 +1880,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
           </div>
           <button v-if="sample" type="button" class="rw-history-btn" :disabled="!demoHistory.length || vehicleAnimationActive" @click="undoDemoStep">1단계 취소</button>
           <button v-if="sample" type="button" class="rw-history-btn" :disabled="vehicleAnimationActive" @click="resetDemo">시연 초기화</button>
+
           <button type="button" class="rw-history-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="sample ? emit('exit-demo') : setDemoMode(false)">시연 종료</button>
         </template>
       </div>
@@ -1838,6 +1888,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
       <button v-if="vehicleAnimationActive" type="button" class="rw-history-btn" @click="skipCurrentAnimation">
         이동 애니메이션 건너뛰기
       </button>
+
       <p v-if="demoMode && feedback" class="rw-demo-feedback" role="status">{{ feedback }}</p>
       <div class="rw-operation-summary">
         <span>승선 <strong>{{ demoMode ? demoBoardedIds.size : placements.filter(item => item.status === 'LOADED').length }}</strong> / {{ orderedBoardingTotal }}대</span>
@@ -1890,6 +1941,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
         {{ validationResult.errors.map(item => item.message ?? item.code ?? item).join(' · ') }}
       </span>
       <span v-else-if="validationResult.valid !== true">{{ validationResult.reason || '검증 결과의 오류 항목을 확인한 뒤 다시 저장해 주세요.' }}</span>
+
     </div>
 
     <div class="rw-legend-toggle-row">
@@ -1989,6 +2041,11 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
         </div>
       </div>
 
+      <div v-if="!demoMode" class="rw-selected-actions">
+        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy" @click="checkSelectedTransit('BOARDING')">승선 경로 확인</button>
+        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy" @click="checkSelectedTransit('UNLOADING')">하선 경로 확인</button>
+      </div>
+
       <div v-if="editing" class="rw-selected-actions">
         <button
           type="button"
@@ -2072,6 +2129,7 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
         <button type="button" class="rw-history-btn rw-save-btn" :disabled="busy" @click="saveBeforeLeaving">저장</button>
       </div>
     </dialog>
+
   </section>
 </template>
 

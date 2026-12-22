@@ -51,7 +51,7 @@ public class VehicleOperationController {
             @RequestParam(required = false) @Positive Long plateLogId,
             @RequestParam(defaultValue = "ALL") VehicleQueue queue,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
             Principal actor) {
         long actorId = Long.parseLong(actor.getName());
         var pagination = PageRequest.of(page, size);
@@ -69,7 +69,7 @@ public class VehicleOperationController {
             @RequestParam(required = false) @Positive Long voyageStopId,
             @RequestParam(required = false) BookingChannel bookingChannel,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
             Principal actor) {
         var result =
                 operations.bookings(

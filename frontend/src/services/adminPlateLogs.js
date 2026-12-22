@@ -22,6 +22,7 @@ export const correctPlateLog = (id, plateNumber, reason) => http.patch(
 export const matchPlateLog = (id, reservationVehicleId) => http.patch(
   `/admin/plate-logs/${id}/match`, null, { headers: headers(), params: { reservationVehicleId } },
 ).then(r => r.data)
+
 export const getPlateLogs = (stop, signal, page = 0, size = 10, recognitionType) => http.get('/admin/plate-logs', { headers: headers(), signal, params: { voyageStopId: stop, page, size, recognitionType } }).then(r => r.data)
 export const getPlateCrop = (id, signal) => http.get(`/admin/plate-logs/${id}/crop`, { headers: headers(), signal, responseType: 'blob' }).then(r => r.data)
 export const getLivePlateCrop = (stop, camera, track, signal) => http.get(`/admin/plate-logs/live-crop/${track}`, {

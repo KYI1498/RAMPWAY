@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { VIcon } from 'vuetify/components'
 import IncheonRecognitionSearch from './IncheonRecognitionSearch.vue'
 
+
 defineProps({
   cameraLabel: { type: String, required: true },
   field: Boolean,
@@ -87,6 +88,7 @@ onBeforeUnmount(closeCamera)
 
 <template>
   <IncheonRecognitionSearch v-if="field" />
+
   <div v-else class="admin-primary admin-fill-panel">
     <section class="admin-panel">
       <header class="admin-panel-heading">

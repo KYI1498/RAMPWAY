@@ -21,6 +21,7 @@ export const getVesselPlacementScene = (id, signal, planId = null) => get(
 export const getVesselPlacementPlanDetail = (id, signal) => get(`/placement-plans/${id}`, signal)
 export const getPlacementPlan = getVesselPlacementPlanDetail
 export const getVesselPlacementInput = (id, signal) => get(`/voyage-stops/${id}/placement-input`, signal)
+export const getVesselWhitelistSpace = (id, signal) => get(`/voyage-stops/${id}/whitelist-space`, signal)
 export const getVehicleOperationEvents = (id, page = 0, signal) =>
   get(`/reservation-vehicles/${id}/events?page=${page}&size=20`, signal)
 export const markVehicleNoShow = (id, voyageStopId, key) => http.patch(

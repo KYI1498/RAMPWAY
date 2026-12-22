@@ -45,7 +45,7 @@ public class AdminReservationController {
                     LocalDate createdDate,
             @RequestParam(required = false) @Positive Long memberId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return noStore(
                 reservations.reservations(
                         keyword, bookerType, status, createdDate, memberId, page, size));

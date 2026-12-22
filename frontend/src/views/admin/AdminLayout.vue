@@ -72,6 +72,7 @@ async function logout() {
             <button class="admin-bell" type="button" :aria-label="`알림 ${notifications.length}건`" :aria-expanded="notificationOpen" aria-controls="admin-notifications" @click="notificationOpen = !notificationOpen">
               <VIcon icon="mdi-bell-outline" size="24" aria-hidden="true" />
               <span v-if="notifications.length" class="admin-bell-count" aria-hidden="true">{{ notifications.length }}</span>
+
             </button>
           </div>
           <span class="admin-account-name">{{ adminAuth.loginId }}</span>

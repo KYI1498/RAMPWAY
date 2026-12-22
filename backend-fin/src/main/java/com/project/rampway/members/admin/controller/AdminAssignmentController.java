@@ -47,7 +47,7 @@ public class AdminAssignmentController {
             @RequestParam(required = false) @Positive Long vesselId,
             @RequestParam(required = false) Boolean active,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok(
                 AdminPage.from(
                         assignments.list(
@@ -86,7 +86,7 @@ public class AdminAssignmentController {
             @RequestParam(required = false) @Positive Long voyageStopId,
             @RequestParam(required = false) Boolean active,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok(
                 AdminPage.from(
                         assignments.list(
@@ -126,7 +126,7 @@ public class AdminAssignmentController {
             @RequestParam(required = false) @Positive Long targetMemberId,
             @RequestParam(required = false) @Size(max = 30) String action,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok(
                 AdminPage.from(
                         assignments.audits(targetMemberId, action, PageRequest.of(page, size))));

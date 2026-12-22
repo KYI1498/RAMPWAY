@@ -94,7 +94,7 @@ public class PlateLogController {
             @RequestParam(required = false) @Pattern(regexp = "ENTRY|LOADING|UNLOADING|YARD_ENTRY|YARD_EXIT|REENTRY")
                     String recognitionType,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
             Principal actor) {
         return noStore(
                 logs.list(

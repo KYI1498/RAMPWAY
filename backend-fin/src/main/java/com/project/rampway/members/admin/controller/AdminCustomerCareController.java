@@ -24,9 +24,21 @@ public class AdminCustomerCareController {
     private <T> ResponseEntity<T> response(T value) {
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(value); }
     @GetMapping("/inquiries")
-    public ResponseEntity<AdminPage<JsonNode>> inquiries(Principal p,@RequestParam(required=false) String status,@RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) { return response(service.list(actor(p),false,status,page,size)); }
+    // 상태·분류·제목으로 전체 문의를 검색한 뒤 요청한 페이지만 반환한다.
+    public ResponseEntity<AdminPage<JsonNode>> inquiries(
+            Principal p, @RequestParam(required=false) String status,
+            @RequestParam(required=false) @Size(max=30) String category,
+            @RequestParam(required=false) @Size(max=200) String keyword,
+            @RequestParam(required=false) @Positive Long memberId,
+            @RequestParam(defaultValue="0") @Min(0) int page,
+            @RequestParam(defaultValue="10") @Min(1) @Max(100) int size) {
+        return response(service.inquiries(actor(p),status,category,keyword,memberId,page,size));
+    }
     @GetMapping("/inquiries/{id}")
     public ResponseEntity<JsonNode> inquiry(Principal p,@PathVariable UUID id) { return response(service.detail(actor(p),false,id)); }
+    // 현재 문의 데이터에 존재하는 분류를 필터 선택용으로 조회한다.
+    @GetMapping("/inquiries/categories")
+    public ResponseEntity<java.util.List<String>> categories(Principal p) { return response(service.inquiryCategories(actor(p))); }
     @PostMapping("/inquiries/{id}/answer")
     public ResponseEntity<JsonNode> answer(Principal p,@PathVariable UUID id,@Valid @RequestBody Answer body) { return response(service.answer(actor(p),id,body.content())); }
     // 이미 답변된 문의의 내용만 수정한다.
@@ -35,7 +47,7 @@ public class AdminCustomerCareController {
         return response(service.editAnswer(actor(p),id,body.content()));
     }
     @GetMapping("/resident-applications")
-    public ResponseEntity<AdminPage<JsonNode>> applications(Principal p,@RequestParam(required=false) String status,@RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) { return response(service.list(actor(p),true,status,page,size)); }
+    public ResponseEntity<AdminPage<JsonNode>> applications(Principal p,@RequestParam(required=false) String status,@RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="10") @Min(1) @Max(100) int size) { return response(service.list(actor(p),true,status,page,size)); }
     @GetMapping("/resident-applications/{id}")
     public ResponseEntity<JsonNode> application(Principal p,@PathVariable UUID id) { return response(service.detail(actor(p),true,id)); }
     // 증빙은 브라우저와 프록시에 저장되지 않도록 응답한다.

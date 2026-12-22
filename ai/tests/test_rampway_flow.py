@@ -81,12 +81,14 @@ class RampwayFlowTests(unittest.TestCase):
 
 
 class FakeCursor:
-    def __init__(self, matches): self.matches=matches;self.commands=[]
+    def __init__(self, matches, duplicate=None): self.matches=matches;self.commands=[];self.duplicate=duplicate
     def __enter__(self): return self
     def __exit__(self,*a): pass
     def execute(self, sql, args): self.commands.append((sql,args))
     def fetchall(self): return self.matches
-    def fetchone(self): return (12,)
+    def fetchone(self):
+        if 'SELECT id FROM public.plate_logs' in self.commands[-1][0]: return self.duplicate
+        return (12,)
 
 class FakeConnection:
     def __init__(self, cursor): self.cur=cursor
@@ -110,7 +112,7 @@ class DatabaseTests(unittest.TestCase):
                 db=PlateDatabase('test', {'camera_id':'0','recognition_type':'ENTRY',
                                          'port_id':1,'voyage_id':2,'voyage_stop_id':3},lambda _:FakeConnection(cursor))
                 self.assertEqual(db.save(final,b'crop')['status'],expected)
-                self.assertEqual(len(cursor.commands),expected_queries)
+                self.assertEqual(len(cursor.commands),expected_queries+2)
 
     def test_disagreement_is_saved_as_manual_review_with_crop(self):
         cursor=FakeCursor([])
@@ -120,8 +122,8 @@ class DatabaseTests(unittest.TestCase):
                'reasons':['ordinary_disagreement']}, 'session_id':'s1',
                'recognized_at':'2026-01-01', 'retry_attempts':0, 'retry_details':None, 'duration_ms':50}
         self.assertEqual(db.save(event,b'jpeg-crop')['status'],'MANUAL_REVIEW')
-        self.assertEqual(len(cursor.commands),1)  # 후보 불일치 시 예약 일치 조회 없이 검토 대상으로 저장
-        self.assertIn(b'jpeg-crop',cursor.commands[0][1])
+        self.assertEqual(len(cursor.commands),3)  # 중복 조회 뒤 예약 일치 조회 없이 검토 대상으로 저장
+        self.assertIn(b'jpeg-crop',cursor.commands[-1][1])
 
     def test_camera_type_uses_vehicle_state_and_reservation_stops(self):
         for camera,kind,state in [('0','ENTRY','RESERVED'),('1','LOADING','CHECKED_IN'),('2','UNLOADING','LOADED')]:
@@ -131,7 +133,7 @@ class DatabaseTests(unittest.TestCase):
                 event={'status':'confirmed','analysis':{'plate_number':'12가3456','ocr_confidence':.9,'reasons':[]},
                        'session_id':'s1','recognized_at':'2026-01-01','retry_attempts':0,'duration_ms':50}
                 self.assertEqual(db.save(event,b'crop')['status'],'SUCCESS')
-                sql,args=cursor.commands[0]
+                sql,args=cursor.commands[2]
                 self.assertEqual(args[4],state)
                 self.assertIn('r.alighting_stop_id=s.id' if camera == '2' else 'r.boarding_stop_id=s.id',sql)
                 self.assertNotIn('r.boarding_stop_id=s.id' if camera == '2' else 'r.alighting_stop_id=s.id',sql)
@@ -167,6 +169,19 @@ class DatabaseTests(unittest.TestCase):
         event={'status':'confirmed','analysis':{'plate_number':'12가3456','ocr_confidence':.9,'reasons':[]},
                'session_id':'s1','recognized_at':'2026-01-01','retry_attempts':0,'duration_ms':50}
         self.assertEqual(db.save(event,b'jpeg')['status'],'SUCCESS')
+
+    def test_duplicate_is_skipped_before_reservation_lookup_or_insert(self):
+        for status in ('confirmed', 'manual_review'):
+            with self.subTest(status=status):
+                cursor=FakeCursor([],duplicate=(91,))
+                db=PlateDatabase('test', {'camera_id':'0','recognition_type':'ENTRY','port_id':1,'voyage_id':2,'voyage_stop_id':3},lambda _:FakeConnection(cursor))
+                event={'status':status,'analysis':{'plate_number':'12가-3456','ocr_confidence':.99,'reasons':[]},
+                       'session_id':'new-session','recognized_at':'2026-01-01','retry_attempts':0,'duration_ms':50}
+                self.assertEqual(db.save(event,b'jpeg'),{'status':'DUPLICATE','inserted':False,'existing_log_id':91})
+                self.assertEqual(len(cursor.commands),2)
+                self.assertIn('pg_advisory_xact_lock',cursor.commands[0][0])
+                self.assertEqual(cursor.commands[1][1],(2,3,'ENTRY','12가3456'))
+                self.assertIn('corrected_plate_number',cursor.commands[1][0])
 
     def test_mismatched_camera_type_is_rejected(self):
         for camera, kind in [('0','LOADING'), ('1','ENTRY'), ('2','LOADING'), ('9','ENTRY')]:

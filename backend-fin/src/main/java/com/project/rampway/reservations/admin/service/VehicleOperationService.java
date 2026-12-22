@@ -203,8 +203,19 @@ public class VehicleOperationService {
     // 폐쇄 후에도 출항 전 미승선 차량의 미탑승 사실은 명시적으로 기록할 수 있다.
     @Transactional
     public void noShow(long actor, long vehicle, long stop, String key) {
-        if (lockActiveRole(actor) != AdminRole.VESSEL_MANAGER) throw forbidden();
-        var target = operations.lockTarget(actor, vehicle).orElseThrow(VehicleOperationService::forbidden);
+        recordNoShow(actor, vehicle, stop, key, false);
+    }
+
+    @Transactional
+    public void fieldNoShow(long actor, long vehicle, long stop, String key) {
+        recordNoShow(actor, vehicle, stop, key, true);
+    }
+
+    private void recordNoShow(long actor, long vehicle, long stop, String key, boolean field) {
+        if (lockActiveRole(actor) != (field ? AdminRole.FIELD_MANAGER : AdminRole.VESSEL_MANAGER)) throw forbidden();
+        if (field) scope.requireStop(actor, stop, true);
+        var target = operations.findAssignedTarget(actor, vehicle, true, field)
+                .orElseThrow(VehicleOperationService::forbidden);
         var previous = operations.eventByKey(key);
         if (previous.isPresent()) {
             var event = previous.get();
