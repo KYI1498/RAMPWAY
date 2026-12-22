@@ -17,6 +17,7 @@ import {
   resolveVehicleModel,
   resolveVehicleDimensions,
   normalizeVehicleSpec,
+  isWhitelistCargoDisplay,
 } from './vehicleModelDefinitions.js';
 
 import {
@@ -28,6 +29,11 @@ function createMaterials(bodyColor) {
   const colors = {
     ...VEHICLE_PART_COLORS,
     body: bodyColor,
+    serviceRed: 0xd52b38,
+    serviceBlue: 0x2463c5,
+    serviceYellow: 0xf4bd35,
+    serviceWhite: 0xffffff,
+    serviceBadge: 0x199b92,
   };
 
   return Object.fromEntries(
@@ -1325,8 +1331,48 @@ function buildTankerTruck(parent, materials, dimensions, shape) {
   );
 }
 
+// 서비스 차량도 실제 제원에 맞추고 표식은 중량 색상과 독립적으로 유지한다.
+function buildServiceVehicle(parent, materials, dimensions, shape) {
+  const { length: l, width: w, height: h } = dimensions;
+  if (shape.service === 'police') {
+    buildCar(parent, materials, dimensions, shape);
+  } else {
+    const truckShape = {
+      ...shape, cabinLengthRatio: shape.cabinLengthRatio ?? 0.30,
+      cabinHeightRatio: shape.cabinHeightRatio ?? 0.64,
+      cargoLengthRatio: shape.cargoLengthRatio ?? 0.67,
+      cargoHeightRatio: shape.cargoHeightRatio ?? 0.66,
+    };
+    buildTruck(parent, materials, dimensions, truckShape);
+  }
+  const emergency = shape.service === 'ambulance' || shape.service === 'police';
+  if (emergency) {
+    const roofX = shape.service === 'police' ? -l * 0.07 : l * 0.32;
+    addBox(parent, materials.serviceRed, l * 0.07, h * 0.045, w * 0.24, roofX, h * 0.97, -w * 0.14);
+    addBox(parent, shape.service === 'police' ? materials.serviceBlue : materials.serviceRed,
+      l * 0.07, h * 0.045, w * 0.24, roofX, h * 0.97, w * 0.14);
+  }
+  for (const side of [-1, 1]) {
+    const z = side * w * 0.483;
+    if (shape.service === 'police') {
+      addBox(parent, materials.serviceBlue, l * 0.72, h * 0.12, w * 0.012, 0, h * 0.43, z);
+      addBox(parent, materials.serviceYellow, l * 0.72, h * 0.035, w * 0.014, 0, h * 0.51, z);
+    } else {
+      const accent = shape.service === 'parcel' ? materials.serviceBadge : materials.serviceRed;
+      addBox(parent, accent, l * 0.57, h * 0.045, w * 0.015, -l * 0.14, h * 0.40, z);
+      if (shape.service === 'ambulance') {
+        addBox(parent, accent, l * 0.045, h * 0.28, w * 0.018, -l * 0.19, h * 0.70, z);
+        addBox(parent, accent, l * 0.15, h * 0.075, w * 0.020, -l * 0.19, h * 0.70, z);
+      } else {
+        addBox(parent, accent, l * 0.12, h * 0.16, w * 0.018, -l * 0.19, h * 0.70, z);
+      }
+    }
+  }
+}
+
 // 35. 차량 외형별 생성 함수 연결
 const MODEL_BUILDERS = Object.freeze({
+  [VEHICLE_GEOMETRY_TYPES.SERVICE]: buildServiceVehicle,
   [VEHICLE_GEOMETRY_TYPES.BICYCLE]: buildBicycle,
   [VEHICLE_GEOMETRY_TYPES.SCOOTER]: buildScooter,
   [VEHICLE_GEOMETRY_TYPES.MOTORCYCLE]: buildMotorcycle,
@@ -1348,6 +1394,21 @@ const MODEL_BUILDERS = Object.freeze({
   [VEHICLE_GEOMETRY_TYPES.SEMI_TRAILER]: buildSemiTrailer,
   [VEHICLE_GEOMETRY_TYPES.TANKER_TRUCK]: buildTankerTruck,
 });
+
+// 화이트리스트 표식은 승하선 강조 및 중량 색상과 별도로 표시한다.
+function addWhitelistBadge(parent, materials, dimensions) {
+  const { length: l, width: w, height: h } = dimensions;
+  for (const side of [-1, 1]) {
+    const z = side * w * 0.484;
+    addBox(parent, materials.serviceBadge, l * 0.09, h * 0.16, w * 0.015, -l * 0.34, h * 0.43, z);
+    const first = addBox(parent, materials.serviceWhite, l * 0.032, h * 0.025, w * 0.018,
+      -l * 0.355, h * 0.425, z);
+    first.rotation.z = -0.55;
+    const second = addBox(parent, materials.serviceWhite, l * 0.045, h * 0.025, w * 0.018,
+      -l * 0.325, h * 0.44, z);
+    second.rotation.z = 0.55;
+  }
+}
 
 // 36. 차량 모델 실제 크기 보정
 // 모든 부품을 포함한 Bounding Box를 DB 전장·전폭·전고에 맞춘다.
@@ -1406,7 +1467,7 @@ export function createVehicleModel(vehicle = {}, options = {}) {
   }
 
   const definition = resolveVehicleModel({
-    modelKey: vehicle.modelKey,
+    modelKey: isWhitelistCargoDisplay(vehicle) ? 'parcel_truck' : vehicle.modelKey,
     vehicleModelId: vehicle.vehicleModelId,
   });
 
@@ -1431,6 +1492,9 @@ export function createVehicleModel(vehicle = {}, options = {}) {
     dimensions,
     definition.shape,
   );
+  if (vehicle.displayWhitelistEligible === true || vehicle.allocatedSpacePool === 'WHITELIST' || vehicle.allocated_space_pool === 'WHITELIST') {
+    addWhitelistBadge(model, materials, dimensions);
+  }
 
   if (!fitVehicleDimensions(model, dimensions)) {
     disposeVehicleModel(root);

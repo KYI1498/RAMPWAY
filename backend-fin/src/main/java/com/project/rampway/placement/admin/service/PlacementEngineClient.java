@@ -1,7 +1,7 @@
 package com.project.rampway.placement.admin.service;
 
 import com.project.rampway.common.exception.AdminRequestException;
-import com.project.rampway.stowage.v74.V74PlacementAdapter;
+import com.project.rampway.stowage.v74.adapter.V74PlacementAdapter;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;

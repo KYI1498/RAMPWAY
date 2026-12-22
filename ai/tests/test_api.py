@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app import CameraService, create_app
+from app import CameraService, create_app, camera_entries
 from fastapi.testclient import TestClient
 
 
@@ -105,6 +105,47 @@ class ApiTests(unittest.TestCase):
             self.assertTrue(client.get('/api/cameras/1/status').json()['camera']['camera_ready'])
             self.assertFalse(client.get('/api/cameras/3/status').json()['camera']['camera_ready'])
             self.assertEqual(client.post('/api/cameras/2/on').status_code,404)
+
+    def test_one_physical_camera_switches_between_three_logical_ids(self):
+        trials = {camera_id: FakeTrial() for camera_id in ('0', '1', '2')}
+        services = {camera_id: CameraService(trial, camera_id) for camera_id, trial in trials.items()}
+        with TestClient(create_app(services, [], exclusive_camera=True)) as client:
+            self.assertEqual(client.post('/api/cameras/0/recognition/start').status_code, 200)
+            trials['0'].detector, trials['0'].reader = object(), object()
+            # 조회만 하면 기존 업무가 그대로 유지된다.
+            self.assertFalse(client.get('/api/cameras/2/status').json()['camera']['camera_ready'])
+            self.assertTrue(trials['0'].running)
+            old_capture = trials['0'].capture
+            self.assertEqual(client.post('/api/cameras/1/on').status_code, 200)
+            self.assertTrue(old_capture.finished)
+            self.assertFalse(trials['0'].running)
+            self.assertIsNone(trials['0'].capture)
+            self.assertIs(trials['1'].detector, trials['0'].detector)
+            self.assertEqual(client.post('/api/cameras/1/recognition/start').status_code, 200)
+            self.assertTrue(trials['1'].running)
+            self.assertEqual(client.post('/api/cameras/2/recognition/start').status_code, 200)
+            self.assertFalse(trials['1'].running)
+            self.assertIsNone(trials['1'].capture)
+            self.assertTrue(trials['2'].running)
+            self.assertEqual(client.get('/api/cameras/1/stream').status_code, 503)
+            self.assertEqual(client.get('/api/cameras/2/results').json()['cameraId'], '2')
+            # 이전 페이지에서 늦게 도착한 중지 요청이 현재 업무를 중단하면 안 된다.
+            self.assertEqual(client.post('/api/cameras/1/off').status_code, 200)
+            self.assertTrue(trials['2'].running)
+            self.assertEqual(client.post('/api/cameras/9/on').status_code, 404)
+
+    def test_single_config_maps_each_camera_to_its_own_database_context(self):
+        from rampway_db import PlateDatabase
+        entry = {'camera_id': '1', 'recognition_type': 'LOADING', 'source': 'http://camera/video',
+                 'port_id': 1, 'voyage_id': 2, 'voyage_stop_id': 3}
+        entries = camera_entries({'cameras': [entry]}, 'unused', '1')
+        databases = {e['camera_id']: PlateDatabase('test-dsn', e) for e in entries}
+        self.assertEqual({key: db.context['recognition_type'] for key, db in databases.items()},
+                         {'0': 'ENTRY', '1': 'LOADING', '2': 'UNLOADING'})
+        self.assertTrue(all(db.context['voyage_stop_id'] == 3 for db in databases.values()))
+        self.assertTrue(all(db.context['source'] == entry['source'] for db in databases.values()))
+        self.assertEqual(entry['recognition_type'], 'LOADING')
+        self.assertEqual(set(e['camera_id'] for e in camera_entries(None, entry['source'], '1')), {'0','1','2'})
 
 
 if __name__ == '__main__':

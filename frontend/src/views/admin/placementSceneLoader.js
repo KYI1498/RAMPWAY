@@ -37,13 +37,19 @@ export function watchPlacementScene({
       if (planId != null && String(data.plan?.id) !== String(planId)) {
         throw new Error('선택한 배치안의 2.5D 상세를 불러오지 못했습니다.')
       }
-      const detail = data.plan?.id ? await getPlan(data.plan.id, request.signal) : null
+      let detail = null
+      let detailError = null
+      if (data.plan?.id) {
+        try { detail = await getPlan(data.plan.id, request.signal) }
+        catch (error) { detailError = error }
+      }
       if (request.signal.aborted) return false
       liveScene.value = data
       livePlanDetail.value = detail
       loadedSceneStopId.value = String(id)
       loadedPlanId = planId
       onSuccess(data, sameSelection)
+      if (detailError) onError(detailError)
       return true
     } catch (error) {
       if (!request.signal.aborted) onError(error)

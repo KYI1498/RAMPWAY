@@ -3,12 +3,26 @@ import { http } from './http'
 
 const headers = () => ({ Authorization: 'Bearer ' + useAdminAuthStore().adminAccessToken() })
 const cameraBase = () => (import.meta.env.VITE_AI_API_BASE_URL || 'http://localhost:8001').replace(/\/+$/, '')
+export const getIncheonRecognitionContext = () => http.get('/admin/plate-logs/incheon-context', { headers: headers() }).then(r => r.data)
+export const getIncheonRecognitionVoyages = (date, signal) => http.get('/admin/plate-logs/incheon-voyages', {
+  headers: headers(), params: { date }, signal,
+}).then(r => r.data)
+export const lookupPlateReservations = (stop, plate, signal, entryOnly = false) => http.get('/admin/plate-logs/reservation-lookup', {
+  headers: headers(), signal, params: { voyageStopId: stop, plate, entryOnly },
+}).then(r => r.data)
 
 export const getCameraResults = (cameraId, signal) => http.get(`${cameraBase()}/api/cameras/${encodeURIComponent(cameraId)}/results`, { signal }).then(r => r.data)
 export const getCameraStatus = (cameraId, signal) => http.get(`${cameraBase()}/api/cameras/${encodeURIComponent(cameraId)}/status`, { signal }).then(r => r.data)
 export const cameraStreamUrl = cameraId => `${cameraBase()}/api/cameras/${encodeURIComponent(cameraId)}/stream`
 export const cameraAction = (id, action) => http.post(`${cameraBase()}/api/cameras/${encodeURIComponent(id)}/${action}`).then(r => r.data)
 export const importPlateResult = body => http.post('/admin/plate-logs/ai-import', body, { headers: headers() }).then(r => r.data)
+export const correctPlateLog = (id, plateNumber, reason) => http.patch(
+  `/admin/plate-logs/${id}/correction`, { plateNumber, reason }, { headers: headers() },
+).then(r => r.data)
+export const matchPlateLog = (id, reservationVehicleId) => http.patch(
+  `/admin/plate-logs/${id}/match`, null, { headers: headers(), params: { reservationVehicleId } },
+).then(r => r.data)
+
 export const getPlateLogs = (stop, signal, page = 0, size = 10, recognitionType) => http.get('/admin/plate-logs', { headers: headers(), signal, params: { voyageStopId: stop, page, size, recognitionType } }).then(r => r.data)
 export const getPlateCrop = (id, signal) => http.get(`/admin/plate-logs/${id}/crop`, { headers: headers(), signal, responseType: 'blob' }).then(r => r.data)
 export const getLivePlateCrop = (stop, camera, track, signal) => http.get(`/admin/plate-logs/live-crop/${track}`, {

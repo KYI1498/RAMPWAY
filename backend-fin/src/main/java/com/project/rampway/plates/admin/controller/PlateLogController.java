@@ -33,12 +33,34 @@ import java.util.Map;
 @RequestMapping("/api/admin/plate-logs")
 public class PlateLogController {
     private final PlateLogService logs;
+    private final com.project.rampway.plates.admin.service.PlateReservationLookup reservationLookup;
     private final com.project.rampway.plates.admin.service.AiPlateImportService ai;
 
     public PlateLogController(PlateLogService logs,
+            com.project.rampway.plates.admin.service.PlateReservationLookup reservationLookup,
             com.project.rampway.plates.admin.service.AiPlateImportService ai) {
         this.logs = logs;
+        this.reservationLookup = reservationLookup;
         this.ai = ai;
+    }
+
+    @GetMapping("/reservation-lookup")
+    public ResponseEntity<?> reservationLookup(@RequestParam @Positive long voyageStopId,
+            @RequestParam @Size(max = 30) String plate,
+            @RequestParam(defaultValue = "false") boolean entryOnly, Principal actor) {
+        return noStore(reservationLookup.find(
+                Long.parseLong(actor.getName()), voyageStopId, plate, entryOnly));
+    }
+
+    @GetMapping("/incheon-context")
+    public ResponseEntity<?> incheonContext(Principal actor) {
+        return noStore(reservationLookup.incheonContext(Long.parseLong(actor.getName())));
+    }
+
+    @GetMapping("/incheon-voyages")
+    public ResponseEntity<?> incheonVoyages(
+            @RequestParam java.time.LocalDate date, Principal actor) {
+        return noStore(reservationLookup.incheonVoyages(Long.parseLong(actor.getName()), date));
     }
 
     @GetMapping("/live-crop/{track}")

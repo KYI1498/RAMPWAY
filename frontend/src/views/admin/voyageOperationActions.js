@@ -33,6 +33,11 @@ export function vehicleActions(progress, selectedStopId, stops, vehicles, plan) 
     return []
   })
 }
+// 실제 램프와 하선 완료를 확인한 뒤에만 다음 차량 작업을 허용한다.
+export function canProcessVehicle(item, rampOpen, rows) {
+  return Boolean(item?.enabled && rampOpen
+    && (item.action === 'unload' || !rows.some(row => row.action === 'unload')))
+}
 export const placementWorkflowSteps = [
   '배치 생성', '배치 확정', '운항 시작', '승선 완료', '출항',
   '다음 기항지 도착', '하선 처리', '다음 배치 생성',
@@ -71,4 +76,17 @@ export function placementWorkflowGuide(progress, selectedStopId, stops, plan, ro
     return next ? result(4, '출항 처리') : { index: null, current: '마지막 기항지', nextAction: '운항 종료 확인' }
   }
   return null
+}
+
+
+// 예정 항차의 첫 기항지는 운항 시작 전에 배치안을 준비한다.
+export function scheduledPlacementControls(progress, stop, plan, ready) {
+  if (!progress || progress.status !== 'SCHEDULED' || !stop || Number(stop.stopOrder) !== 1
+    || String(progress.nextStop?.id) !== String(stop.id)) return null
+  const selectedPlan = plan && String(plan.voyageStopId) === String(stop.id) ? plan : null
+  return {
+    canGenerate: Boolean(ready && !plan),
+    canApprove: Boolean(ready && selectedPlan?.status === 'DRAFT'),
+    planStatus: selectedPlan?.status ?? null,
+  }
 }

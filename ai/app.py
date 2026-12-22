@@ -127,7 +127,7 @@ class CameraService:
                 raise HTTPException(503, f'모델 로딩 또는 추론 실패: {type(exc).__name__}: {exc}') from exc
 
 
-def create_app(service, allowed_origins):
+def create_app(service, allowed_origins, *, exclusive_camera=False):
     services = service if isinstance(service, dict) else {service.camera_id: service}
     def get_service(camera_id):
         selected = services.get(str(camera_id))
@@ -135,6 +135,26 @@ def create_app(service, allowed_origins):
             raise HTTPException(404, '등록되지 않은 카메라입니다.')
         return selected
     default_service = next(iter(services.values()))
+    active_service = default_service
+    switch_lock = threading.RLock()
+
+    def activate(selected):
+        """카메라 하나를 여러 업무 ID로 사용하며, 한 번에 한 ID만 수신한다."""
+        nonlocal active_service
+        if exclusive_camera and active_service is not selected:
+            # 이전 OCR의 마지막 DB 작업까지 기존 Trial/DB Worker에 넘긴 뒤 전환한다.
+            active_service.off()
+            # GPU 모델은 다시 로딩하지 않고 기존 인스턴스를 재사용한다.
+            if active_service.trial.detector is not None:
+                selected.trial.detector = active_service.trial.detector
+            if active_service.trial.reader is not None:
+                selected.trial.reader = active_service.trial.reader
+            active_service = selected
+        return selected.on()
+
+    def recognize_selected(image):
+        with switch_lock:
+            return (active_service if exclusive_camera else default_service).recognize_image(image)
     @asynccontextmanager
     async def lifespan(app):
         try:
@@ -161,7 +181,7 @@ def create_app(service, allowed_origins):
 
     @app.get('/api/ai/models/status')
     def model_status():
-        return default_service.status()['models']
+        return (active_service if exclusive_camera else default_service).status()['models']
 
     async def read_image(request: Request):
         if request.headers.get('content-type', '').split(';')[0].strip().lower() not in ('image/jpeg', 'image/png'):
@@ -183,33 +203,38 @@ def create_app(service, allowed_origins):
     @app.post('/api/ai/plates/recognize')
     async def recognize(request: Request):
         image = await read_image(request)
-        return await run_in_threadpool(default_service.recognize_image, image)
+        return await run_in_threadpool(recognize_selected, image)
 
     @app.post('/api/cameras/{camera_id}/on')
     def camera_on(camera_id: str):
         service = get_service(camera_id)
         service.check_id(camera_id)
-        return service.on()
+        with switch_lock:
+            return activate(service)
 
     @app.post('/api/cameras/{camera_id}/off')
     def camera_off(camera_id: str):
         service = get_service(camera_id)
         service.check_id(camera_id)
-        return service.off()
+        with switch_lock:
+            return service.off()
 
     @app.post('/api/cameras/{camera_id}/recognition/start')
     def recognition_start(camera_id: str):
         service = get_service(camera_id)
         service.check_id(camera_id)
-        with service.control_lock:
-            service.trial.start()
-            return service.status()
+        with switch_lock:
+            if exclusive_camera:
+                activate(service)
+            with service.control_lock:
+                service.trial.start()
+                return service.status()
 
     @app.post('/api/cameras/{camera_id}/recognition/stop')
     def recognition_stop(camera_id: str):
         service = get_service(camera_id)
         service.check_id(camera_id)
-        with service.control_lock:
+        with switch_lock, service.control_lock:
             service.trial.stop()
             return service.status()
 
@@ -278,12 +303,37 @@ def create_app(service, allowed_origins):
     return app
 
 
+def camera_entries(config, source, default_id):
+    """세 논리 카메라의 업무 유형을 고정하고 단일 설정도 호환한다."""
+    from rampway_db import CAMERA_TYPES
+    if default_id not in CAMERA_TYPES:
+        raise ValueError('카메라 ID는 0, 1, 2만 지원합니다.')
+    if config is None:
+        entries = [{'camera_id': camera_id, 'recognition_type': kind, 'source': source}
+                   for camera_id, kind in CAMERA_TYPES.items()]
+    else:
+        entries = config['cameras']
+        ids = [str(entry['camera_id']) for entry in entries]
+        if len(set(ids)) != len(ids) or not set(ids) <= set(CAMERA_TYPES):
+            raise ValueError('카메라 ID는 0, 1, 2 중 중복 없이 설정하세요.')
+        for entry, camera_id in zip(entries, ids):
+            if entry.get('recognition_type') != CAMERA_TYPES[camera_id]:
+                raise ValueError(f'카메라 {camera_id}의 인식 유형이 잘못되었습니다.')
+        if len(entries) == 1:
+            # 기존 단일 카메라 설정의 영상과 운항 정보를 세 업무에서 공유한다.
+            entries = [dict(entries[0], camera_id=camera_id, recognition_type=kind)
+                       for camera_id, kind in CAMERA_TYPES.items()]
+        elif set(ids) != set(CAMERA_TYPES):
+            raise ValueError('카메라 설정은 한 대의 공통 설정 또는 0, 1, 2 전체 설정이어야 합니다.')
+    return sorted(entries, key=lambda entry: str(entry['camera_id']) != default_id)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--source', default=os.environ.get('RAMPWAY_CAMERA_SOURCE', 'http://192.168.10.251:8000/video'))
     p.add_argument('--project', type=Path, default=ROOT)
     # 번호판 탐지 모델
-    p.add_argument('--yolo', type=Path, default=ROOT / 'models' / 'test4.pt')
+    p.add_argument('--yolo', type=Path, default=ROOT / 'models' / 'Rwdetect.pt')
     # 일반 OCR 모델
     p.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'bestV2.pt')
     p.add_argument('--device', default='cuda:0')
@@ -302,28 +352,24 @@ def main():
         if not path.exists():
             p.error(f'{label} 모델을 찾을 수 없습니다: {path}')
     origins = args.frontend_origin or ['http://127.0.0.1:5174', 'http://localhost:5174']
-    if args.camera_config:
-        from rampway_db import PlateDatabase
-        dsn = os.environ.get('RAMPWAY_DATABASE_URL', '')
-        entries = json.loads(args.camera_config.read_text(encoding='utf8'))['cameras']
-        if not entries or len({str(x['camera_id']) for x in entries}) != len(entries):
-            p.error('카메라 설정은 비어 있거나 중복될 수 없습니다.')
+    from rampway_db import PlateDatabase
+    try:
+        config = json.loads(args.camera_config.read_text(encoding='utf-8-sig')) if args.camera_config else None
+        entries = camera_entries(config, args.source, args.camera_id)
         services = {}
         for entry in entries:
             camera_id = str(entry['camera_id'])
             if not isinstance(entry.get('source'), str) or not entry['source'].strip():
                 p.error(f'카메라 {camera_id}의 source가 필요합니다.')
-            database = PlateDatabase(dsn, entry)
+            database = PlateDatabase(os.environ.get('RAMPWAY_DATABASE_URL', ''), entry) if config is not None else None
             trial = trial_module.Trial(entry['source'], args.project, args.yolo, args.ocr,
                                        args.device, args.imgsz, args.conf, database=database)
             services[camera_id] = CameraService(trial, camera_id)
-    else:
-        trial = trial_module.Trial(args.source, args.project, args.yolo, args.ocr,
-                                   args.device, args.imgsz, args.conf)
-        services = {args.camera_id: CameraService(trial, args.camera_id)}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        p.error(str(exc))
     import uvicorn
     # 실시간 영상 연결이 열려 있어도 종료 시 무한정 기다리지 않습니다.
-    uvicorn.run(create_app(services, origins),
+    uvicorn.run(create_app(services, origins, exclusive_camera=True),
                 host=args.host, port=args.port, log_level='info', timeout_graceful_shutdown=3)
 
 

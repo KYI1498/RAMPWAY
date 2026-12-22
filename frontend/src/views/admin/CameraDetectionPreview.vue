@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { VIcon } from 'vuetify/components'
-import LivePlatePanel from './LivePlatePanel.vue'
+import IncheonRecognitionSearch from './IncheonRecognitionSearch.vue'
+
 
 defineProps({
   cameraLabel: { type: String, required: true },
@@ -86,7 +87,8 @@ onBeforeUnmount(closeCamera)
 </script>
 
 <template>
-  <LivePlatePanel v-if="field" />
+  <IncheonRecognitionSearch v-if="field" />
+
   <div v-else class="admin-primary admin-fill-panel">
     <section class="admin-panel">
       <header class="admin-panel-heading">

@@ -57,6 +57,7 @@ export const VEHICLE_GEOMETRY_TYPES = Object.freeze({
   DUMP_TRUCK: 'DUMP_TRUCK',
   SEMI_TRAILER: 'SEMI_TRAILER',
   TANKER_TRUCK: 'TANKER_TRUCK',
+  SERVICE: 'SERVICE',
 });
 
 // 4. 차량 모델 정의 생성
@@ -109,6 +110,24 @@ function defineVehicleModel({
 // 아래 비율은 경량 3D 모델 제작을 위한 시각화용 값이다.
 // 실제 차량 제원, 축간거리, 축하중 및 선박 안전 검증에는 사용하지 않는다.
 export const VEHICLE_MODEL_DEFINITIONS = Object.freeze({
+  ambulance: defineVehicleModel({
+    key: 'ambulance', label: '응급차', geometryType: VEHICLE_GEOMETRY_TYPES.SERVICE,
+    shape: { service: 'ambulance', axlePositions: [-0.33, 0.33], wheelDiameterRatio: 0.28, wheelWidthRatio: 0.13 },
+  }),
+  police_car: defineVehicleModel({
+    key: 'police_car', label: '경찰차', geometryType: VEHICLE_GEOMETRY_TYPES.SERVICE,
+    shape: { service: 'police', axlePositions: [-0.32, 0.32], wheelDiameterRatio: 0.38, wheelWidthRatio: 0.12,
+      bodyHeightRatio: 0.42, cabinLengthRatio: 0.48, cabinHeightRatio: 0.38, windowCount: 2 },
+  }),
+  postal_van: defineVehicleModel({
+    key: 'postal_van', label: '우체국 차량', geometryType: VEHICLE_GEOMETRY_TYPES.SERVICE,
+    shape: { service: 'postal', axlePositions: [-0.33, 0.33], wheelDiameterRatio: 0.28, wheelWidthRatio: 0.13 },
+  }),
+  parcel_truck: defineVehicleModel({
+    key: 'parcel_truck', label: '택배 차량', geometryType: VEHICLE_GEOMETRY_TYPES.SERVICE,
+    shape: { service: 'parcel', axlePositions: [-0.33, 0.33], wheelDiameterRatio: 0.30, wheelWidthRatio: 0.13,
+      cabinLengthRatio: 0.30, cabinHeightRatio: 0.68, cargoLengthRatio: 0.67, cargoHeightRatio: 0.68 },
+  }),
   // 01. 자전거
   // 앞뒤 바퀴, 삼각형 프레임, 안장 및 핸들로 구성한다.
   bicycle: defineVehicleModel({
@@ -705,6 +724,12 @@ export function getVehicleModelKeyById(vehicleModelId) {
 //
 // modelKey와 vehicleModelId는 프론트엔드 내부 함수의 인자이며,
 // 백엔드 API의 실제 응답 필드명을 확정한 것이 아니다.
+// 검증된 우대 자격이 있는 화물차에만 화면용 택배 차체를 선택한다.
+export function isWhitelistCargoDisplay(vehicle = {}) {
+  const type = String(vehicle.vehicleType ?? vehicle.vehicle_type ?? vehicle.type ?? '').toUpperCase()
+  return vehicle.displayWhitelistEligible === true && /^(TRUCK|CARGO|FREIGHT)(_|$)/.test(type)
+}
+
 export function resolveVehicleModel({
   modelKey = null,
   vehicleModelId = null,

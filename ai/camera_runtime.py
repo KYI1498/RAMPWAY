@@ -411,11 +411,12 @@ class Trial:
 
     # 인식 중에는 새 추론 결과를 즉시 보낸다. 박스는 항상 해당 프레임에 그려져 있다.
     def stream(self):
+        capture = self.capture
         previous = 0
         displayed_annotation = 0
         sent = 0
         last_log = time.monotonic()
-        while self.capture:
+        while capture is not None and self.capture is capture:
             # 새 카메라 프레임을 기다리는 대신 추론 완료 알림을 기다린다.
             with self.annotation_ready:
                 recognizing = self.state == '판독 중'
@@ -423,11 +424,11 @@ class Trial:
                     self.annotation_ready.wait_for(
                         lambda: self.state != '판독 중' or
                         (self.annotated_frame is not None and self.annotated_sequence != displayed_annotation) or
-                        not self.capture or self.capture.finished,
+                        self.capture is not capture or capture.finished,
                         timeout=1.0)
                     if self.state != '판독 중':
                         continue
-                    if not self.capture or self.capture.finished:
+                    if self.capture is not capture or capture.finished:
                         return
                     if self.annotated_frame is None or self.annotated_sequence == displayed_annotation:
                         continue
@@ -442,12 +443,14 @@ class Trial:
                     continue
                 payload = encoded.tobytes()
             else:
-                item = self.capture.next_jpeg(previous)
+                item = capture.next_jpeg(previous)
                 if item is None:
-                    if self.capture.finished:
+                    if self.capture is not capture or capture.finished:
                         return
                     continue
                 previous, received_at, payload = item
+            if self.capture is not capture or capture.finished:
+                return
             age_ms = max(0, (time.monotonic() - received_at) * 1000) if received_at is not None else 0
             header = (
                 f'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(payload)}\r\n'

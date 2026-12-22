@@ -6,6 +6,7 @@ import com.project.rampway.members.repository.MemberRepository;
 import com.project.rampway.placement.admin.dto.PlacementJobResponse;
 import com.project.rampway.placement.admin.dto.UnplacedVehicleResponse;
 import com.project.rampway.security.AdminRole;
+import com.project.rampway.reservations.service.ReservationSpacePolicy;
 import com.project.rampway.voyages.entity.VoyageSegment;
 
 import jakarta.validation.Valid;
@@ -43,6 +44,7 @@ public class PlacementService {
     private final PlacementInputService inputs;
     private final UnplacedVehicleService unplacedVehicles;
     private final PlacementEngineClient engine;
+    private final ReservationSpacePolicy reservationSpacePolicy;
     private final Validator validator;
     private final boolean queueEnabled;
     private final TransactionTemplate transaction;
@@ -55,6 +57,7 @@ public class PlacementService {
             PlacementJobService jobs,
             PlacementInputService inputs,
             PlacementEngineClient engine,
+            ReservationSpacePolicy reservationSpacePolicy,
             Validator validator,
             PlatformTransactionManager transactionManager,
             @Value("${rampway.placement.queue-enabled:false}") boolean queueEnabled) {
@@ -65,6 +68,7 @@ public class PlacementService {
         this.inputs = inputs;
         this.unplacedVehicles = unplacedVehicles;
         this.engine = engine;
+        this.reservationSpacePolicy = reservationSpacePolicy;
         this.validator = validator;
         this.queueEnabled = queueEnabled;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -106,6 +110,13 @@ public class PlacementService {
         return snapshot(scope(actor, stopId));
     }
 
+    // 화면 표시용 논리적 우대 할당량은 예약 정책의 실제 구간 점유 계산으로 조회한다.
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public ReservationSpacePolicy.WhitelistSpaceStatus whitelistSpaceStatus(long actor, long stopId) {
+        Stop stop = scope(actor, stopId);
+        return reservationSpacePolicy.whitelistSpaceStatus(stop.voyage(), stop.id());
+    }
+
     // 같은 읽기 스냅샷에서 계획 좌표와 실제 기록 좌표를 구분하여 배치 화면을 구성한다.
     @Transactional(
             readOnly = true,
@@ -113,6 +124,9 @@ public class PlacementService {
     public JsonNode scene(long actor, long stopId, Long planId) {
         var stop = scope(actor, stopId);
         var scene = snapshot(stop);
+        inputs.attachServiceDisplayModels(scene.path("vehicles"));
+        scene.put("rampState", inputs.rampState(stopId));
+        scene.put("rampFinalized", inputs.rampFinalized(stopId));
         var coordinates = scene.putObject("coordinateSystem");
         coordinates
                 .put("reference", "DECK_LOCAL")
@@ -121,8 +135,13 @@ public class PlacementService {
                 .put("minRotationDeg", 0)
                 .put("maxRotationDeg", 0);
 
-        Long selected =
-                planId == null ? placementPlans.findApprovedId(stopId).orElse(null) : planId;
+        Long selected = planId;
+        if (selected == null) {
+            selected = placementPlans.findPageByStopId(stopId, 0, 100).stream()
+                    .filter(p -> "DRAFT".equals(p.path("status").asString())
+                            || "APPROVED".equals(p.path("status").asString()))
+                    .map(p -> p.path("id").asLong()).findFirst().orElse(null);
+        }
         var positions = new java.util.HashMap<Long, JsonNode>();
         if (selected != null) {
             var plan =
@@ -147,6 +166,7 @@ public class PlacementService {
                 position.set("yMm", placement.get("yMm"));
                 position.put("rotationDeg", 0);
                 position.set("loadingOrder", placement.get("loadingOrder"));
+                position.set("unloadingOrder", placement.get("unloadingOrder"));
                 positions.put(placement.path("reservationVehicleId").asLong(), position);
             }
         } else {
@@ -246,7 +266,9 @@ public class PlacementService {
         var stop = writable(scopeForUpdate(actor, plan(id).stop));
         var current = plan(id);
         requireRevision(current, request.revision);
-        requireDraft(current);
+        boolean approvedCopy = newVersion && "APPROVED".equals(current.status)
+                && "CLOSED".equals(inputs.rampState(stop.id)) && current.mode != Mode.VIRTUAL;
+        if (!approvedCopy) requireDraft(current);
         inputs.lockLayout(stop.vessel);
         var originalIds = new HashSet<Long>();
         for (var row : detail(id).path("placements"))
@@ -681,7 +703,8 @@ public class PlacementService {
                 status -> {
                     requireSameInput(input, validationInput(actor, id, revision, approve));
                     if (approve && !validation.path("valid").asBoolean()) {
-                        throw conflict("PLACEMENT_INVALID", "배치안이 검증을 통과하지 못했습니다.");
+                        throw conflict("PLACEMENT_INVALID", "배치안 검증 실패 · "
+                                + validation.path("reason").asString("검증 결과를 확인해 주세요."));
                     }
                     placementPlans.saveValidation(id, validation);
                     if (!approve) return validation;
@@ -723,6 +746,15 @@ public class PlacementService {
         var eligible = json.createArrayNode();
         for (var vehicle : snapshot.path("vehicles")) {
             boolean staysOnBoard = "LOADED".equals(vehicle.path("status").asString());
+            boolean checkedInHere = vehicle.path("boardingStopOrder").asInt() == stop.order
+                    && vehicle.path("alightingStopOrder").asInt() > stop.order
+                    && "CHECKED_IN".equals(vehicle.path("status").asString())
+                    && !"TEMP_EXIT".equals(vehicle.path("yardState").asString());
+            if (checkedInHere && (!vehicle.path("actualWeightKg").isNumber()
+                    || vehicle.path("actualWeightKg").asDouble() <= 0)) {
+                throw conflict("MEASUREMENT_REQUIRED", "계근값이 없어 배치를 생성할 수 없습니다. 차량: "
+                        + vehicle.path("plateNumber").asString("") + " (ID " + vehicle.path("id").asLong() + ")");
+            }
             boolean readyAtThisStop =
                     vehicle.path("boardingStopOrder").asInt() == stop.order
                             && "CHECKED_IN".equals(vehicle.path("status").asString())

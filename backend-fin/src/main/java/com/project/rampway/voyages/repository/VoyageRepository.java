@@ -16,8 +16,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 // voyages 영속 데이터에 접근한다.
 public interface VoyageRepository extends JpaRepository<Voyage, Long>, JpaSpecificationExecutor<Voyage> {
     @org.springframework.data.jpa.repository.Query("""
-            select v from Voyage v where (:date is null or v.operationDate = :date) and v.voyageNumber not like 'TEST-V74-DAILY-%'
-              and (:portId is null or exists (
+            select v from Voyage v where (cast(:date as LocalDate) is null or v.operationDate = :date)
+              and v.voyageNumber not like 'TEST-V74-DAILY-%'
+              and (cast(:portId as Long) is null or exists (
                 select s.id from VoyageStop s where s.voyageId = v.id
                   and s.portId = :portId and s.stopOrder = (
                     select min(firstStop.stopOrder) from VoyageStop firstStop where firstStop.voyageId = v.id

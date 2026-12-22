@@ -47,7 +47,10 @@ public class AiPlateImportService {
     // 담당 기항지 권한을 확인한 후 서버에 설정된 카메라의 현재 크롭만 전달한다.
     public byte[] liveCrop(long actor, long stop, String requestedCamera, long track) {
         scopes.requireStop(actor, stop, false);
-        if (!cameraId.equals(requestedCamera) || track < 0) {
+        if ("0".equals(requestedCamera)) scopes.requireStop(actor, stop, true);
+        if ("2".equals(requestedCamera) && scopes.role(actor) == com.project.rampway.security.AdminRole.FIELD_MANAGER)
+            throw AdminScopeService.forbidden();
+        if ((!cameraId.equals(requestedCamera) && !"0".equals(requestedCamera) && !"2".equals(requestedCamera)) || track < 0) {
             throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_CAMERA", "설정된 카메라를 확인해 주세요.");
         }
         if (internalKey == null || internalKey.isBlank()) {
@@ -55,7 +58,7 @@ public class AiPlateImportService {
                     "AI 크롭 서버 인증이 설정되지 않았습니다.");
         }
         try {
-            return client.get().uri(baseUrl + "/api/cameras/{cameraId}/tracks/{track}/crop", cameraId, track)
+            return client.get().uri(baseUrl + "/api/cameras/{cameraId}/tracks/{track}/crop", requestedCamera, track)
                     .header("Authorization", "Bearer " + internalKey)
                     .retrieve().body(byte[].class);
         } catch (org.springframework.web.client.HttpClientErrorException.NotFound missing) {
@@ -68,7 +71,10 @@ public class AiPlateImportService {
     // 최근 AI 세션의 크롭도 서버 인증을 통해서만 조회한다.
     public byte[] sessionCrop(long actor, long stop, String requestedCamera, String session) {
         scopes.requireStop(actor, stop, false);
-        if (!cameraId.equals(requestedCamera) || !session.matches("[a-zA-Z0-9_-]{1,80}")) {
+        if ("0".equals(requestedCamera)) scopes.requireStop(actor, stop, true);
+        if ("2".equals(requestedCamera) && scopes.role(actor) == com.project.rampway.security.AdminRole.FIELD_MANAGER)
+            throw AdminScopeService.forbidden();
+        if ((!cameraId.equals(requestedCamera) && !"0".equals(requestedCamera) && !"2".equals(requestedCamera)) || !session.matches("[a-zA-Z0-9_-]{1,80}")) {
             throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_CAMERA", "카메라 또는 세션을 확인해 주세요.");
         }
         if (internalKey == null || internalKey.isBlank()) {
@@ -76,7 +82,7 @@ public class AiPlateImportService {
                     "AI 크롭 서버 인증이 설정되지 않았습니다.");
         }
         try {
-            return client.get().uri(baseUrl + "/api/cameras/{cameraId}/results/{session}/crop", cameraId, session)
+            return client.get().uri(baseUrl + "/api/cameras/{cameraId}/results/{session}/crop", requestedCamera, session)
                     .header("Authorization", "Bearer " + internalKey)
                     .retrieve().body(byte[].class);
         } catch (org.springframework.web.client.HttpClientErrorException.NotFound missing) {
@@ -90,7 +96,16 @@ public class AiPlateImportService {
     public Map<String, Object> importResult(long actor, AiPlateImport input) {
         scopes.requireStop(actor, input.voyageStopId(), true);
         var existing = logs.existingSession(actor, input.voyageStopId(), input.sessionId(), cameraId);
-        if (existing.isPresent()) return existing.get();
+        if (existing.isPresent()) {
+            var result = existing.get();
+            Object type = result.get("recognitionType");
+            String recognitionType = type instanceof JsonNode node ? node.asText() : String.valueOf(type);
+            if (!input.recognitionType().equals(recognitionType)) {
+                throw new AdminRequestException(HttpStatus.CONFLICT, "RECOGNITION_TYPE_CONFLICT",
+                        "인식 기록의 승하선 구분이 일치하지 않습니다.");
+            }
+            return result;
+        }
         JsonNode snapshot;
         try {
             snapshot = client.get().uri(baseUrl + "/api/cameras/{cameraId}/results", cameraId)

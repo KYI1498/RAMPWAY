@@ -11,7 +11,7 @@ import com.project.rampway.voyages.repository.VoyageStopRepository;
 import com.project.rampway.voyages.repository.VoyageSegmentRepository;
 import com.project.rampway.voyages.entity.VoyageSegment;
 import com.project.rampway.vehicles.repository.VehicleModelRepository;
-import com.project.rampway.stowage.v74.HeightZoneProfile;
+import com.project.rampway.stowage.v74.geometry.HeightZoneProfile;
 
 import org.springframework.stereotype.Service;
 
@@ -35,6 +35,7 @@ public class PlacementInputService {
     private final JpaJson json;
     private final ObjectMapper mapper;
     private final VehicleModelRepository vehicleModels;
+    private final com.project.rampway.vehicles.repository.VehicleRepository registeredVehicles;
     private final VoyageSegmentRepository segments;
 
     public PlacementInputService(
@@ -48,6 +49,7 @@ public class PlacementInputService {
             JpaJson json,
             ObjectMapper mapper,
             VehicleModelRepository vehicleModels,
+            com.project.rampway.vehicles.repository.VehicleRepository registeredVehicles,
             VoyageSegmentRepository segments) {
         this.stops = stops;
         this.voyages = voyages;
@@ -59,7 +61,56 @@ public class PlacementInputService {
         this.json = json;
         this.mapper = mapper;
         this.vehicleModels = vehicleModels;
+        this.registeredVehicles = registeredVehicles;
         this.segments = segments;
+    }
+
+    // 화면 표시용 외형만 연결한다.
+    public void attachServiceDisplayModels(JsonNode vehicles) {
+        // 장면 표시에서만 검증된 자격을 전달한다. 우대 할당 여부와 독립적이다.
+        var sceneIds = new java.util.HashSet<Long>();
+        for (var node : vehicles) {
+            if (node.path("id").isIntegralNumber()) sceneIds.add(node.path("id").asLong());
+        }
+        var eligible = new java.util.HashSet<Long>();
+        if (!sceneIds.isEmpty()) {
+            this.vehicles.findAllById(sceneIds).forEach(vehicle -> {
+                if (vehicle.getWhitelistVehicleId() != null && vehicle.getWhitelistVerifiedAt() != null)
+                    eligible.add(vehicle.getId());
+            });
+        }
+        for (var node : vehicles) {
+            if (node instanceof ObjectNode vehicle && eligible.contains(node.path("id").asLong(-1)))
+                vehicle.put("displayWhitelistEligible", true);
+        }
+        var ids = new java.util.HashSet<Long>();
+        for (var vehicle : vehicles) {
+            if ("WHITELIST".equals(vehicle.path("allocatedSpacePool").asString())
+                    && vehicle.path("whitelistVehicleId").isIntegralNumber()) {
+                ids.add(vehicle.path("whitelistVehicleId").asLong());
+            }
+        }
+        if (ids.isEmpty()) return;
+        var registered = new java.util.HashMap<Long, com.project.rampway.vehicles.entity.Vehicle>();
+        registeredVehicles.findAllById(ids).forEach(v -> registered.put(v.getId(), v));
+        var modelIds = registered.values().stream().map(v -> v.getVehicleModelId())
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        var names = new java.util.HashMap<Long, String>();
+        vehicleModels.findAllById(modelIds).forEach(m -> names.put(m.getId(), m.getModelName()));
+        for (var node : vehicles) {
+            if (!(node instanceof ObjectNode vehicle)
+                    || !"WHITELIST".equals(node.path("allocatedSpacePool").asString())
+                    || !node.path("whitelistVehicleId").isIntegralNumber()) continue;
+            var registeredVehicle = registered.get(node.path("whitelistVehicleId").asLong());
+            if (registeredVehicle == null) continue;
+            String name = names.getOrDefault(registeredVehicle.getVehicleModelId(), "")
+                    .toLowerCase(java.util.Locale.ROOT);
+            String key = "POSTAL".equals(registeredVehicle.getWhitelistType()) ? "postal_van"
+                    : name.contains("구급차") || name.contains("ambulance") ? "ambulance"
+                    : name.contains("경찰차") || name.contains("police") ? "police_car"
+                    : name.contains("택배") || name.contains("parcel") ? "parcel_truck" : null;
+            if (key != null) vehicle.put("displayModelKey", key);
+        }
     }
 
     // 예약 저장과 같은 출항 구간 행을 잠가 입력 확인과 해제를 직렬화한다.
@@ -113,6 +164,14 @@ public class PlacementInputService {
                                                                                 .contains(
                                                                                         v
                                                                                                 .getStatus()))));
+    }
+
+    public String rampState(long stop) {
+        return stops.findById(stop).orElseThrow().getRampState();
+    }
+
+    public boolean rampFinalized(long stop) {
+        return stops.findById(stop).orElseThrow().getRampClosedAt() != null;
     }
 
     // 배치 입력에 사용할 선박 제원을 조회한다.
@@ -201,6 +260,10 @@ public class PlacementInputService {
                         && model.getLengthMm() == 8660 && model.getWidthMm() == 2420 ? "TRUCK_5T" : null;
                 case "포터2 초장축" -> "TRUCK".equals(model.getVehicleType())
                         && model.getLengthMm() == 5135 && model.getWidthMm() == 1740 ? "TRUCK_1T" : null;
+                case "뉴 프리마 18톤 장축 카고" -> "TRUCK".equals(model.getVehicleType())
+                        && model.getLengthMm() == 12610 && model.getWidthMm() == 2490 && model.getHeightMm() == 2870 ? "TRUCK_18T" : null;
+                case "엑시언트 25톤 카고" -> "TRUCK".equals(model.getVehicleType())
+                        && model.getLengthMm() == 12630 && model.getWidthMm() == 2495 && model.getHeightMm() == 2980 ? "TRUCK_25T" : null;
                 default -> null;
             };
             if (type != null) types.put(model.getId().toString(), type);

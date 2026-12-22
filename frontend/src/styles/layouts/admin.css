@@ -44,15 +44,19 @@
 .admin-header-icons { display: flex; align-items: center; gap: 2px; }
 .admin-bell { position: relative; }
 .admin-bell-count {
-  min-width: 25px;
-  padding: 0 6px;
-  border-radius: 20px;
-  background: #0969ed;
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-secondary, #2168db);
   color: white;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 25px;
-  text-align: center;
+  font-size: 11px;
+  line-height: 1;
+
 }
 
 .admin-notifications {
@@ -96,14 +100,13 @@
 .admin-nav .is-active, .admin-nav .is-active:hover { background: #1068e8; }
 .admin-header-icons button, .admin-logout { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; }
 .admin-header-icons .admin-bell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: auto;
-  min-height: 44px;
-  padding: 0 9px;
-  font-size: 16px;
-  font-weight: 700;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+
 }
 .admin-header-icons button:hover, .admin-logout:hover { background: var(--admin-control-hover); }
 

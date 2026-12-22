@@ -70,9 +70,9 @@ async function logout() {
               <VIcon :icon="ui.isDark ? 'mdi-white-balance-sunny' : 'mdi-weather-night'" size="22" aria-hidden="true" />
             </button>
             <button class="admin-bell" type="button" :aria-label="`알림 ${notifications.length}건`" :aria-expanded="notificationOpen" aria-controls="admin-notifications" @click="notificationOpen = !notificationOpen">
-              <VIcon icon="mdi-bell-outline" size="26" aria-hidden="true" />
-              <span class="admin-bell-label" aria-hidden="true">알림</span>
-              <span class="admin-bell-count" aria-hidden="true">{{ notifications.length }}</span>
+              <VIcon icon="mdi-bell-outline" size="24" aria-hidden="true" />
+              <span v-if="notifications.length" class="admin-bell-count" aria-hidden="true">{{ notifications.length }}</span>
+
             </button>
           </div>
           <span class="admin-account-name">{{ adminAuth.loginId }}</span>

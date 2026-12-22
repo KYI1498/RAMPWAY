@@ -4,11 +4,13 @@ import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { listBoardingNotifications } from '../../services/boardingCalls'
 import { createBoardingPoller } from './boardingPoller.js'
+
 import { useRoute } from 'vue-router'
 import { VIcon } from 'vuetify/components'
 import AdminLayout from './AdminLayout.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import BoardingCallWorkspace from './BoardingCallWorkspace.vue'
+
 import CameraDetectionPreview from './CameraDetectionPreview.vue'
 
 const route = useRoute()
@@ -16,9 +18,10 @@ const menu = [
   { id: 'dashboard', label: '대시보드', icon: 'mdi-view-dashboard-outline' },
   { id: 'boarding', label: '접수·탑승 관리', icon: 'mdi-clipboard-check-outline' },
   { id: 'vehicles', label: '차량 확인', icon: 'mdi-car-outline' },
-  { id: 'camera', label: '카메라 탐지', icon: 'mdi-cctv' },
+  { id: 'camera', label: '예약 차량 탐지', icon: 'mdi-cctv' },
   { id: 'operations', label: '현장 운영 현황', icon: 'mdi-chart-box-outline' },
 ]
+
 const notifications = ref([])
 const notificationPoller = createBoardingPoller({
   request: listBoardingNotifications, interval: 10000,
@@ -27,6 +30,7 @@ const notificationPoller = createBoardingPoller({
 })
 notificationPoller.start()
 onBeforeUnmount(() => notificationPoller.stop())
+
 const trips = [
   { id: 'jawol', time: '09:00', route: '인천 → 자월', checkIn: 28, boarded: 28, status: '탑승 완료' },
   { id: 'seungbong', time: '11:30', route: '인천 → 승봉', checkIn: 24, boarded: 20, status: '탑승 진행 중' },
@@ -145,12 +149,14 @@ function pending(label) {
     :menu="menu"
     :active="active.id"
     :notifications="notifications"
+
     :destination="destination"
   >
     <AdminLiveDashboard v-if="isDashboard" kind="field" :destination="destination" />
     <template v-else>
     <BoardingCallWorkspace v-if="active.id === 'boarding'" />
     <template v-if="active.id !== 'boarding'">
+
     <div v-if="isDashboard" class="admin-metrics">
       <RouterLink
         v-for="metric in metrics"
@@ -318,5 +324,6 @@ function pending(label) {
     </template>
     </template>
     </template>
+
   </AdminLayout>
 </template>
