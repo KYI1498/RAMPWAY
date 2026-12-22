@@ -16,6 +16,16 @@
     "planned": "本日の定期時刻表です。リアルタイムの運航状況は未確認です。",
     "unconfirmed": "未確定",
     "pending": "未確認",
-    "allDates": "すべての運航日"
+    "allDates": "すべての運航日",
+    "loadError": "運航状況を読み込めませんでした。",
+    "statuses": {
+      "scheduled": "運航予定",
+      "boarding": "乗船中",
+      "sailing": "運航中",
+      "delayed": "遅延",
+      "completed": "運航完了",
+      "cancelled": "運航中止",
+      "unknown": "状態を確認中"
+    }
   }
 }

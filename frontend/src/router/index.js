@@ -1,3 +1,4 @@
+import { routeScrollPosition } from './scrollPosition.js'
 import { adminReturnTarget } from '../utils/adminNavigation'
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/public/HomeView.vue'
@@ -193,7 +194,5 @@ export default createRouter({
       component: () => import('../views/public/VoyageDetailsView.vue'),
     },
   ],
-  scrollBehavior(to) {
-    return to.hash ? { el: to.hash, top: 88 } : { top: 0 }
-  },
+  scrollBehavior: routeScrollPosition,
 })

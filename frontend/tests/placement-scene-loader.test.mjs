@@ -58,3 +58,35 @@ test('저장 버전 반영은 장면을 재조회하지 않고 명시적 조회�
     assert.equal(count, 3)
   } finally { scope.stop() }
 })
+
+test('같은 기항지에서 배치안 버전 변경 시 장면을 비우지 않고 유지한다', async () => {
+  const state = Object.fromEntries(Object.entries({
+    isLoadingPage: true, signedIn: true, stopId: 1, selectedPlanId: 99, selectedPlanStopId: 1,
+    reloadScene: 0, liveScene: null, livePlanDetail: null, loadedSceneStopId: null, loadingScene: false,
+  }).map(([key, value]) => [key, ref(value)]))
+  let releaseNext
+  const observedDuringLoad = []
+  const scope = effectScope()
+  scope.run(() => {
+    watchPlacementScene({ ...state,
+      getScene: (_id, _signal, planId) => planId === 99
+        ? Promise.resolve({ plan: { id: 99 } })
+        : new Promise(resolve => {
+          observedDuringLoad.push(state.liveScene.value?.plan?.id ?? null)
+          releaseNext = () => resolve({ plan: { id: planId } })
+        }),
+      getPlan: async id => ({ id }), onReset() {}, onSuccess() {}, onError(error) { throw error },
+    })
+  })
+  try {
+    await flush()
+    assert.equal(state.liveScene.value?.plan?.id, 99)
+    state.selectedPlanId.value = 100
+    await nextTick()
+    assert.deepEqual(observedDuringLoad, [99])
+    assert.equal(state.liveScene.value?.plan?.id, 99)
+    releaseNext()
+    await flush()
+    assert.equal(state.liveScene.value?.plan?.id, 100)
+  } finally { scope.stop() }
+})

@@ -12,6 +12,7 @@ import com.project.rampway.reservations.admin.service.FieldOperationService.Even
 import com.project.rampway.reservations.admin.service.FieldOperationService.VehicleRequest;
 import com.project.rampway.reservations.admin.service.FieldOperationService.YardSummary;
 import com.project.rampway.reservations.admin.service.FieldOperationService.YardVehicle;
+import com.project.rampway.reservations.admin.service.VehicleOperationService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -40,10 +41,13 @@ public class FieldOperationController {
     private final FieldOperationService operations;
 
     private final ScaleStatusService scales;
+    private final VehicleOperationService vehicleOperations;
 
-    public FieldOperationController(FieldOperationService operations, ScaleStatusService scales) {
+    public FieldOperationController(FieldOperationService operations, ScaleStatusService scales,
+            VehicleOperationService vehicleOperations) {
         this.scales = scales;
         this.operations = operations;
+        this.vehicleOperations = vehicleOperations;
     }
 
     // 담당 기항지에서 차량을 접수하고 선택한 번호판 기록을 연결합니다.
@@ -138,6 +142,17 @@ public class FieldOperationController {
                         actorId(actor), id, request.voyageStopId(), request.code()));
     }
 
+    // 현장 관리자가 승선하지 않은 접수 차량을 명시적으로 미탑승 처리한다.
+    @PatchMapping("/api/admin/reservation-vehicles/{id}/no-show")
+    public ResponseEntity<Void> markNoShow(
+            @PathVariable @Positive long id,
+            @Valid @RequestBody CompletionRequest request,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[!-~]{1,100}") String key,
+            Principal actor) {
+        vehicleOperations.fieldNoShow(actorId(actor), id, request.voyageStopId(), key);
+        return ResponseEntity.noContent().build();
+    }
+
     private ResponseEntity<Event> perform(
             Principal actor, long id, String key, Action action, VehicleRequest request) {
         return ResponseEntity.ok(operations.perform(actorId(actor), id, key, action, request));
@@ -148,6 +163,8 @@ public class FieldOperationController {
     }
 
     public record YardSpace(@NotNull @Positive Long voyageStopId, @Size(max = 50) String code) {}
+
+    public record CompletionRequest(@NotNull @Positive Long voyageStopId) {}
 
     // 기항지 접근 권한을 검사하고 담당 계근기 현황을 조회한다.
     @GetMapping("/api/voyage-stops/{id}/scales")

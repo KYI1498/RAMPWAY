@@ -17,6 +17,12 @@ final class RetainedPlacementPlanner {
     private final ObjectMapper json;
     private final JsonNode positions;
     private final FreeSpaceAccess.Gate gate = FreeSpaceAccess.Gate.defaultGate();
+    private String failureReason = "현재 탐색에서 해를 찾지 못했습니다.";
+    private Long lastUnloadVehicleId;
+    private String lastUnloadPathStatus;
+    private String lastPathFailure;
+
+    String failureReason() { return failureReason; }
 
     RetainedPlacementPlanner(long deck, int stop, double maxKg, List<Vehicle> manifest,
                              JsonNode input, ObjectMapper json) {
@@ -49,8 +55,12 @@ final class RetainedPlacementPlanner {
         return live.stream().filter(o -> o.v().id() != v.id()).allMatch(o -> ZoneReplay.gap(c, o) >= 600);
     }
     private boolean path(Car c, Collection<Car> live, boolean entering, int sequence) {
-        var proof = FreeSpaceAccess.plan(stop, sequence, entering, c, gate, live, 5000, 30000).proof();
-        if (proof == null) return false;
+        var search = FreeSpaceAccess.plan(stop, sequence, entering, c, gate, live, 5000, 30000);
+        var proof = search.proof();
+        if (proof == null) {
+            lastPathFailure = search.status();
+            return false;
+        }
         FreeSpaceVerifier.verify(proof, stop, sequence, entering, c, gate, live);
         return true;
     }
@@ -92,16 +102,24 @@ final class RetainedPlacementPlanner {
     }
     private boolean unloadable(List<Car> cars) {
         var live = new ArrayList<>(cars);
-        var off = cars.stream().filter(c -> !overdue.contains(c.v().id()))
+        // Check only vehicles due to leave at this stop. Retained vehicles stay on deck as obstacles.
+        var off = cars.stream().filter(c -> overdue.contains(c.v().id()))
                 .sorted(Comparator.comparingInt((Car c) -> c.v().exit()).thenComparingDouble(Car::z)).toList();
         int sequence = 0;
         for (var c : off) {
-            if (!path(c, live, false, sequence++)) return false;
+            if (!path(c, live, false, sequence++)) {
+                lastUnloadVehicleId = c.v().id();
+                lastUnloadPathStatus = lastPathFailure;
+                return false;
+            }
             live.remove(c);
         }
         return true;
     }
     List<Car> solve() {
+        failureReason = "현재 탐색에서 해를 찾지 못했습니다.";
+        lastUnloadVehicleId = null;
+        lastUnloadPathStatus = null;
         var initial = new ArrayList<>(fixed.values());
         check(initial.stream().allMatch(c -> geometry(c, initial)) && capacity(initial), "INVALID_FIXED_STATE");
         var arrivals = manifest.stream().filter(v -> !fixed.containsKey(v.id()))
@@ -125,6 +143,9 @@ final class RetainedPlacementPlanner {
             if (beam.isEmpty()) return null;
         }
         for (var live : beam) if (unloadable(live)) return live;
+        failureReason = "생성된 후보 모두 하선 경로 검증을 통과하지 못했습니다. 마지막 실패 차량 ID "
+                + lastUnloadVehicleId + ", 경로 판정 " + lastUnloadPathStatus
+                + ", 고정 차량 ID " + fixed.keySet() + "입니다.";
         return null;
     }
     JsonNode placements(List<Car> cars) {

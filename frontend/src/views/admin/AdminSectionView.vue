@@ -26,6 +26,7 @@ const postRows = ref([])
 const liveMembers = ref([])
 const apiError = ref('')
 const loading = ref(false)
+let sectionRequest = 0
 const detailRequest = ref(0)
 const reservationDetail = ref(null)
 const postPath = () => '/' + (props.section === 'faq' ? 'faqs' : props.section)
@@ -38,22 +39,43 @@ function normalizePost(row) {
     date: dateLabel(row.createdAt), attachment: attachment?.fileName ?? '',
     attachmentId: attachment?.id, pinned: row.isPinned ? '고정' : '—', views: '—', downloads: '—' }
 }
-async function loadSection() {
+async function loadSection(requestedPage = 0) {
+  const request = ++sectionRequest
   loading.value = true
   apiError.value = ''
   try {
     if (postKind.value) postRows.value = (await adminList(postPath())).map(normalizePost)
-    else if (props.section === 'inquiries') { await inquiries.load(); apiError.value = inquiries.error }
+    else if (props.section === 'inquiries') {
+      const inquiryStatus = { '답변 완료': 'ANSWERED', '답변 대기': 'RECEIVED' }
+      await inquiries.load(requestedPage, {
+        ...(tab.value ? { status: inquiryStatus[tab.value] } : {}),
+        ...(status.value ? { status: inquiryStatus[status.value] ?? status.value } : {}),
+        ...(category.value ? { category: category.value } : {}),
+        ...(appliedKeyword.value.trim() ? { keyword: appliedKeyword.value.trim() } : {}),
+      })
+      apiError.value = inquiries.error
+    }
     else if (props.section === 'members') {
       liveMembers.value = (await adminList('/members', { role: 'USER' })).map(row => ({
         ...row, id: String(row.id), phone: row.phoneNumber ?? '—', date: '—',
         status: ({ ACTIVE: '정상', SUSPENDED: '정지', WITHDRAWN: '탈퇴' })[row.status] ?? row.status,
       }))
-    } else if (props.section === 'reservations') { await reservations.load(); apiError.value = reservations.error || (isRefunds.value ? reservations.refundError : '') }
-  } catch (e) { apiError.value = adminError(e) }
-  finally { loading.value = false }
+    } else if (props.section === 'reservations') {
+      if (isRefunds.value) {
+        const refundStatus = { '처리 대기': 'REQUESTED', '처리 중': 'PROCESSING', '환불 완료': 'COMPLETED', '처리 실패': 'FAILED', '반려': 'REJECTED' }
+        await reservations.loadRefunds(requestedPage, status.value ? { status: refundStatus[status.value] ?? status.value } : {})
+      } else {
+        const reservationStatus = { '예약 확정': 'CONFIRMED', 대기: 'PENDING', '취소 완료': 'CANCELLED', '부분 취소': 'PARTIALLY_CANCELLED', '이용 완료': 'COMPLETED', 만료: 'EXPIRED' }
+        await reservations.loadReservations(requestedPage, {
+          ...(status.value ? { status: reservationStatus[status.value] ?? status.value } : {}),
+          ...(appliedKeyword.value.trim() ? { keyword: appliedKeyword.value.trim() } : {}),
+        })
+      }
+      apiError.value = reservations.error || (isRefunds.value ? reservations.refundError : '')
+    }
+  } catch (e) { if (request === sectionRequest) apiError.value = adminError(e) }
+  finally { if (request === sectionRequest) loading.value = false }
 }
-watch(() => props.section, loadSection, { immediate: true })
 
 const postPage = ref(0)
 const postPageSize = 10
@@ -126,6 +148,15 @@ const paymentOptions = computed(() => [...new Set(reservations.rows.map(row => r
 const hasDates = computed(() => ['reservations', 'members'].includes(props.section))
 const hasDetails = computed(() => Boolean(postKind.value) || ['reservations', 'inquiries', 'members'].includes(props.section))
 const isRefunds = computed(() => props.section === 'reservations' && tab.value === 'refunds')
+const serverPage = computed(() => props.section === 'inquiries'
+  ? { page: inquiries.page, totalPages: inquiries.totalPages, total: inquiries.total }
+  : isRefunds.value
+    ? { page: reservations.refundPage, totalPages: reservations.refundPages, total: reservations.refundTotal }
+    : { page: reservations.reservationPage, totalPages: reservations.reservationPages, total: reservations.reservationTotal })
+watch([() => props.section, tab, appliedKeyword, status, category], ([section]) => {
+  if (['inquiries', 'reservations'].includes(section)) void loadSection(0)
+  else void loadSection()
+}, { immediate: true })
 const columns = computed(() => {
   if (isRefunds.value) return [['id', '환불 번호'], ['paymentId', '결제 번호'], ['amount', '취소 금액'], ['refundAmount', '환불 금액'], ['refund', '환불 상태'], ['date', '요청일']]
   if (props.section === 'members') return [['id', '회원번호'], ['name', '이름'], ['email', '이메일'], ['role', '역할'], ['status', '회원 상태']]
@@ -145,13 +176,14 @@ const rows = computed(() => {
 
       if (payment.value && row.payment !== payment.value) return false
     }
-    if (props.section === 'inquiries' && tab.value && row.status !== tab.value) return false
-    if (status.value && (isRefunds.value ? row.refund : row.status) !== status.value) return false
+    if (props.section === 'inquiries' && !tab.value && status.value && row.status !== status.value) return false
+    if (props.section !== 'inquiries' && status.value && (isRefunds.value ? row.refund : row.status) !== status.value) return false
     if (category.value && row.category !== category.value) return false
 
     const date = row.date.slice(0, 10).replaceAll('.', '-')
     if (startDate.value && date < startDate.value) return false
     if (endDate.value && date > endDate.value) return false
+    if (['inquiries', 'reservations'].includes(props.section)) return true
     return [row.id, row.title, row.name, row.email, row.reservationNumber].some(value => value?.toLocaleLowerCase().includes(term))
   })
 })
@@ -461,7 +493,7 @@ watch(() => route.query.item, (id) => {
     <div class="admin-section-grid" :class="{ 'admin-with-detail': hasDetails && (selected || postDraft) }">
       <section class="admin-panel">
         <div class="admin-panel-heading">
-          <h2>{{ isRefunds ? '환불 목록' : page.title }} <small>{{ rows.length }}건</small></h2>
+          <h2>{{ isRefunds ? '환불 목록' : page.title }} <small>{{ ['inquiries', 'reservations'].includes(section) ? serverPage.total.toLocaleString('ko-KR') : rows.length }}건</small></h2>
           <button class="admin-outline" type="button" :disabled="loading || !rows.length" @click="exportCsv">CSV 다운로드</button>
         </div>
         <div class="admin-table-scroll">
@@ -507,7 +539,11 @@ watch(() => route.query.item, (id) => {
             </tbody>
           </table>
         </div>
-        <PaginationBar v-if="postKind && totalPostPages > 1" :page="postPage" :total-pages="totalPostPages"
+        <PaginationBar v-if="['inquiries', 'reservations'].includes(section) && serverPage.totalPages > 1"
+          :page="serverPage.page" :total-pages="serverPage.totalPages"
+          :first="serverPage.page === 0 || loading" :last="serverPage.page + 1 >= serverPage.totalPages || loading"
+          @change-page="loadSection" />
+        <PaginationBar v-else-if="postKind && totalPostPages > 1" :page="postPage" :total-pages="totalPostPages"
           :first="postPage === 0" :last="postPage >= totalPostPages - 1" @change-page="postPage = $event" />
       </section>
 

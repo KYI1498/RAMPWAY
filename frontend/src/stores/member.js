@@ -20,8 +20,10 @@ export const useMemberStore = defineStore('member', () => {
 
   async function loadUnread(token, signal) {
     const version = ++badgeVersion
-    serverUnread.value = 0
-    if (!token) return
+    if (!token) {
+      serverUnread.value = 0
+      return
+    }
 
     try {
       const data = await getUnreadNotificationCount(token, signal)

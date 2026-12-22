@@ -29,9 +29,9 @@ export const markVehicleNoShow = (id, voyageStopId, key) => http.patch(
   { headers: { ...headers(), 'Idempotency-Key': key } })
 export const getVesselPlacementJobStatus = (id, signal) => get(`/placement-jobs/${id}`, signal)
 export const getVesselPlacementJobResult = (id, signal) => get(`/placement-jobs/${id}/result`, signal)
-export async function createVesselPlacementJob(id, signal) {
+export async function createVesselPlacementJob(id, signal, mode = 'FINAL') {
   return (await http.post(`/voyage-stops/${id}/placement-jobs`, null, {
-    signal, timeout: 180000, params: { mode: 'FINAL', async: false }, headers: headers(),
+    signal, timeout: 180000, params: { mode, async: false }, headers: headers(),
   })).data
 }
 export const createPlacementPlan = body => mutate('/placement-plans', 'POST', body)

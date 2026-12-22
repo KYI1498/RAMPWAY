@@ -8,4 +8,4 @@ function read(path, params, signal) {
 
 export const getAdminDashboard = (page, signal, date) => read('/admin/dashboard/summary', { page, size: 20, date }, signal)
 export const getDashboardVoyages = (date, page, signal) => read('/admin/dashboard/voyages', { date, page, size: 10 }, signal)
-export const getDashboardOccupancy = (voyage, category, signal) => read(`/admin/voyages/${voyage}/occupancy`, { category, page: 0, size: 20 }, signal)
+export const getDashboardOccupancy = (voyage, category, page, size, signal) => read(`/admin/voyages/${voyage}/occupancy`, { category, page, size }, signal)

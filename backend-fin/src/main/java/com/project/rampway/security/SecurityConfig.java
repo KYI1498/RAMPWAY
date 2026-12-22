@@ -68,6 +68,7 @@ public class SecurityConfig {
                         paths.matcher("/api/passengers/{id}/events"),
                         paths.matcher("/api/voyage-stops/{id}/yard"),
                         paths.matcher("/api/voyage-stops/{id}/scales"),
+                        paths.matcher("/api/voyage-stops/{id}/whitelist-space"),
                         paths.matcher("/api/voyage-stops/{id}/placement-input"),
                         paths.matcher("/api/voyage-stops/{id}/placement-scene"),
                         paths.matcher("/api/voyage-stops/{id}/placement-plans"),
@@ -120,6 +121,8 @@ public class SecurityConfig {
                                         .requestMatchers(HttpMethod.GET, "/api/admin/boarding-alerts")
                                         .hasRole("FIELD_MANAGER")
                                         .requestMatchers(HttpMethod.POST, "/api/admin/voyage-stops/{stop}/boarding-calls/{vehicle}/confirm")
+                                        .hasRole("FIELD_MANAGER")
+                                        .requestMatchers(HttpMethod.PATCH, "/api/admin/reservation-vehicles/{id}/no-show")
                                         .hasRole("FIELD_MANAGER")
 
                                         .requestMatchers("/api/admin/plate-logs/**")
@@ -175,13 +178,21 @@ public class SecurityConfig {
                                                 "/api/passengers/{id}/events",
                                                 "/api/reservation-vehicles/{id}/events")
                                         .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/passenger-batches/{operation}")
+                                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/vehicle-batches/LOAD")
+                                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/vehicle-batches/{operation}")
+                                        .hasRole("VESSEL_MANAGER")
                                         .requestMatchers(
                                                 HttpMethod.PATCH,
                                                 "/api/passengers/{id}/boarding",
                                                 "/api/passengers/{id}/alighting")
                                         .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
                                         .requestMatchers(
-                                                HttpMethod.PATCH, VEHICLE_LOAD, VEHICLE_UNLOAD)
+                                                HttpMethod.PATCH, VEHICLE_LOAD)
+                                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.PATCH, VEHICLE_UNLOAD)
                                         .hasRole("VESSEL_MANAGER")
                                         .requestMatchers(
                                                 "/api/reservation-vehicles/{id}/actual-positions",

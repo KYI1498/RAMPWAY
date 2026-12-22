@@ -96,8 +96,8 @@ onMounted(() => {
       <form v-if="step === 'SIGNUP'" @submit.prevent="signUp">
         <h2>{{ t('auth.agreements') }}</h2>
         <LegalAgreements v-model="agreed" :disabled="busy" />
-        <p v-if="!termsReady" role="status">{{ t('legal.pending') }}</p>
-        <p v-if="isConsentMismatch(error)" role="alert">{{ t('legal.versionChanged') }}</p>
+        <p v-if="!termsReady" class="auth-feedback legal-status" role="status">{{ t('legal.pending') }}</p>
+        <p v-if="isConsentMismatch(error)" class="auth-login-error legal-status" role="alert">{{ t('legal.versionChanged') }}</p>
         <button class="auth-primary" type="submit" :disabled="!canSignUp || busy">
           {{ buttonText('signup', 'nav.join') }}
         </button>

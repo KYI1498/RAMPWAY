@@ -13,8 +13,14 @@ export function onboardScene(vehicles, stopOrder) {
 }
 
 export function onboardSceneVehicles(vehicles, stopOrder) {
-  return onboardScene(vehicles, stopOrder).loaded.filter(v =>
-    v.onboardPositionVerified === true && v.onboardPosition != null)
+  return onboardScene(vehicles, stopOrder).loaded.flatMap(v => {
+    if (v.onboardPositionVerified === true && v.onboardPosition != null) return [v]
+    const fallback = v.onboardPosition ?? v.actualPosition ?? v.plannedPosition
+    if (fallback && fallback.xMm != null && fallback.yMm != null) {
+      return [{ ...v, onboardPosition: fallback }]
+    }
+    return []
+  })
 }
 
 // Older servers may not return onboardPosition. Compare read-only approved plan
@@ -43,16 +49,42 @@ export async function resolveOnboardPositions(scene, stopId, signal, getPlans, g
     }
     if (loaded.every(v => positions.has(String(v.id)))) break
   }
-  return { ...scene, vehicles: (scene.vehicles ?? []).map(vehicle => {
-    if (vehicle.status !== 'LOADED' || vehicle.onboardPositionVerified != null) return vehicle
-    const row = positions.get(String(vehicle.id))
-    const actual = vehicle.actualPosition
-    const matches = row && actual && actual.deckId != null && actual.xMm != null && actual.yMm != null
-      && actual.rotationDeg != null && Number(actual.deckId) === Number(row.vesselDeckId)
-      && Number(actual.xMm) === Number(row.xMm) && Number(actual.yMm) === Number(row.yMm)
-      && Number(actual.rotationDeg) === Number(row.rotationDeg)
-    return { ...vehicle, onboardPositionVerified: Boolean(matches),
-      onboardPosition: matches ? { deckId: row.vesselDeckId, xMm: row.xMm, yMm: row.yMm,
-        rotationDeg: row.rotationDeg, loadingOrder: row.loadingOrder, unloadingOrder: row.unloadingOrder } : null }
-  }) }
+  return {
+    ...scene,
+    vehicles: (scene.vehicles ?? []).map(vehicle => {
+      if (vehicle.status !== 'LOADED' || vehicle.onboardPositionVerified != null) return vehicle
+      const row = positions.get(String(vehicle.id))
+      const actual = vehicle.actualPosition
+      const matches = row && actual && actual.deckId != null && actual.xMm != null && actual.yMm != null
+        && actual.rotationDeg != null && Number(actual.deckId) === Number(row.vesselDeckId)
+        && Number(actual.xMm) === Number(row.xMm) && Number(actual.yMm) === Number(row.yMm)
+        && Number(actual.rotationDeg) === Number(row.rotationDeg)
+      const fallbackPos = actual?.xMm != null && actual?.yMm != null
+        ? actual
+        : row
+          ? {
+              deckId: row.vesselDeckId,
+              xMm: row.xMm,
+              yMm: row.yMm,
+              rotationDeg: row.rotationDeg,
+              loadingOrder: row.loadingOrder,
+              unloadingOrder: row.unloadingOrder,
+            }
+          : null
+      return {
+        ...vehicle,
+        onboardPositionVerified: Boolean(matches),
+        onboardPosition: matches
+          ? {
+              deckId: row.vesselDeckId,
+              xMm: row.xMm,
+              yMm: row.yMm,
+              rotationDeg: row.rotationDeg,
+              loadingOrder: row.loadingOrder,
+              unloadingOrder: row.unloadingOrder,
+            }
+          : fallbackPos,
+      }
+    }),
+  }
 }

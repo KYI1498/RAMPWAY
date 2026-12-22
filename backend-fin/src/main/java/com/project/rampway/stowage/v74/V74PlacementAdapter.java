@@ -89,11 +89,25 @@ public final class V74PlacementAdapter {
                 "STERN40_AREA_MISMATCH");
         for(JsonNode vehicle:input.path("vehicles")) {
             int model=(int)integer(vehicle,"vehicleModelId");
-            require(model==1 || model==2 || model==3,"UNMAPPED_VEHICLE_TYPE");
-            int[] dims=switch(model){case 1->new int[]{5460,1900,1495};case 2->new int[]{8660,2420,2660};default->new int[]{5135,1740,1970};};
-            require(integer(vehicle,"lengthMm")==dims[0] && integer(vehicle,"widthMm")==dims[1]
-                    && integer(vehicle,"heightMm")==dims[2],"VEHICLE_MODEL_DIMENSIONS_MISMATCH");
+            var spec = nativeModel(model);
+            require(spec != null, "UNMAPPED_VEHICLE_TYPE");
+            require(integer(vehicle,"lengthMm")==spec.length() && integer(vehicle,"widthMm")==spec.width()
+                    && integer(vehicle,"heightMm")==spec.height(),"VEHICLE_MODEL_DIMENSIONS_MISMATCH");
         }
+    }
+
+    private record NativeModel(String type, int length, int width, int height) {}
+
+    // DB 차량 모델과 V7.4 유형의 명시적 계약. 제원도 함께 확인한다.
+    private static NativeModel nativeModel(int id) {
+        return switch (id) {
+            case 1 -> new NativeModel("MEDIUM", 5460, 1900, 1495);
+            case 2 -> new NativeModel("TRUCK_5T", 8660, 2420, 2660);
+            case 3 -> new NativeModel("TRUCK_1T", 5135, 1740, 1970);
+            case 6 -> new NativeModel("TRUCK_18T", 12610, 2490, 2870);
+            case 7 -> new NativeModel("TRUCK_25T", 12630, 2495, 2980);
+            default -> null;
+        };
     }
 
     private void verifyPolygon(JsonNode polygon,int[][] expected,String code){
@@ -116,7 +130,7 @@ public final class V74PlacementAdapter {
         v74.put("profileId","STERN_40").put("geometryFingerprint",HeightZoneProfile.STERN_40.geometryFingerprint)
                 .put("coordinateContract",COORDINATE_CONTRACT).put("capRatio",1.0).put("areaBasis","V74_FIXED_GRID");
         ObjectNode types=v74.putObject("vehicleTypes");
-        types.put("1","MEDIUM").put("2","TRUCK_5T").put("3","TRUCK_1T");
+        for (int id : new int[]{1, 2, 3, 6, 7}) types.put(Integer.toString(id), nativeModel(id).type());
         layout.set("boundary",json.readTree("[[0,0],[12800,0],[12800,50200],[0,50200]]"));
         layout.set("height_zones",json.readTree("[{\"id\":\"STERN_RESTRICTED\",\"z_min_mm\":30120,\"z_max_mm\":50200,\"max_height_mm\":3000}]"));
         layout.set("obstacles",json.readTree("[{\"id\":\"ENGINE_CASING\",\"type\":\"CASING\",\"x_min_mm\":5600,\"x_max_mm\":7200,\"z_min_mm\":42900,\"z_max_mm\":49900,\"exclusion_zone\":{\"x_min_mm\":5000,\"x_max_mm\":7800,\"z_min_mm\":41900,\"z_max_mm\":50200}}]"));
@@ -371,7 +385,11 @@ public final class V74PlacementAdapter {
 
     private static void require(boolean valid, String code) {
         if (!valid) throw new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT, code,
-                "The database geometry does not match the certified synthetic STERN_40 V7.4 contract.");
+                switch (code) {
+                    case "UNMAPPED_VEHICLE_TYPE" -> "V7.4에 등록된 차량 모델 매핑이 없습니다.";
+                    case "VEHICLE_MODEL_DIMENSIONS_MISMATCH" -> "차량 제원이 V7.4 모델 계약과 다릅니다.";
+                    default -> "DB 형상 또는 제원이 V7.4 STERN_40 계약과 다릅니다.";
+                });
     }
 }
 

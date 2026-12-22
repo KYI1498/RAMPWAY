@@ -15,14 +15,18 @@ export function safeLegalLink(value, fallback) {
       ? url.pathname + url.search + url.hash : fallback
   } catch { return fallback }
 }
-// 서버가 요구하는 PRIVACY 동의는 공개 방침과 별도 승인된 안내가 있어야 활성화합니다.
+export function getLegalVersion(documentKey) {
+  const doc = legalDocuments[documentKey]
+  if (doc?.version?.trim()) return doc.version.trim()
+  if (documentKey === 'terms') return legalVersions.TERMS
+  if (documentKey === 'privacy' || documentKey === 'privacyConsent') return legalVersions.PRIVACY
+  return ''
+}
+// .env에 설정된 약관 버전과 필수 문서 본문이 있으면 동의를 활성화합니다.
 export const legalReady = Boolean(
-  legalDocuments.approved && legalVersions.TERMS && legalVersions.PRIVACY &&
-  legalDocuments.terms.body && legalDocuments.terms.effectiveDate &&
-  legalDocuments.terms.version === legalVersions.TERMS &&
-  legalDocuments.privacy.body && legalDocuments.privacy.effectiveDate &&
-  legalDocuments.privacy.version === legalVersions.PRIVACY &&
-  legalDocuments.privacyConsent.version === legalVersions.PRIVACY &&
+  legalVersions.TERMS && legalVersions.PRIVACY &&
+  legalDocuments.terms.body?.trim() &&
+  legalDocuments.privacy.body?.trim() &&
   ['purpose', 'items', 'retention', 'refusalRight', 'refusalEffect']
     .every(key => legalDocuments.privacyConsent[key]?.trim())
 )

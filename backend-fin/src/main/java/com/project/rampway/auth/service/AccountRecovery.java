@@ -126,7 +126,7 @@ public class AccountRecovery {
 
     // 모든 세션 생성·갱신 과정과 동일한 회원 행 잠금 아래 호출한다.
     private void replacePassword(Member member, String password) {
-        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+        if (!PasswordPolicy.isValid(password)) {
             throw new ApiException(ErrorCode.INVALID_PASSWORD);
         }
         member.changePassword(passwords.encode(password));

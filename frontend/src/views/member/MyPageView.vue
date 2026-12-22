@@ -459,14 +459,14 @@ const buttonText = useButtonText()
                   <input v-model="unreadOnly" type="checkbox" />
                   {{ t('mypage.unreadOnly') }}
                 </label>
-                <button type="button" class="auth-outline" @click="markRead()">{{ buttonText('markRead', 'mypage.markRead') }}</button>
+                <button type="button" class="auth-outline" :disabled="pending || !live || member.unread === 0" @click="markRead()">{{ buttonText('markRead', 'mypage.markRead') }}</button>
               </div>
 
               <ul v-if="notifications.length" class="mypage-notices">
                 <li v-for="item in notifications" :key="item.id" :class="{ 'mypage-unread': live ? !item.readAt : !item.read }">
                   <strong>{{ live ? item.title : t(`mypage.${item.title}`) }}</strong>
                   <span>{{ live ? readDate(item.createdAt) : item.date }}</span>
-                  <button v-if="live && !item.readAt" type="button" class="auth-outline" @click="markRead(item.id)">{{ t('mypage.readOne') }}</button>
+                  <button v-if="live && !item.readAt" type="button" class="auth-outline" :disabled="pending" @click="markRead(item.id)">{{ t('mypage.readOne') }}</button>
                 </li>
               </ul>
               <p v-else>{{ t('mypage.empty') }}</p>

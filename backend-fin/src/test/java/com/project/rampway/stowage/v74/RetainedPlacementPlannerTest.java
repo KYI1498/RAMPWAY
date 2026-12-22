@@ -55,6 +55,22 @@ class RetainedPlacementPlannerTest {
         assertTrue(rows.get(0).path("isFixed").asBoolean());
     }
 
+    @Test void checksOnlyVehiclesDueToUnloadAndKeepsLaterAlightersOnDeck() {
+        var due = new StowageEngine.Vehicle(11, VehicleType.SMALL, PriorityType.GENERAL,
+                4000, 1800, 2000, 2000, 1, 2);
+        var retained = new StowageEngine.Vehicle(12, VehicleType.SMALL, PriorityType.GENERAL,
+                4000, 1800, 2000, 2000, 1, 4);
+        var input = json.readTree("""
+                {"currentStopOrder":2,"vehicles":[
+                  {"id":11,"alightingStopOrder":2},{"id":12,"alightingStopOrder":4}],
+                 "retainedPositions":{
+                  "11":{"deckId":3,"xMm":6400,"yMm":12000,"rotationDeg":0},
+                  "12":{"deckId":3,"xMm":6400,"yMm":28000,"rotationDeg":0}}}
+                """);
+        var planner = new RetainedPlacementPlanner(3, 2, 175277, List.of(due, retained), input, json);
+        assertNotNull(planner.solve());
+    }
+
     // Representative dimensions for the two ordinary vehicles; whitelist dimensions are supplied.
     @Test void plansCurrentWhitelistAfterReleaseWithoutMovingRetainedVehicle() {
         var manifest = List.of(

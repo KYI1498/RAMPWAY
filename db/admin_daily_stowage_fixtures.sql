@@ -30,12 +30,25 @@ DECLARE
     suffix text;
     vehicle_rows jsonb;
     route_rows jsonb;
+    source_policy jsonb;
 BEGIN
     IF current_database() <> 'rampway' OR last_day > DATE '2027-12-31' THEN
         RAISE EXCEPTION 'Unexpected database or fixture end date';
     END IF;
     PERFORM pg_advisory_xact_lock(hashtext('TEST-V74-DAILY'));
     SELECT * INTO STRICT source_voyage FROM public.voyages WHERE id=578 AND voyage_number='TEST-V74-16';
+    SELECT jsonb_build_object(
+        'decks', jsonb_agg(jsonb_build_object('deckId', id,
+            'usableVehicleAreaMm2', usable_vehicle_area_mm2) ORDER BY id),
+        'whitelistPercent', 10, 'islandResidentPercent', 20,
+        'whitelistReservedWeightKg', 0, 'islandResidentReservedWeightKg', 0)
+    INTO source_policy
+    FROM public.vessel_decks
+    WHERE vessel_id=source_voyage.vessel_id AND status='ACTIVE'
+    HAVING count(*) > 0 AND bool_and(usable_vehicle_area_mm2 IS NOT NULL AND usable_vehicle_area_mm2 > 0);
+    IF source_policy IS NULL THEN
+        RAISE EXCEPTION 'Source vessel has no valid active deck capacity';
+    END IF;
     SELECT * INTO STRICT source_plan FROM public.placement_plans WHERE id=99 AND voyage_id=578;
     IF (SELECT count(*) FROM public.vehicle_placements WHERE placement_plan_id=99) <> 16
        OR jsonb_array_length(source_plan.input_snapshot->'vehicles') <> 16
@@ -53,11 +66,11 @@ BEGIN
         shift_days := d - source_voyage.operation_date;
         DELETE FROM pg_temp.daily_vehicle_map;
         INSERT INTO public.voyages(vessel_id,voyage_number,operation_date,scheduled_departure_at,
-            scheduled_arrival_at,online_booking_closes_at,status,status_reason)
+            scheduled_arrival_at,online_booking_closes_at,vehicle_space_policy_snapshot,status,status_reason)
         VALUES (source_voyage.vessel_id,number_prefix,d,
             source_voyage.scheduled_departure_at+shift_days*interval '1 day',
             source_voyage.scheduled_arrival_at+shift_days*interval '1 day',
-            TIMESTAMPTZ '2000-01-01 00:00:00+09','SCHEDULED','ADMIN_TEST_DAILY')
+            TIMESTAMPTZ '2000-01-01 00:00:00+09',source_policy,'SCHEDULED','ADMIN_TEST_DAILY')
         RETURNING id INTO vid;
 
         INSERT INTO public.voyage_stops(voyage_id,port_id,stop_order,scheduled_arrival_at,scheduled_departure_at,

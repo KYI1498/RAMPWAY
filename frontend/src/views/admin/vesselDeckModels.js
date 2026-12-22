@@ -1689,6 +1689,19 @@ function createRealScaleFerry(
 
   upperHull.rotation.x = -Math.PI / 2;
 
+  // 선미 끝의 갑판 경계를 표시해 3D 화면에서 열린 단면처럼 보이지 않게 한다.
+  const sternEdge = box(
+    ferry,
+    0.08,
+    0.07,
+    sternHalfWidth * 2,
+    0xef4444,
+    sternX,
+    0.025,
+    0,
+  );
+  sternEdge.name = 'FERRY_STERN_EDGE';
+
   // 선박 외곽 측벽
   for (
     let i = 1;

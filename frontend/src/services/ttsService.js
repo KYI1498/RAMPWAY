@@ -1,4 +1,8 @@
 // 음성 서버를 별도로 지정하지 않으면 카메라와 같은 AI 서버를 사용한다.
+export function boardingAnnouncementText(plate, reminder = false) {
+  return `차량번호 ${plate}님, ${reminder ? '다시 ' : ''}승선해 주세요.`
+}
+
 export function ttsApiBase(env = import.meta.env ?? {}) {
   return (env.VITE_TTS_API_BASE_URL || env.VITE_AI_API_BASE_URL || 'http://localhost:8001').replace(/\/+$/, '')
 }
@@ -27,7 +31,7 @@ export class TtsService {
   }
   enqueuePlate(plate, reminder = false) {
     if (this.muted || !plate) return
-    this.queue.push({ plate, reminder, text: plate + ' 차량은 ' + (reminder ? '다시 승선해 주세요.' : '승선해 주세요.') })
+    this.queue.push({ plate, reminder, text: boardingAnnouncementText(plate, reminder) })
     void this.drain()
   }
   async announce(item, generation) {

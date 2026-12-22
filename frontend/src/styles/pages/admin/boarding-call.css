@@ -1,6 +1,11 @@
 .boarding-display { display:flex; flex-wrap:wrap; align-items:center; gap:16px; background:#10233b; color:#fef08a; padding:20px; border-radius:10px; margin:12px 0; }
 .boarding-display strong { font-size:clamp(24px, 3vw, 42px); }
 .boarding-display span { font-size:18px; }
+.boarding-display .boarding-announcement {
+  flex-basis: 100%;
+  font-size: clamp(18px, 2vw, 28px);
+  font-weight: 700;
+}
 
 .boarding-workspace {
   display: grid;
@@ -29,3 +34,21 @@
 }
 .boarding-call-panel { display: grid; gap: 12px; }
 .boarding-call-panel h2, .boarding-call-panel p { margin: 0; }
+.boarding-hint { font-size: 13px; }
+.call-board {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(90vw, 1000px);
+  max-width: none;
+  border: 3px solid #334155;
+  border-radius: 14px;
+  background: #10233b;
+  color: white;
+  padding: 24px;
+}
+.call-board::backdrop { background: #0f172a99; }
+.board-top { display: flex; justify-content: space-between; align-items: center; }
+.board-top button { color: white; border: 1px solid #64748b; border-radius: 6px; padding: 6px 12px; }
+.board-plate { text-align: center; font-size: clamp(32px, 6vw, 90px); color: #facc15; font-weight: 800; padding: 24px; }
+.call-board p { text-align: center; font-size: clamp(18px, 2.5vw, 36px); }

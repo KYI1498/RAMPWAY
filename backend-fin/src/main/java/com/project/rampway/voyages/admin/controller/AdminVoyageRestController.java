@@ -76,9 +76,10 @@ public class AdminVoyageRestController {
     @GetMapping("/voyages")
     public ResponseEntity<AdminPage<Map<String, Object>>> voyages(
             @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "") @Size(max = 100) String keyword,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
-        return noStore(overview.voyages(status, page, size));
+        return noStore(overview.voyages(status, keyword, page, size));
     }
 
     // 운항 기항지를 stop_order 순서로 조회한다.
