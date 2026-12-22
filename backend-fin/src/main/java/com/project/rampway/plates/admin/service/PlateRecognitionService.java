@@ -293,6 +293,11 @@ public class PlateRecognitionService {
                                             mapper.createObjectNode()
                                                     .put("reservationVehicleId", v.getId())
                                                     .put("plateNumber", v.getPlateNumber());
+                                    reservations.findById(v.getReservationId()).ifPresent(r ->
+                                            n.put("reservationNumber", r.getReservationNumber())
+                                                    .put("boardingStopId", r.getBoardingStopId())
+                                                    .put("alightingStopId", r.getAlightingStopId()));
+                                    n.put("vehicleType", v.getVehicleType());
                                     n.set("lengthMm", mapper.valueToTree(v.getLengthMm()));
                                     n.set("widthMm", mapper.valueToTree(v.getWidthMm()));
                                     n.set("heightMm", mapper.valueToTree(v.getHeightMm()));

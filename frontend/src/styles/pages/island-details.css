@@ -1,0 +1,157 @@
+.destination-page {
+  background: rgb(var(--v-theme-background));
+  color: rgb(var(--v-theme-ink));
+}
+
+.destination-hero {
+  position: relative;
+  isolation: isolate;
+  min-height: 360px;
+  background: rgb(var(--v-theme-background));
+}
+
+.destination-hero > img,
+.destination-hero:has(> img)::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.destination-hero > img {
+  z-index: -2;
+  object-fit: cover;
+  object-position: center;
+}
+
+.destination-hero:has(> img)::after {
+  z-index: -1;
+  content: '';
+  background: linear-gradient(90deg, var(--color-background), transparent 84%);
+}
+
+.destination-hero-copy {
+  padding-block: 48px 64px;
+}
+
+.destination-hero:has(> img) .destination-hero-copy {
+  color: var(--color-ink);
+}
+
+.destination-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.destination-hero h1 {
+  margin: 48px 0 8px;
+  font-size: clamp(40px, 6vw, 72px);
+}
+
+.destination-hero p {
+  margin: 0;
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 700;
+}
+
+.destination-hero p::after {
+  display: block;
+  width: 64px;
+  height: 4px;
+  margin-top: 24px;
+  background: var(--color-accent);
+  content: '';
+}
+
+.destination-content {
+  display: grid;
+  gap: 24px;
+  padding-block: 24px 64px;
+}
+
+.destination-panel {
+  padding: clamp(16px, 3vw, 32px);
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-surface));
+}
+
+.destination-panel h2 {
+  margin: 0 0 16px;
+  font-size: 24px;
+}
+
+.destination-panel h3,
+.destination-panel p {
+  margin: 0;
+}
+
+.destination-attractions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.destination-attractions li,
+.destination-map-places {
+  display: grid;
+  gap: 8px;
+}
+
+.destination-photo-slot,
+.destination-map-slot {
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-background));
+}
+
+.destination-photo-slot {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.destination-map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: 24px;
+}
+
+.destination-map-places {
+  margin-top: 16px;
+}
+
+.destination-map-slot {
+  display: grid;
+  min-height: 280px;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+}
+
+.destination-map-slot,
+.destination-pending {
+  color: rgb(var(--v-theme-muted));
+}
+
+.destination-kakao-map {
+  width: 100%;
+  min-height: 280px;
+}
+
+@media (max-width: 640px) {
+  .destination-hero {
+    min-height: 280px;
+  }
+
+  .destination-hero-copy {
+    padding-block: 32px;
+  }
+
+  .destination-attractions,
+  .destination-map-layout {
+    grid-template-columns: 1fr;
+  }
+}

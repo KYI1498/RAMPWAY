@@ -223,6 +223,48 @@ public class ReservationSpacePolicy {
                 && availableWeight.subtract(policy.weight()).compareTo(protectedWeight) >= 0;
     }
 
+    public record PoolSummary(String pool, int policyPercent, long reservedAreaMm2, long usedAreaMm2,
+                              long loadedCount, long reservedCount) {}
+    public record AreaSummary(long segmentId, long usableAreaMm2, long whitelistAreaMm2,
+                              long whitelistUsedMm2, long protectedAreaMm2, boolean released,
+                              List<PoolSummary> pools) {}
+
+    // 출항 구간의 예약 정책과 유효 점유를 동일한 기준으로 집계한다.
+    public AreaSummary areaSummary(long stopId) {
+        record Row(long segment, String snapshot) {}
+        var rows = jdbc.query("""
+            select s.id, v.vehicle_space_policy_snapshot::text
+            from voyage_stops b join voyage_segments s
+              on s.voyage_id = b.voyage_id and s.segment_order = b.stop_order
+            join voyages v on v.id = b.voyage_id where b.id = ?
+            """, (rs, n) -> new Row(rs.getLong(1), rs.getString(2)), stopId);
+        if (rows.isEmpty() || rows.getFirst().snapshot() == null) return null;
+        var row = rows.getFirst();
+        long area = 0;
+        for (var deck : json.readTree(row.snapshot()).path("decks")) {
+            long value = deck.path("usableVehicleAreaMm2").asLong();
+            if (value <= 0) throw unavailable();
+            area = Math.addExact(area, value);
+        }
+        if (area <= 0) return null;
+        var now = Instant.now();
+        var occupied = occupied(row.segment(), now);
+        long reserved = area / 10;
+        long used = area(occupied, WHITELIST);
+        boolean released = released(occupied.whitelistReleasedAt(), now);
+        long residentArea = area / 5;
+        var pools = new ArrayList<PoolSummary>();
+        for (String pool : List.of(WHITELIST, RESIDENT, GENERAL)) {
+            int percent = WHITELIST.equals(pool) ? 10 : RESIDENT.equals(pool) ? 20 : 70;
+            long target = WHITELIST.equals(pool) ? reserved : RESIDENT.equals(pool) ? residentArea : area - reserved - residentArea;
+            long loaded = occupied.vehicles().stream().filter(v -> pool.equals(v.pool()) && "LOADED".equals(v.status())).count();
+            long count = occupied.vehicles().stream().filter(v -> pool.equals(v.pool())).count();
+            pools.add(new PoolSummary(pool, percent, target, area(occupied, pool), loaded, count));
+        }
+        return new AreaSummary(row.segment(), area, reserved, used,
+                released ? 0 : Math.max(0, reserved - used), released, List.copyOf(pools));
+    }
+
     private boolean released(Instant release, Instant now) {
         return release != null && !release.isAfter(now);
     }

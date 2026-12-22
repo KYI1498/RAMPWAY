@@ -1,0 +1,28 @@
+{
+  "notices": {
+    "author": "发布者",
+    "publishedDate": "发布日期",
+    "views": "浏览量",
+    "intro": "查看 RampWay 的最新消息和航运动态。",
+    "demo": "开发演示公告",
+    "category": "公告分类",
+    "all": "全部",
+    "BOOKING": "预订与付款",
+    "VOYAGE": "航运信息",
+    "VEHICLE": "车辆装载",
+    "REFUND": "取消与退款",
+    "GENERAL": "其他",
+    "TITLE_CONTENT": "标题和正文",
+    "TITLE": "标题",
+    "CONTENT": "正文",
+    "placeholder": "请输入搜索关键词。",
+    "search": "搜索",
+    "list": "公告列表",
+    "loading": "正在加载公告…",
+    "error": "无法加载公告。",
+    "empty": "暂无符合条件的公告。",
+    "pinned": "置顶",
+    "missing": "未找到公告。",
+    "back": "返回列表"
+  }
+}

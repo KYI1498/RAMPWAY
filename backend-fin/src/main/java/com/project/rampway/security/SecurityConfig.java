@@ -2,21 +2,29 @@ package com.project.rampway.security;
 
 import com.project.rampway.auth.service.GuestSessions;
 import com.project.rampway.auth.service.MemberSessions;
+import com.project.rampway.members.repository.MemberRepository;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,19 +33,230 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import static org.springframework.http.HttpStatus.UNAUTHORIZED;
+import tools.jackson.databind.ObjectMapper;
 
-// v4.1 경로별 역할을 적용하고 나머지 경로는 기본 차단한다.
 @Slf4j
 @Configuration
 @EnableAsync
 @EnableMethodSecurity
 public class SecurityConfig {
+
+
+    private static final String VEHICLE_LOAD = "/api/reservation-vehicles/{id}/load";
+    private static final String VEHICLE_UNLOAD = "/api/reservation-vehicles/{id}/unload";
+
+    @Bean
+    @Order(0)
+    SecurityFilterChain rampwayApiFilterChain(
+            HttpSecurity http,
+            RampwayAccessTokens tokens,
+            MemberRepository members,
+            com.project.rampway.auth.admin.service.LoginSessionService sessions,
+            ObjectMapper json,
+            @Qualifier("corsConfigurationSource") CorsConfigurationSource corsConfigurationSource)
+            throws Exception {
+        // 관리자 전용 경로에만 관리자 토큰 검사를 적용한다.
+        var paths = org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults();
+        return http.securityMatcher(new org.springframework.security.web.util.matcher.OrRequestMatcher(
+                        paths.matcher("/api/admin/**"),
+                        paths.matcher("/api/placement-plans/**"),
+                        paths.matcher("/api/placement-jobs/**"),
+                        paths.matcher("/api/reservation-vehicles/**"),
+                        paths.matcher("/api/passengers/{id}/boarding"),
+                        paths.matcher("/api/passengers/{id}/alighting"),
+                        paths.matcher("/api/passengers/{id}/events"),
+                        paths.matcher("/api/voyage-stops/{id}/yard"),
+                        paths.matcher("/api/voyage-stops/{id}/scales"),
+                        paths.matcher("/api/voyage-stops/{id}/placement-input"),
+                        paths.matcher("/api/voyage-stops/{id}/placement-scene"),
+                        paths.matcher("/api/voyage-stops/{id}/placement-plans"),
+                        paths.matcher("/api/voyage-stops/{id}/placement-jobs")))
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
+                .csrf(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .sessionManagement(
+                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(
+                        errors ->
+                                errors.authenticationEntryPoint(
+                                                (request, response, failure) ->
+                                                        writeProblem(
+                                                                response,
+                                                                json,
+                                                                UNAUTHORIZED,
+                                                                "AUTHENTICATION_REQUIRED",
+                                                                "로그인이 필요합니다."))
+                                        .accessDeniedHandler(
+                                                (request, response, failure) ->
+                                                        writeProblem(
+                                                                response,
+                                                                json,
+                                                                HttpStatus.FORBIDDEN,
+                                                                "FORBIDDEN",
+                                                                "접근 권한이 없습니다.")))
+                .authorizeHttpRequests(
+                        auth ->
+                                auth.dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR)
+                                        .permitAll()
+                                        .requestMatchers(HttpMethod.OPTIONS, "/**")
+                                        .permitAll()
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/auth/login")
+                                        .permitAll()
+                                        .requestMatchers("/api/admin/auth/session", "/api/admin/auth/logout")
+                                        .hasAnyRole(
+                                                "FIELD_MANAGER",
+                                                "VESSEL_MANAGER",
+                                                "ADMIN",
+                                                "SUPER_ADMIN")
+
+
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/voyage-stops/{stop}/ramp/{action}")
+                                        .hasRole("VESSEL_MANAGER")
+
+                                        .requestMatchers("/api/admin/plate-logs/**")
+                                        .hasAnyRole(
+                                                "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
+                                        // 사이트 관리자와 최고관리자는 1:1 문의를 처리한다.
+                                        .requestMatchers(HttpMethod.GET,
+                                                "/api/admin/inquiries", "/api/admin/inquiries/{id}")
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/inquiries/{id}/answer")
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.PATCH, "/api/admin/inquiries/{id}/answer")
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        // 도서민 심사와 환불은 최고관리자 정책을 유지한다.
+                                        .requestMatchers(HttpMethod.GET,
+                                                "/api/admin/resident-applications", "/api/admin/resident-applications/**",
+                                                "/api/admin/refunds", "/api/admin/refunds/**",
+                                                "/api/admin/reports/**").hasRole("SUPER_ADMIN")
+                                        // 사이트 관리자는 게시물과 첨부파일만 관리한다.
+                                        .requestMatchers(HttpMethod.GET, "/api/admin/notices", "/api/admin/notices/**",
+                                                "/api/admin/faqs", "/api/admin/faqs/**", "/api/admin/resources",
+                                                "/api/admin/resources/**", "/api/admin/attachments/{id}/download")
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/notices", "/api/admin/faqs",
+                                                "/api/admin/resources", "/api/admin/attachments").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.PATCH, "/api/admin/notices/{id}",
+                                                "/api/admin/faqs/{id}", "/api/admin/resources/{id}").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.DELETE, "/api/admin/attachments/{id}",
+                                                "/api/admin/notices/{id}", "/api/admin/faqs/{id}",
+                                                "/api/admin/resources/{id}").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.POST,
+                                                "/api/admin/resident-applications/{id}/approve",
+                                                "/api/admin/resident-applications/{id}/reject",
+                                                "/api/admin/refunds/{id}/execute",
+                                                "/api/admin/refunds/{id}/reconcile",
+                                                "/api/admin/refunds/{id}/reject").hasRole("SUPER_ADMIN")
+                                        .requestMatchers("/api/admin/voyages/{id}/reservations")
+                                        .hasAnyRole(
+                                                "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
+                                        .requestMatchers("/api/admin/dashboard/**")
+                                        .hasAnyRole(
+                                                "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
+                                        .requestMatchers("/api/admin/onsite-reservations/**")
+                                        .hasRole("FIELD_MANAGER")
+                                        .requestMatchers(
+                                                "/api/admin/voyages/{id}/operations",
+                                                "/api/placement-plans/**",
+                                                "/api/placement-jobs/**")
+                                        .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers(
+                                                HttpMethod.GET,
+                                                "/api/admin/voyages/{id}/passengers",
+                                                "/api/passengers/{id}/events",
+                                                "/api/reservation-vehicles/{id}/events")
+                                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers(
+                                                HttpMethod.PATCH,
+                                                "/api/passengers/{id}/boarding",
+                                                "/api/passengers/{id}/alighting")
+                                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers(
+                                                HttpMethod.PATCH, VEHICLE_LOAD, VEHICLE_UNLOAD)
+                                        .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers(
+                                                "/api/reservation-vehicles/{id}/actual-positions",
+                                                "/api/admin/voyages/{id}/occupancy")
+                                        .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers("/api/reservation-vehicles/**")
+                                        .hasRole("FIELD_MANAGER")
+                                        .requestMatchers(
+                                                "/api/voyage-stops/{id}/yard",
+                                                "/api/voyage-stops/{id}/scales")
+                                        .hasAnyRole("FIELD_MANAGER", "SUPER_ADMIN")
+                                        .requestMatchers(
+                                                HttpMethod.PATCH,
+                                                "/api/admin/voyage-stops/{id}/deadlines")
+                                        .hasRole("SUPER_ADMIN")
+                                        .requestMatchers("/api/voyage-stops/**")
+                                        .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers(
+                                                HttpMethod.GET,
+                                                "/api/admin/vessels/**",
+                                                "/api/admin/ports/**",
+                                                "/api/admin/voyages/**",
+                                                "/api/admin/vehicle-models/**",
+                                                "/api/admin/fares/**")
+                                        .hasAnyRole(
+                                                "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
+                                        .requestMatchers(
+                                                "/api/admin/vessels/**",
+                                                "/api/admin/ports/**",
+                                                "/api/admin/voyages/**",
+                                                "/api/admin/vehicle-models/**",
+                                                "/api/admin/fares/**",
+                                                "/api/admin/**",
+                                                "/api/admin/notices/**",
+                                                "/api/admin/faqs/**",
+                                                "/api/admin/resources/**",
+                                                "/api/admin/attachments/**")
+                                        .hasRole("SUPER_ADMIN")
+                                        .anyRequest()
+                                        .denyAll())
+                .addFilterBefore(
+                        new RampwayAccessFilter(tokens, members, sessions),
+                        UsernamePasswordAuthenticationFilter.class)
+                .build();
+    }
+
+    private static void writeProblem(
+            HttpServletResponse response,
+            ObjectMapper json,
+            HttpStatus status,
+            String code,
+            String detail)
+            throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.setHeader("Cache-Control", "no-store");
+        response.getOutputStream()
+                .write(
+                        json.writeValueAsBytes(
+                                Map.of(
+                                        "type",
+                                        "about:blank",
+                                        "title",
+                                        status.getReasonPhrase(),
+                                        "status",
+                                        status.value(),
+                                        "detail",
+                                        detail,
+                                        "code",
+                                        code,
+                                        "errors",
+                                        List.of())));
+    }
+
+
     // 일반 API는 Bearer로 인증하고 소셜 로그인에서만 별도 임시 세션을 사용한다.
     @Bean
+    @Order(1)
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokens tokens, MemberSessions members,
-                                           GuestSessions guests, SecurityErrors errors, AccessScopes scopes,
-                                           @Qualifier("corsConfigurationSource") CorsConfigurationSource cors,
-                                           @Value("${RAMPWAY_AI_TOKEN:}") String aiToken) throws Exception {
+                                            GuestSessions guests, SecurityErrors errors, AccessScopes scopes,
+                                            @Qualifier("corsConfigurationSource") CorsConfigurationSource cors,
+                                            @Value("${RAMPWAY_AI_TOKEN:}") String aiToken) throws Exception {
         var authenticationFilter = new JwtAuthenticationFilter(tokens, members, guests, errors, aiToken);
         http.cors(config -> config.configurationSource(cors))
                 .csrf(config -> config.disable())
@@ -72,7 +291,7 @@ public class SecurityConfig {
                                 "/api/auth/guest/challenges/verify",
                                 "/api/auth/guest/challenges/resend",
                                 "/api/reservations/availability")
-                                .permitAll()
+                        .permitAll()
                         // 로그인한 일반 회원에게 본인 정보와 활동 목록 조회를 허용한다.
                         .requestMatchers(HttpMethod.GET,
                                 "/api/members/me",
@@ -85,26 +304,26 @@ public class SecurityConfig {
                                 "/api/members/me/inquiries/{id}",
                                 "/api/members/me/notifications",
                                 "/api/members/me/notifications/unread-count")
-                                .hasRole("USER")
+                        .hasRole("USER")
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/members/me",
                                 "/api/members/me/password",
                                 "/api/members/me/vehicles/{id}",
                                 "/api/members/me/notifications/{id}/read",
                                 "/api/members/me/notifications/read-all")
-                                .hasRole("USER")
+                        .hasRole("USER")
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/members/me",
                                 "/api/members/me/vehicles/{id}")
-                                .hasRole("USER")
+                        .hasRole("USER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/admin/dashboard/summary", "/api/admin/dashboard/voyages")
-                                .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
+                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/admin/voyages/{id}/occupancy")
-                                .hasRole("VESSEL_MANAGER")
+                        .hasRole("VESSEL_MANAGER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/admin/members")
-                                .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/admin/members/{id}/status",
                                 "/api/vessels/{id}",
@@ -116,7 +335,7 @@ public class SecurityConfig {
                                 "/api/admin/members/{id}/role",
                                 "/api/voyage-stops/{id}/deadlines",
                                 "/api/cameras/{cameraId}/settings")
-                                .hasRole("SUPER_ADMIN")
+                        .hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/vessels",
                                 "/api/vessels/{id}",
@@ -141,7 +360,7 @@ public class SecurityConfig {
                                 "/api/resources",
                                 "/api/resources/{id}",
                                 "/api/attachments/{id}/download")
-                                .permitAll()
+                        .permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/vessels",
                                 "/api/ports",
@@ -152,7 +371,7 @@ public class SecurityConfig {
                                 "/api/admin/refunds/{id}/process",
                                 "/api/admin/vessel-assignments",
                                 "/api/admin/stop-assignments")
-                                .hasRole("SUPER_ADMIN")
+                        .hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/vessels/{vesselId}/decks",
                                 "/api/vessels/{vesselId}/decks/{id}",
@@ -162,7 +381,7 @@ public class SecurityConfig {
                                 "/api/placement-jobs/{id}/result",
                                 "/api/placement-plans/{id}/unplaced-vehicles",
                                 "/api/reservation-vehicles/{id}/actual-positions")
-                                .hasRole("VESSEL_MANAGER")
+                        .hasRole("VESSEL_MANAGER")
                         // 이메일 변경 인증번호 요청과 검증은 회원 로그인 세션만 허용한다.
                         .requestMatchers(HttpMethod.POST,
                                 "/api/members/me/resident-verification",
@@ -171,11 +390,11 @@ public class SecurityConfig {
                                 "/api/members/me/email-change/confirm",
                                 "/api/members/me/vehicles",
                                 "/api/members/me/inquiries")
-                                .hasRole("USER")
+                        .hasRole("USER")
                         .requestMatchers(HttpMethod.PUT,
                                 "/api/voyages/{id}/stops",
                                 "/api/voyages/{id}/segments")
-                                .hasRole("SUPER_ADMIN")
+                        .hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/reservations",
                                 "/api/reservations/round-trip",
@@ -197,7 +416,7 @@ public class SecurityConfig {
                                 "/api/reservations/{id}/changes/vehicle",
                                 "/api/reservations/{id}/changes/passenger-reduction",
                                 "/api/reservations/{id}/additional-payments")
-                                .access((authentication, context) -> new AuthorizationDecision(scopes.customer(authentication.get(), context.getRequest())))
+                        .access((authentication, context) -> new AuthorizationDecision(scopes.customer(authentication.get(), context.getRequest())))
                         .requestMatchers(HttpMethod.GET,
                                 "/api/reservations/{id}",
                                 "/api/reservations/orders/{orderNumber}",
@@ -206,20 +425,11 @@ public class SecurityConfig {
                                 "/api/payments/{id}",
                                 "/api/payments/{id}/refunds",
                                 "/api/refunds/{id}")
-                                .access((authentication, context) -> new AuthorizationDecision(scopes.customer(authentication.get(), context.getRequest())))
-                        .requestMatchers(HttpMethod.POST,
-                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/board",
-                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/no-show")
-                                .hasRole("FIELD_MANAGER")
-                        .requestMatchers(HttpMethod.GET, "/api/admin/boarding-stops")
-                                .hasAnyRole("VESSEL_MANAGER", "FIELD_MANAGER")
-                        .requestMatchers(HttpMethod.GET, "/api/admin/voyage-stops/{stop}/boarding-calls", "/api/admin/boarding-notifications")
-                                .hasAnyRole("VESSEL_MANAGER", "FIELD_MANAGER")
-                        .requestMatchers(HttpMethod.POST,
-                                "/api/admin/voyage-stops/{stop}/boarding-calls",
-                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/recall",
-                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/skip")
-                                .hasRole("VESSEL_MANAGER")
+                        .access((authentication, context) -> new AuthorizationDecision(scopes.customer(authentication.get(), context.getRequest())))
+
+
+
+
                         .requestMatchers(HttpMethod.GET,
                                 "/api/admin/voyages/{id}/reservations",
                                 "/api/admin/plate-logs",
@@ -233,30 +443,31 @@ public class SecurityConfig {
                                 "/api/passengers/{id}/events",
                                 "/api/cameras",
                                 "/api/admin/plate-logs/events")
-                                .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/passengers/{id}/boarding",
                                 "/api/passengers/{id}/alighting")
-                                .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/internal/vehicles/match",
                                 "/api/internal/plate-logs")
-                                .hasAuthority("AI")
+                        .hasAuthority("AI")
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/reservation-vehicles/{id}/check-in",
                                 "/api/reservation-vehicles/{id}/weight",
                                 "/api/admin/plate-logs/{id}/correction",
                                 "/api/admin/plate-logs/{id}/match",
                                 "/api/reservation-vehicles/{id}/yard-space")
-                                .hasRole("FIELD_MANAGER")
+                        .hasRole("FIELD_MANAGER")
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/reservation-vehicles/{id}/load",
                                 "/api/reservation-vehicles/{id}/unload",
+                                "/api/reservation-vehicles/{id}/no-show",
                                 "/api/placement-plans/{id}/placements")
-                                .hasRole("VESSEL_MANAGER")
+                        .hasRole("VESSEL_MANAGER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/internal/voyage-stops/{id}/placement-input")
-                                .hasAuthority("AI")
+                        .hasAuthority("AI")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/placement-plans",
                                 "/api/placement-plans/{id}/revisions",
@@ -267,43 +478,43 @@ public class SecurityConfig {
                                 "/api/voyage-stops/{id}/placement-jobs",
                                 "/api/placement-plans/{id}/validate",
                                 "/api/placement-jobs/{id}/cancel")
-                                .hasRole("VESSEL_MANAGER")
+                        .hasRole("VESSEL_MANAGER")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/notices",
                                 "/api/faqs",
                                 "/api/resources",
                                 "/api/attachments")
-                                .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/notices/{id}",
                                 "/api/faqs/{id}",
                                 "/api/resources/{id}")
-                                .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/notices/{id}",
                                 "/api/faqs/{id}",
                                 "/api/resources/{id}",
                                 "/api/attachments/{id}")
-                                .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/auth/guest/session")
-                                .hasRole("GUEST")
+                        .hasRole("GUEST")
                         // 생성용 세션은 기존 예약을 조회할 수 없다.
                         .requestMatchers(HttpMethod.POST, "/api/guest/reservations/lookup").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/guest/reservations/me")
-                                .access((authentication, context) -> new AuthorizationDecision(
-                                        authentication.get().getPrincipal() instanceof SessionPrincipal actor
-                                                && actor.role() == Role.GUEST && actor.reservationId() != null
-                                                && "MANAGE".equals(actor.guestPurpose())))
+                        .access((authentication, context) -> new AuthorizationDecision(
+                                authentication.get().getPrincipal() instanceof SessionPrincipal actor
+                                        && actor.role() == Role.GUEST && actor.reservationId() != null
+                                        && "MANAGE".equals(actor.guestPurpose())))
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/auth/guest/session")
-                                .hasRole("GUEST")
+                        .hasRole("GUEST")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/cameras/{cameraId}/on",
                                 "/api/cameras/{cameraId}/off",
                                 "/api/cameras/{cameraId}/recognition/start",
                                 "/api/cameras/{cameraId}/recognition/stop")
-                                .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/reservation-vehicles/{id}/yard-entry",
                                 "/api/admin/plate-logs/ai-import",
@@ -315,22 +526,22 @@ public class SecurityConfig {
                                 "/api/reservation-vehicles/{id}/scale-release",
                                 "/api/admin/plate-logs/{id}/retry",
                                 "/api/reservation-vehicles/{id}/barrier")
-                                .hasRole("FIELD_MANAGER")
+                        .hasRole("FIELD_MANAGER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/admin/vessel-assignments",
                                 "/api/admin/stop-assignments",
                                 "/api/admin/access-audits")
-                                .hasRole("SUPER_ADMIN")
+                        .hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/admin/vessel-assignments/{id}",
                                 "/api/admin/stop-assignments/{id}")
-                                .hasRole("SUPER_ADMIN")
+                        .hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/reservations/{id}/resident-verification")
-                                .hasRole("FIELD_MANAGER")
+                        .hasRole("FIELD_MANAGER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/voyage-stops/{id}/yard")
-                                .hasRole("FIELD_MANAGER")
+                        .hasRole("FIELD_MANAGER")
                         .anyRequest().denyAll());
         return http.build();
     }

@@ -1,0 +1,21 @@
+{
+  "homeVoyageBoard": {
+    "more": "もっと見る",
+    "intro": "出発港と便ごとの運航状況を確認できます。",
+    "sailingDate": "運航日",
+    "search": "検索",
+    "results": "{date} · {count}便",
+    "scheduleOnly": "定期時刻表 · リアルタイム連携前",
+    "title": "運航案内板",
+    "date": "日付",
+    "origin": "出発港",
+    "departure": "出航時刻",
+    "vessel": "船名",
+    "stops": "寄港地",
+    "status": "運航情報",
+    "planned": "本日の定期時刻表です。リアルタイムの運航状況は未確認です。",
+    "unconfirmed": "未確定",
+    "pending": "未確認",
+    "allDates": "すべての運航日"
+  }
+}

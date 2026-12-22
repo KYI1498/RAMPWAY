@@ -98,6 +98,12 @@ public class VoyageOperationService {
             }
             case DEPART -> {
                 require(current == target && last != target);
+                require(target.getRampClosedAt() != null);
+                var boarding = reservations.findByVoyageId(id).stream()
+                        .filter(r -> r.getBoardingStopId() == stopId)
+                        .map(r -> r.getId()).collect(java.util.stream.Collectors.toSet());
+                require(vehicles.findByVoyageId(id).stream().noneMatch(v ->
+                        boarding.contains(v.getReservationId()) && "CHECKED_IN".equals(v.getStatus())));
                 requireDisembarked(id, stopId);
                 target.setActualDepartureAt(now);
                 target.setStatus("DEPARTED");
@@ -115,6 +121,7 @@ public class VoyageOperationService {
                         current == target
                                 && "ARRIVED".equals(target.getStatus())
                                 && Boolean.TRUE.equals(target.getBoardingAllowed()));
+                requireDisembarked(id, stopId);
                 target.setStatus("BOARDING");
             }
             case FINISH -> {

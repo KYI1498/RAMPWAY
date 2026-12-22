@@ -1,0 +1,12 @@
+{
+  "timetable": {
+    "reference": "참고 운항 시간표",
+    "referenceNote": "기항지가 등록된 항차의 가장 가까운 운항일을 표시합니다. 실제 운항은 날짜별로 확인해 주세요.",
+    "description": "선택한 날짜에 등록된 운항 시간입니다. 모든 시간은 한국 표준시입니다.",
+    "trip": "회차",
+    "tripNumber": "{number}회차",
+    "departure": "{port} 출발",
+    "stop": "{port} 도착 / 출발",
+    "arrival": "{port} 도착"
+  }
+}

@@ -108,4 +108,13 @@ public class VehicleOperationController {
     }
 
     public record CompletionRequest(@NotNull @Positive Long voyageStopId) {}
+
+    @PatchMapping("/api/reservation-vehicles/{id}/no-show")
+    public ResponseEntity<Void> noShow(
+            @PathVariable @Positive long id, @Valid @RequestBody CompletionRequest body,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[!-~]{1,100}") String key,
+            Principal actor) {
+        operations.noShow(Long.parseLong(actor.getName()), id, body.voyageStopId(), key);
+        return ResponseEntity.noContent().build();
+    }
 }

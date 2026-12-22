@@ -1,0 +1,64 @@
+:root {
+  --color-primary: #0b2a5b;
+  --color-secondary: #1d6fe8;
+  --color-accent: #ffb020;
+  --color-background: #eaf3ff;
+  --color-surface: #fff;
+  --color-ink: #0b2a5b;
+  --color-muted: #64748b;
+  --color-border: #dce2e8;
+  --color-error: #d32f2f;
+  --color-success: #2e7d32;
+  --color-sky-blue: #7db8ff;
+  --radius: 8px;
+  --shadow-soft: 0 16px 40px rgba(11, 42, 91, 0.08);
+  --shell: 1296px;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  font-family: 'Noto Sans KR', sans-serif;
+  color: rgb(var(--v-theme-ink));
+  background: rgb(var(--v-theme-background));
+}
+button,
+input,
+select {
+  font: inherit;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.shell {
+  width: min(calc(100% - 48px), var(--shell));
+  margin-inline: auto;
+}
+:focus-visible {
+  outline: 3px solid var(--color-sky-blue);
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .shell {
+    width: min(calc(100% - 32px), var(--shell));
+  }
+}
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

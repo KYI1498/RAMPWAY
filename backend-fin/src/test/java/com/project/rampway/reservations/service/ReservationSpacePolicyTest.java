@@ -43,6 +43,15 @@ class ReservationSpacePolicyTest {
         assertTrue(fits("ISLAND_RESIDENT", released, 450));
     }
 
+    @Test
+    void loadedWhitelistVehicleStillConsumesItsFootprint() {
+        var loaded = new ReservationSpacePolicy.VehicleInput(7, "WHITELIST", 10, 8, 10,
+                BigDecimal.valueOf(100), null, "LOADED", "GENERAL");
+        var occupied = new ReservationSpacePolicy.Occupied(0, null, null, List.of(loaded));
+        // 1,000 mm² 중 100 mm²를 확보했으며 이미 80 mm²를 사용했다.
+        assertFalse(fits("WHITELIST", occupied, 500));
+    }
+
     private boolean fits(String pool, ReservationSpacePolicy.Occupied occupied, int weightBudget) {
         var settings = json.readTree("{\"whitelistReservedWeightKg\":250,\"islandResidentReservedWeightKg\":150}");
         var segment = new VoyageDtos.SegmentCapacity(1L, "OPEN", 10, 3, BigDecimal.valueOf(weightBudget),

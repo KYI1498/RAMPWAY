@@ -1,0 +1,147 @@
+.notices-page {
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-ink));
+}
+
+.notices-hero {
+  position: relative;
+  isolation: isolate;
+  min-height: 260px;
+  display: grid;
+  align-items: center;
+}
+
+.notices-hero img,
+.notices-hero::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.notices-hero img {
+  z-index: -2;
+  object-fit: cover;
+  object-position: center 58%;
+}
+
+.notices-hero::after {
+  z-index: -1;
+  content: '';
+  background: linear-gradient(90deg, rgb(var(--v-theme-background) / 96%), transparent 90%);
+}
+
+.notices-hero-copy {
+  padding-block: 32px;
+}
+
+.notices-hero h1 {
+  margin-block: 16px 8px;
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+.notices-breadcrumb,
+.notices-categories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.notices-muted {
+  color: rgb(var(--v-theme-muted));
+  font-size: 0.875rem;
+}
+
+.notices-content {
+  display: grid;
+  gap: 24px;
+  padding-block: 40px 56px;
+}
+
+.notices-categories button,
+.notices-back {
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-background));
+  font-weight: 700;
+}
+
+.notices-categories button[aria-pressed='true'] {
+  background: var(--color-secondary);
+  color: var(--color-surface);
+}
+
+.notices-search {
+  display: grid;
+  grid-template-columns: minmax(160px, auto) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.notices-detail-meta,
+.notices-detail-meta > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.notices-detail-meta {
+  gap: 8px 24px;
+  margin-top: 8px;
+}
+
+.notices-detail-meta dd {
+  margin: 0;
+}
+
+.notices-tag {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-background));
+  color: rgb(var(--v-theme-ink));
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.notices-status {
+  padding-block: 24px;
+  text-align: center;
+}
+
+.notices-detail .notices-body {
+  min-height: 224px;
+  margin-top: 24px;
+  padding: 24px;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notices-back {
+  justify-self: center;
+}
+
+@media (max-width: 600px) {
+  .notices-detail .notices-body {
+    min-height: 192px;
+    padding: 16px;
+  }
+
+  .notices-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 밝은 배너 사진 위 문구는 테마와 관계없이 네이비로 표시한다. */
+.notices-hero::after {
+  background: linear-gradient(90deg, rgb(224 237 250 / 96%), rgb(224 237 250 / 82%) 38%, transparent 88%);
+}
+
+.notices-hero .notices-hero-copy,
+.notices-hero .notices-hero-copy :is(h1, p, a, span) {
+  color: #102b50;
+}
