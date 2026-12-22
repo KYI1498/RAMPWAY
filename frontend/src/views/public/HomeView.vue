@@ -46,7 +46,7 @@ const loadingNotices = ref(true)
 const noticesRequest = new AbortController()
 onMounted(async () => {
   try {
-    const data = await getNotices({ page: 0, size: 10 }, { signal: noticesRequest.signal })
+    const data = await getNotices({ page: 0, size: 5 }, { signal: noticesRequest.signal })
     if (!noticesRequest.signal.aborted) notices.value = data.content
   } catch (reason) {
     if (!noticesRequest.signal.aborted) noticeError.value = reason

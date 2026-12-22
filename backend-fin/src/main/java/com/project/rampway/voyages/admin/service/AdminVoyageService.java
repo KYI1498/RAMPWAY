@@ -6,6 +6,8 @@ import com.project.rampway.common.json.JpaJson;
 import com.project.rampway.voyages.admin.dto.VoyageDto;
 import com.project.rampway.voyages.entity.Voyage;
 import com.project.rampway.voyages.repository.VoyageRepository;
+import com.project.rampway.reservations.repository.ReservationRepository;
+import com.project.rampway.vessels.repository.VesselDeckRepository;
 
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
@@ -30,12 +32,17 @@ public class AdminVoyageService {
     private final VoyageRepository repository;
     private final JpaJson json;
     private final tools.jackson.databind.ObjectMapper mapper;
+    private final VesselDeckRepository decks;
+    private final ReservationRepository reservations;
 
     public AdminVoyageService(
-            VoyageRepository repository, JpaJson json, tools.jackson.databind.ObjectMapper mapper) {
+            VoyageRepository repository, JpaJson json, tools.jackson.databind.ObjectMapper mapper,
+            VesselDeckRepository decks, ReservationRepository reservations) {
         this.repository = repository;
         this.json = json;
         this.mapper = mapper;
+        this.decks = decks;
+        this.reservations = reservations;
     }
 
     // 운항 기준정보를 관리자 페이지 단위로 조회한다.
@@ -76,6 +83,7 @@ public class AdminVoyageService {
                 id == null
                         ? Voyage.createForAdmin()
                         : repository.findByIdForUpdate(id).orElseThrow(this::missing);
+        Long previousVessel = entity.getVesselId();
         if (id != null && !"SCHEDULED".equals(entity.getStatus())) {
             throw new AdminRequestException(
                     HttpStatus.CONFLICT, "VOYAGE_ALREADY_STARTED", "시작한 운항 일정은 변경할 수 없습니다.");
@@ -104,6 +112,36 @@ public class AdminVoyageService {
                     input.get("scheduledArrivalAt").isNull()
                             ? null
                             : java.time.Instant.parse(input.get("scheduledArrivalAt").asString()));
+        boolean vesselChanged = !java.util.Objects.equals(previousVessel, entity.getVesselId());
+        if (id != null && vesselChanged && reservations.existsByVoyageId(id)) {
+            throw new AdminRequestException(HttpStatus.CONFLICT, "VOYAGE_HAS_RESERVATIONS",
+                    "예약이 있는 운항은 선박을 변경할 수 없습니다.");
+        }
+        if (id == null || vesselChanged) {
+            if (entity.getVesselId() == null || entity.getScheduledDepartureAt() == null) {
+                throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_VOYAGE_POLICY",
+                        "선박과 출항 시간이 필요합니다.");
+            }
+            var active = decks.findByVesselId(entity.getVesselId()).stream()
+                    .filter(deck -> "ACTIVE".equals(deck.getStatus())).toList();
+            if (active.isEmpty() || active.stream().anyMatch(deck ->
+                    deck.getUsableVehicleAreaMm2() == null || deck.getUsableVehicleAreaMm2() <= 0)) {
+                throw new AdminRequestException(HttpStatus.CONFLICT, "CAPACITY_POLICY_UNAVAILABLE",
+                        "활성 갑판의 실질 적재 가능 면적을 확인해 주세요.");
+            }
+            var policy = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+            var areas = policy.putArray("decks");
+            active.stream().sorted(java.util.Comparator.comparing(
+                    com.project.rampway.vessels.entity.VesselDeck::getId)).forEach(deck ->
+                    areas.addObject().put("deckId", deck.getId())
+                            .put("usableVehicleAreaMm2", deck.getUsableVehicleAreaMm2()));
+            policy.put("whitelistPercent", 10);
+            policy.put("islandResidentPercent", 20);
+            policy.put("whitelistReservedWeightKg", 0);
+            policy.put("islandResidentReservedWeightKg", 0);
+            entity.setVehicleSpacePolicySnapshot(policy);
+            entity.setOnlineBookingClosesAt(entity.onlineBookingDeadline());
+        }
         return json.view(repository.saveAndFlush(entity));
     }
 

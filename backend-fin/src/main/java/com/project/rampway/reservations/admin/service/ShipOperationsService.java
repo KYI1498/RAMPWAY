@@ -160,6 +160,22 @@ public class ShipOperationsService {
         return event(passengerEvents.saveAndFlush(e));
     }
 
+    // 기항지 운영 전환 시 유효한 예약 여객을 기존 승하선 처리로 기록한다.
+    @Transactional
+    public void processStopPassengers(long actor, long voyage, long stop, boolean boarding) {
+        var bookings = reservations.findByVoyageId(voyage).stream()
+                .filter(r -> List.of("CONFIRMED", "PARTIALLY_CANCELLED").contains(r.getStatus()))
+                .filter(r -> Objects.equals(boarding ? r.getBoardingStopId() : r.getAlightingStopId(), stop))
+                .map(Reservation::getId).toList();
+        if (bookings.isEmpty()) return;
+        var targets = passengers.findByReservationIdIn(bookings).stream()
+                .filter(p -> (boarding ? "RESERVED" : "BOARDED").equals(p.getStatus()))
+                .sorted(Comparator.comparing(Passenger::getId)).toList();
+        for (var passenger : targets) {
+            changePassenger(actor, passenger.getId(), stop, boarding);
+        }
+    }
+
     // 선박 담당자는 담당 선박의 승객 이력을, 현장 담당자는 지정한 기항지의 이력만 조회한다.
     public List<OperationEvent> passengerEvents(long actor, long id, Long stop) {
         var role = operator(actor);

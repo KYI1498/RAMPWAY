@@ -16,6 +16,16 @@
     "planned": "오늘의 정기 시간표 기준이에요. 실시간 운항 상태는 확인되지 않았어요.",
     "unconfirmed": "미확정",
     "pending": "상태 미확인",
-    "allDates": "전체 운항일"
+    "allDates": "전체 운항일",
+    "loadError": "운항 현황을 불러오지 못했습니다.",
+    "statuses": {
+      "scheduled": "운항 예정",
+      "boarding": "승선 중",
+      "sailing": "운항 중",
+      "delayed": "지연",
+      "completed": "운항 완료",
+      "cancelled": "운항 취소",
+      "unknown": "상태 확인 중"
+    }
   }
 }

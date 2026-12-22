@@ -9,6 +9,7 @@ import com.project.rampway.security.AdminRole;
 import com.project.rampway.voyages.repository.VoyageStopRepository;
 import com.project.rampway.reservations.repository.ReservationRepository;
 import com.project.rampway.reservations.repository.ReservationVehicleRepository;
+import com.project.rampway.reservations.admin.service.ShipOperationsService;
 import java.security.Principal;
 import java.time.Instant;
 import java.util.Map;
@@ -27,16 +28,19 @@ public class RampOperationController {
     private final ReservationRepository reservations;
     private final ReservationVehicleRepository vehicles;
     private final ApplicationEventPublisher events;
+    private final ShipOperationsService passengerOperations;
 
     public RampOperationController(VoyageStopRepository stops, PlacementPlanRepository plans,
                                    AdminScopeService scope, ReservationRepository reservations,
-                                   ReservationVehicleRepository vehicles, ApplicationEventPublisher events) {
+                                   ReservationVehicleRepository vehicles, ApplicationEventPublisher events,
+                                   ShipOperationsService passengerOperations) {
         this.stops = stops;
         this.plans = plans;
         this.scope = scope;
         this.reservations = reservations;
         this.vehicles = vehicles;
         this.events = events;
+        this.passengerOperations = passengerOperations;
     }
 
     @PostMapping("/{action}")
@@ -70,6 +74,11 @@ public class RampOperationController {
             target.setRampClosedAt(null);
             target.setRampClosedBy(null);
             target.setRampState("OPEN");
+            // 하선은 램프 개방 시, 첫 기항지 승선은 이미 승선 개방된 경우 처리한다.
+            if (Boolean.TRUE.equals(target.getAlightingAllowed()))
+                passengerOperations.processStopPassengers(member, target.getVoyageId(), stop, false);
+            if ("BOARDING".equals(target.getStatus()) && Boolean.TRUE.equals(target.getBoardingAllowed()))
+                passengerOperations.processStopPassengers(member, target.getVoyageId(), stop, true);
         } else {
             if (!"OPEN".equals(target.getRampState())) throw conflict("램프 개방 후 폐쇄해 주세요.");
             var bookings = reservations.findByVoyageId(target.getVoyageId()).stream()

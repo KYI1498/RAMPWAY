@@ -33,14 +33,11 @@ const documentType = { TERMS: 'terms', PRIVACY: 'privacyConsent' }
           </label>
           <button type="button" class="auth-outline" @click="selectedDocument = documentType[type]">{{ t('auth.readTerms') }}</button>
         </div>
-        <button v-if="type === 'PRIVACY'" type="button" class="legal-detail-link"
-          @click="selectedDocument = 'privacyConsent'">{{ t('legal.consentDetails') }}</button>
       </li>
     </ul>
-    <p class="auth-feedback">{{ t('legal.privacyPolicyInfo') }}</p>
-    <div class="legal-reference-links">
-      <button type="button" @click="selectedDocument = 'privacy'">{{ t('footer.privacy') }}</button>
-      <button type="button" @click="selectedDocument = 'marketing'">{{ t('legal.marketingDetails') }}</button>
+    <div class="legal-policy-note">
+      <span class="auth-feedback">{{ t('legal.privacyPolicyInfo') }}</span>
+      <button type="button" class="legal-reference-link" @click="selectedDocument = 'privacy'">{{ t('footer.privacy') }}</button>
     </div>
     <LegalDocumentDialog :document="selectedDocument" @close="selectedDocument = null" />
   </div>

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { recoverAccount, resetPassword } from '../../services/auth'
 import { apiErrorMessage } from '../../services/http'
+import { isValidPassword } from '../../utils/passwordPolicy'
 
 const props = defineProps({
   kind: { type: String, required: true },
@@ -63,6 +64,10 @@ async function submitReset(event) {
   const form = new FormData(event.currentTarget)
   const newPassword = form.get('password')
   requestError.value = null
+  if (!isValidPassword(newPassword)) {
+    status.value = 'recoveryPasswordInvalid'
+    return
+  }
   if (newPassword !== form.get('confirmation')) {
     status.value = 'mismatch'
     return
@@ -111,6 +116,10 @@ const buttonText = useButtonText()
           {{ t('auth.newPassword') }}
           <input name="password" type="password" autocomplete="new-password" minlength="8" required />
         </label>
+        <p class="auth-field-message auth-field-rule auth-field-message--error" role="status">
+          <v-icon icon="mdi-alert-circle-outline" size="16" aria-hidden="true" />
+          <span>{{ t('auth.signupPasswordRule') }}</span>
+        </p>
         <label class="auth-field">
           {{ t('auth.confirmation') }}
           <input name="confirmation" type="password" autocomplete="new-password" minlength="8" required />

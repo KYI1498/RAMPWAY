@@ -12,6 +12,11 @@ out/
 # 환경변수 및 보안 설정
 .env
 .env.*
+# 로컬 백엔드 환경 파일의 별도 명칭도 Git에 포함하지 않는다.
+.env_backend
+.env_backend.*
+env_backend
+env_backend.*
 *.[eE][nN][vV]
 !.env.example
 

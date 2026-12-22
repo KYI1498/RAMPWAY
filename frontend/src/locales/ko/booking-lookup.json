@@ -6,7 +6,7 @@
     "guest": "비회원 예매",
     "memberLogin": "회원 예매 내역을 확인하려면 로그인해 주세요.",
     "guestLookup": "비회원 예매 조회",
-    "testGuest": "테스트용 예약번호 RW-GUEST-001 · 이메일 guest@example.test",
+    "testGuest": "테스트용 예약번호 RW-GUEST-001 · 이메일 guest{'@'}example.test",
     "bookingEmail": "예매 이메일",
     "sendCode": "인증번호 받기",
     "code": "이메일 인증번호",

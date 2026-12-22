@@ -16,6 +16,16 @@
     "planned": "Based on today’s regular timetable. Live status is unavailable.",
     "unconfirmed": "Unconfirmed",
     "pending": "Unverified",
-    "allDates": "All sailing dates"
+    "allDates": "All sailing dates",
+    "loadError": "Unable to load sailing status.",
+    "statuses": {
+      "scheduled": "Scheduled",
+      "boarding": "Boarding",
+      "sailing": "Sailing",
+      "delayed": "Delayed",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "unknown": "Status unavailable"
+    }
   }
 }

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
 import { useAdminAuthStore } from '../../stores/adminAuth'
+import { formatDisplayDate } from '../../utils/displayDate'
 
 const props = defineProps({
   role: { type: String, required: true },
@@ -11,6 +12,8 @@ const props = defineProps({
   menu: { type: Array, required: true },
   active: { type: String, required: true },
   notifications: { type: Array, default: () => [] },
+  notificationError: { type: String, default: '' },
+  notificationSource: { type: String, default: '' },
   destination: { type: Function, required: true },
 })
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
@@ -81,13 +84,20 @@ async function logout() {
           </button>
           <section v-show="notificationOpen" id="admin-notifications" class="admin-panel admin-notifications">
             <h2>알림 <span>{{ notifications.length }}건</span></h2>
+            <p v-if="notificationError" class="admin-notification-status" role="alert">{{ notificationError }}</p>
+            <p v-else-if="!notificationSource" class="admin-notification-status">이 관리자 계정의 알림 목록은 아직 연동되지 않았습니다.</p>
+            <p v-if="notificationSource" class="admin-notification-status">{{ notificationSource }}</p>
             <ul v-if="notifications.length">
-              <li v-for="message in notifications" :key="message">
-                <VIcon icon="mdi-bell-ring-outline" size="22" aria-hidden="true" />
-                <span>{{ message }}</span>
+              <li v-for="item in notifications" :key="item.id">
+                <RouterLink v-if="item.to" :to="item.to" class="admin-notification-link" @click="notificationOpen = false">
+                  <strong>{{ item.title }}</strong>
+                  <span>{{ item.detail }}</span>
+                  <small v-if="item.time">{{ item.timeLabel }} · {{ formatDisplayDate(item.time, 'ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) }}</small>
+                </RouterLink>
+                <span v-else>{{ item.title || item }}</span>
               </li>
             </ul>
-            <p v-else>표시할 알림이 없어요.</p>
+            <p v-else-if="notificationSource && !notificationError">표시할 알림이 없어요.</p>
           </section>
         </div>
       </header>

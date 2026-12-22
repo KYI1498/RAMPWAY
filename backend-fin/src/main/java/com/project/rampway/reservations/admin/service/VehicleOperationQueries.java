@@ -99,6 +99,7 @@ public class VehicleOperationQueries {
 
     public enum VehicleQueue {
         ALL,
+        BOARDING_ALL,
         CHECK_IN_PENDING,
         VERIFICATION_PENDING
     }

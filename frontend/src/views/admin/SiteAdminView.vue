@@ -68,7 +68,6 @@ function exportDashboard() {
       <div class="admin-metrics">
         <RouterLink v-for="card in cards" :key="card.section" class="admin-panel admin-metric"
           :to="destination(card.section)">
-          <span class="admin-metric-icon blue"><VIcon icon="mdi-file-document-outline" size="28" /></span>
           <span><strong>{{ card.label }}</strong><b>{{ card.value }}건</b></span>
         </RouterLink>
       </div>

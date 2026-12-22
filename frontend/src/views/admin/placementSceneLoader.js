@@ -26,28 +26,30 @@ export function watchPlacementScene({
     const sameStop = String(loadedSceneStopId.value) === String(id)
     const planId = String(selectedPlanStopId.value) === String(id) ? selectedPlanId.value : null
     const sameSelection = sameStop && String(loadedPlanId) === String(planId)
-    if (!sameSelection) {
+    if (!sameStop) {
       liveScene.value = null
       livePlanDetail.value = null
     }
     loadingScene.value = true
     try {
-      const data = await getScene(id, request.signal, planId)
+      let data = await getScene(id, request.signal, planId)
       if (request.signal.aborted) return false
       if (planId != null && String(data.plan?.id) !== String(planId)) {
-        throw new Error('선택한 배치안의 2.5D 상세를 불러오지 못했습니다.')
+        data = await getScene(id, request.signal, null)
+        if (request.signal.aborted) return false
       }
       let detail = null
       let detailError = null
-      if (data.plan?.id) {
-        try { detail = await getPlan(data.plan.id, request.signal) }
+      const targetPlanId = data.plan?.id ?? planId
+      if (targetPlanId) {
+        try { detail = await getPlan(targetPlanId, request.signal) }
         catch (error) { detailError = error }
       }
       if (request.signal.aborted) return false
       liveScene.value = data
       livePlanDetail.value = detail
       loadedSceneStopId.value = String(id)
-      loadedPlanId = planId
+      loadedPlanId = data.plan?.id ?? null
       onSuccess(data, sameSelection)
       if (detailError) onError(detailError)
       return true
@@ -86,7 +88,6 @@ export function watchPlacementScene({
   return {
     acceptSavedPlan(id) {
       loadedPlanId = id
-      // 새 버전 선택에 따른 한 번의 장면 재조회를 건너뛴다.
       acceptedPlanId = id
     },
     refresh() {

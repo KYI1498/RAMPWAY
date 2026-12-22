@@ -1,27 +1,19 @@
 <script setup>
 import UiDropdown from '../../components/ui/UiDropdown.vue'
+import PaginationBar from '../../components/ui/PaginationBar.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { scaleLinear } from 'd3-scale'
 import { getAdminDashboard, getDashboardOccupancy, getDashboardVoyages } from '../../services/adminDashboard'
-import { downloadAdminCsv } from '../../services/adminCsv'
 
 const props = defineProps({ kind: { type: String, required: true }, destination: { type: Function, required: true } })
 const summary = ref(null), voyages = ref([]), loading = ref(false), error = ref('')
 const selectedVoyage = ref(null), category = ref('BOARDED_PASSENGERS'), occupancy = ref([]), detailError = ref('')
 const detailLoading = ref(false), page = ref(0), totalPages = ref(0)
+const detailPage = ref(0), detailPages = ref(0)
+const detailSize = 10
 const koreaDate = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(value)
 const selectedDate = ref(koreaDate(new Date()))
-const dateNotice = ref('')
 let fieldInitialized = false
-function changeDate(date) {
-  if (!date) return
-  selectedDate.value = date
-  dateNotice.value = ''
-  page.value = 0
-  selectedVoyage.value = null
-  detailController?.abort()
-  void load()
-}
 let controller, detailController, timer
 const metrics = computed(() => {
   const c = summary.value?.counts ?? summary.value?.system
@@ -38,7 +30,7 @@ const metrics = computed(() => {
   if (props.kind === 'vessel' && summary.value) {
     const rows = summary.value.voyages ?? []
     const sum = key => rows.reduce((n, row) => n + Number(row[key] ?? 0), 0)
-    return [['오늘 운항', summary.value.totalElements ?? rows.length, 'blue'], ['표시 승선 여객', sum('boardedPassengers'), 'green'],
+    return [['조회일 운항', summary.value.totalElements ?? rows.length, 'blue'], ['표시 승선 여객', sum('boardedPassengers'), 'green'],
       ['표시 대기 여객', sum('waitingPassengers'), 'amber'], ['표시 선적 차량', sum('loadedVehicles'), 'blue'],
       ['표시 대기 차량', sum('waitingVehicles'), 'purple']]
   }
@@ -63,10 +55,6 @@ const segments = computed(() => {
   })
 })
 const categories = [['BOARDED_PASSENGERS', '승선 여객'], ['WAITING_PASSENGERS', '대기 여객'], ['LOADED_VEHICLES', '선적 차량'], ['WAITING_VEHICLES', '대기 차량']]
-function exportMetrics() {
-  downloadAdminCsv('rampway-대시보드-현재집계', [['label', '항목'], ['value', '수량']],
-    metrics.value.map(([label, value]) => ({ label, value })))
-}
 const formatTime = value => value ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)) : '—'
 async function load() {
   controller?.abort()
@@ -80,7 +68,6 @@ async function load() {
       fieldInitialized = true
       if (!data.totalElements && data.nearestAssignedDate && data.nearestAssignedDate !== selectedDate.value) {
         selectedDate.value = data.nearestAssignedDate
-        dateNotice.value = '오늘 담당 기항지가 없어 가장 가까운 담당 운항일을 표시합니다.'
         page.value = 0
         void load()
         return
@@ -93,49 +80,38 @@ async function load() {
     if (!current.signal.aborted) error.value = e.response?.data?.detail ?? '대시보드를 조회하지 못했습니다.'
   } finally { if (!current.signal.aborted) loading.value = false }
 }
-async function showOccupancy(row) {
+async function showOccupancy(row, requestedPage = 0) {
+  if (!row) return
   selectedVoyage.value = row
   if (props.kind !== 'vessel') return
   detailController?.abort()
   const current = detailController = new AbortController()
   detailLoading.value = true; detailError.value = ''; occupancy.value = []
+  detailPage.value = requestedPage; detailPages.value = 0
   try {
-    const data = await getDashboardOccupancy(row.voyageId, category.value, current.signal)
-    if (!current.signal.aborted) occupancy.value = data.content ?? []
+    const data = await getDashboardOccupancy(row.voyageId, category.value, requestedPage, detailSize, current.signal)
+    if (!current.signal.aborted) {
+      occupancy.value = data.content ?? []
+      detailPages.value = data.totalPages ?? 0
+    }
   } catch (e) {
     if (!current.signal.aborted) detailError.value = e.response?.data?.detail ?? '승선 현황을 조회하지 못했습니다.'
   } finally { if (!current.signal.aborted) detailLoading.value = false }
 }
-function changePage(delta) { page.value += delta; selectedVoyage.value = null; detailController?.abort(); void load() }
+function changePage(target) { page.value = target; selectedVoyage.value = null; detailController?.abort(); void load() }
 onMounted(() => { void load(); timer = setInterval(() => { if (!loading.value) void load() }, 30000) })
 onBeforeUnmount(() => { controller?.abort(); detailController?.abort(); clearInterval(timer) })
 </script>
 
 <template>
   <div class="admin-live-dashboard">
-    <div class="admin-dashboard-toolbar">
-      <span>{{ summary?.date ? `${summary.date} · 한국 시간` : '전체 운영 현황' }}</span>
-      <div class="admin-row-actions admin-dashboard-actions">
-        <label v-if="kind === 'vessel' || kind === 'field'" class="admin-dashboard-date">조회 날짜
-          <input type="date" class="rw-select" :value="selectedDate" @change="changeDate($event.target.value)" />
-        </label>
-        <button v-if="kind === 'field' && summary?.nearestAssignedDate && summary.nearestAssignedDate !== selectedDate" type="button" class="admin-outline"
-          @click="changeDate(summary.nearestAssignedDate)">가장 가까운 담당 운항일</button>
-        <button v-if="kind === 'vessel' && summary?.nextDeparture?.scheduledDepartureAt" type="button" class="admin-outline"
-          @click="changeDate(koreaDate(new Date(summary.nextDeparture.scheduledDepartureAt)))">다음 출항일 보기</button>
-        <button class="admin-outline" type="button" :disabled="loading" @click="load">새로고침</button>
-        <button class="admin-outline" type="button" :disabled="!metrics.length || loading" @click="exportMetrics">CSV 다운로드</button>
-      </div>
-    </div>
-    <p v-if="dateNotice" role="status">{{ dateNotice }}</p>
     <p v-if="error" class="admin-panel" role="alert">{{ error }} <button class="admin-outline" @click="load">다시 조회</button></p>
     <p v-if="loading && !summary" class="admin-panel" role="status">대시보드 조회 중입니다.</p>
     <template v-if="summary">
       <p v-if="kind === 'field' && !rows.length" role="status">선택 날짜에 담당 기항지가 없습니다. 담당 배정과 출항 날짜를 확인해 주세요.</p>
       <p v-if="kind === 'vessel' && !rows.length" role="status">선택 날짜에 담당 선박 운항이 없습니다. 조회 날짜 또는 다음 출항일을 선택해 주세요.</p>
       <div class="admin-metrics">
-        <div v-for="[label, value, tone] in metrics" :key="label" class="admin-panel admin-metric">
-          <span class="admin-metric-icon" :class="tone" aria-hidden="true">●</span>
+        <div v-for="[label, value] in metrics" :key="label" class="admin-panel admin-metric">
           <span>{{ label }}<strong>{{ Number(value ?? 0).toLocaleString('ko-KR') }}</strong></span>
         </div>
       </div>
@@ -174,11 +150,12 @@ onBeforeUnmount(() => { controller?.abort(); detailController?.abort(); clearInt
             </tbody>
           </table>
         </div>
-        <div v-if="(kind === 'super' ? totalPages : summary.totalPages) > 1" class="admin-row-actions">
-          <button class="admin-outline" :disabled="page === 0" @click="changePage(-1)">이전</button>
-          <span>{{ page + 1 }} / {{ kind === 'super' ? totalPages : summary.totalPages }}</span>
-          <button class="admin-outline" :disabled="page + 1 >= (kind === 'super' ? totalPages : summary.totalPages)" @click="changePage(1)">다음</button>
-        </div>
+        <PaginationBar v-if="(kind === 'super' ? totalPages : summary.totalPages) > 1"
+          class="admin-dashboard-pagination" :page="page"
+          :total-pages="kind === 'super' ? totalPages : summary.totalPages"
+          :first="page === 0 || loading"
+          :last="page + 1 >= (kind === 'super' ? totalPages : summary.totalPages) || loading"
+          @change-page="changePage" />
       </section>
       <section v-if="selectedVoyage" class="admin-panel">
         <div class="admin-panel-heading"><h2>{{ selectedVoyage.voyageNumber }} 상세</h2><button class="admin-outline" @click="selectedVoyage = null; detailController?.abort()">닫기</button></div>
@@ -191,6 +168,9 @@ onBeforeUnmount(() => { controller?.abort(); detailController?.abort(); clearInt
           <div v-else class="admin-table-scroll"><table><thead><tr><th>예약번호</th><th>이름 또는 차량번호</th><th>상태</th></tr></thead>
             <tbody><tr v-for="item in occupancy" :key="item.id"><td>{{ item.reservationNumber }}</td><td>{{ item.nameOrPlateNumber }}</td><td>{{ item.status }}</td></tr>
               <tr v-if="!occupancy.length"><td colspan="3">조회된 내역이 없습니다.</td></tr></tbody></table></div>
+          <PaginationBar v-if="!detailLoading && !detailError && detailPages > 1" :page="detailPage"
+            :total-pages="detailPages" :first="detailPage === 0" :last="detailPage + 1 >= detailPages"
+            @change-page="showOccupancy(selectedVoyage, $event)" />
         </template>
         <dl v-else class="admin-detail-fields">
           <div v-for="[label, value] in (kind === 'field'

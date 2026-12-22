@@ -1,11 +1,10 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import PlateCropThumbnail from '../../components/domain/support/PlateCropThumbnail.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import LivePlateCrop from '../../components/domain/support/LivePlateCrop.vue'
 import BoardingRecognitionActions from '../../components/domain/support/BoardingRecognitionActions.vue'
 import {
-  cameraAction, cameraStreamUrl, getCameraResults, getCameraStatus, lookupPlateReservations, getPlateLogs,
+  cameraAction, cameraStreamUrl, getCameraResults, getCameraStatus, lookupPlateReservations,
 
 } from '../../services/adminPlateLogs'
 
@@ -20,9 +19,6 @@ const recognitionType = computed(() => props.entryTools ? 'ENTRY' : props.mode =
 const results = ref([])
 const currentResults = ref([])
 const cameraStatus = ref(null)
-
-const logs = ref([]), logPage = ref(0), logTotalPages = ref(0), logTotalElements = ref(0), logsError = ref('')
-let logTimer, logController
 
 const livePage = ref(0)
 const livePageSize = 5
@@ -145,36 +141,6 @@ watch(cameraId, () => {
   if (cameraId.value.trim()) void pollCamera(cameraController.signal)
 }, { immediate: true })
 
-async function pollLogs(stop, signal) {
-  try {
-    const page = await getPlateLogs(stop, signal, logPage.value, 5, recognitionType.value)
-    if (signal.aborted) return
-    logs.value = page.content ?? []
-    logTotalPages.value = page.totalPages ?? 0
-    logTotalElements.value = page.totalElements ?? 0
-    logsError.value = ''
-  } catch (error) {
-    if (!signal.aborted) logsError.value = error.response?.data?.detail ?? '저장된 인식 결과를 조회할 수 없습니다.'
-  } finally {
-    if (!signal.aborted) logTimer = setTimeout(() => pollLogs(stop, signal), 5000)
-  }
-}
-
-watch(stopId, () => { logPage.value = 0 })
-watch([stopId, logPage, recognitionType], () => {
-  logController?.abort()
-  clearTimeout(logTimer)
-  logs.value = []
-  logTotalPages.value = 0
-  logTotalElements.value = 0
-  logsError.value = ''
-  const stop = Number(stopId.value)
-  if (!Number.isSafeInteger(stop) || stop <= 0) return
-  logController = new AbortController()
-  void pollLogs(stop, logController.signal)
-}, { immediate: true })
-
-
 async function action(path) {
   busy.value = true
   try {
@@ -192,8 +158,6 @@ async function action(path) {
 
 onBeforeUnmount(() => {
   disconnectStream()
-  logController?.abort()
-  clearTimeout(logTimer)
   cameraController?.abort()
   clearTimeout(cameraTimer)
 })
@@ -266,26 +230,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <PaginationBar v-if="livePages > 0" :page="livePage" :total-pages="livePages" :first="livePage === 0" :last="livePage >= livePages - 1" @change-page="livePage = $event" />
-    </section>
-
-
-    <section class="admin-panel">
-      <h2>저장된 인식 결과</h2>
-      <p v-if="!Number(stopId)">운항 기항지가 선택되면 저장된 결과를 표시합니다.</p>
-      <p v-else-if="!logs.length && !logsError">저장된 결과가 없습니다.</p>
-      <p v-if="logsError" role="alert">{{ logsError }}</p>
-      <div v-for="log in logs" :key="log.id" class="plate-log-card">
-        <PlateCropThumbnail v-if="log.hasCrop" :id="Number(log.id)" />
-        <div v-else class="plate-crop-thumbnail">이미지 없음</div>
-        <div class="plate-log-info">
-          <strong>{{ log.correctedPlateNumber || log.plateNumber || '번호 미확인' }}</strong>
-          <span>카메라 {{ log.cameraId || '—' }} · {{ log.recognizedAt }}</span>
-          <span>{{ log.status }} · 신뢰도 {{ log.ocrConfidence == null ? '—' : (Number(log.ocrConfidence) * 100).toFixed(1) + '%' }}</span>
-        </div>
-      </div>
-      <PaginationBar v-if="logTotalPages > 1" :page="logPage" :total-pages="logTotalPages" :first="logPage === 0" :last="logPage >= logTotalPages - 1" @change-page="logPage = $event" />
-      <p v-if="logTotalElements">총 {{ logTotalElements }}건</p>
-
     </section>
   </div>
 </template>

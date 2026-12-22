@@ -6,7 +6,7 @@
     "guest": "Guest bookings",
     "memberLogin": "Sign in to see your bookings.",
     "guestLookup": "Find a guest booking",
-    "testGuest": "Test booking RW-GUEST-001 · guest@example.test",
+    "testGuest": "Test booking RW-GUEST-001 · guest{'@'}example.test",
     "bookingEmail": "Booking email",
     "sendCode": "Get verification code",
     "code": "Email verification code",

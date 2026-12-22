@@ -4,12 +4,13 @@ import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { listBoardingAlerts } from '../../services/boardingCalls'
 import { createBoardingPoller } from './boardingPoller.js'
+import { presentBoardingAlerts } from './notificationPresentation.js'
 
 import { useRoute } from 'vue-router'
 import { VIcon } from 'vuetify/components'
 import AdminLayout from './AdminLayout.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
-import BoardingCallWorkspace from './BoardingCallWorkspace.vue'
+import FieldBoardingPanel from './FieldBoardingPanel.vue'
 
 import CameraDetectionPreview from './CameraDetectionPreview.vue'
 
@@ -23,10 +24,12 @@ const menu = [
 ]
 
 const notifications = ref([])
+const notificationError = ref('')
 const notificationPoller = createBoardingPoller({
   request: listBoardingAlerts, interval: 10000,
-  onData(data) { notifications.value = Array.isArray(data) ? data.map(a => a.current.plateNumber + " · 기항지 " + a.stopId + " · 현장 확인 대기") : [] },
-  onError() {}, onDenied() { notifications.value = [] },
+  onData(data) { notifications.value = presentBoardingAlerts(data); notificationError.value = '' },
+  onError() { notifications.value = []; notificationError.value = '승선 알림을 불러오지 못했습니다.' },
+  onDenied() { notifications.value = []; notificationError.value = '승선 알림을 조회할 권한이 없습니다.' },
 })
 notificationPoller.start()
 onBeforeUnmount(() => notificationPoller.stop())
@@ -149,12 +152,14 @@ function pending(label) {
     :menu="menu"
     :active="active.id"
     :notifications="notifications"
+    :notification-error="notificationError"
+    notification-source="승선 확인 대상"
 
     :destination="destination"
   >
     <AdminLiveDashboard v-if="isDashboard" kind="field" :destination="destination" />
     <template v-else>
-    <BoardingCallWorkspace v-if="active.id === 'boarding'" />
+    <FieldBoardingPanel v-if="active.id === 'boarding'" :preferred-stop="route.query.stopId" />
     <template v-if="active.id !== 'boarding'">
 
     <div v-if="isDashboard" class="admin-metrics">
@@ -164,9 +169,6 @@ function pending(label) {
         class="admin-panel admin-metric"
         :to="destination(metric.section, metric.filter)"
       >
-        <span class="admin-metric-icon" :class="metric.tone">
-          <VIcon :icon="metric.icon" size="28" aria-hidden="true" />
-        </span>
         <span>{{ metric.label }}<strong>{{ metric.value }}</strong></span>
       </RouterLink>
     </div>

@@ -79,8 +79,8 @@ public class MemberSessions {
     // 일반 및 Google 가입에서 비밀번호·약관 저장을 재사용한다.
     Member register(MemberDtos.Signup request, String verifiedEmail, String googleSubject) {
         validateConsentVersions(request.consents());
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ApiException(ErrorCode.INVALID_SIGNUP);
+        if (!PasswordPolicy.isValid(request.password())) {
+            throw new ApiException(ErrorCode.INVALID_PASSWORD);
         }
         // 신규 가입 값은 생성자로 한 번에 전달한다.
         Member member = new Member(request.loginId().strip(), passwords.encode(request.password()),

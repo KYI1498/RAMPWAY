@@ -16,6 +16,7 @@ import java.util.Optional;
 
 // reservations 영속 데이터에 접근한다.
 public interface ReservationRepository extends JpaRepository<Reservation, Long>, JpaSpecificationExecutor<Reservation> {
+    boolean existsByVoyageId(Long voyageId);
     // 예약에 이미 사용된 AI 판정 ID는 다시 사용할 수 없다.
     @org.springframework.data.jpa.repository.Query(value = """
             select exists (select 1 from reservations where fare_snapshot ->> 'placementPreviewId' = :previewId)

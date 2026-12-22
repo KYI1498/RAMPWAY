@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -36,21 +37,42 @@ public interface PlateLogRepository extends JpaRepository<PlateLog, Long>, JpaSp
     Optional<PlateLog> findByRecognitionSessionId(String sessionId);
 
     @Query("""
-        select p from PlateLog p where p.voyageStopId=:stop and p.recognitionType='LOADING'
-          and p.status='SUCCESS' and p.recognizedAt>=:since
-          and (p.reservationVehicleId=:vehicle or p.reservationVehicleId is null)
-          and upper(replace(replace(coalesce(p.correctedPlateNumber,p.plateNumber),' ',''),'-',''))=:plate
+        select p
+        from PlateLog p
+        where p.voyageStopId = :stop
+          and p.recognitionType = 'LOADING'
+          and p.status = 'SUCCESS'
+          and p.recognizedAt >= :since
+          and (p.reservationVehicleId = :vehicle or p.reservationVehicleId is null)
+          and upper(replace(replace(coalesce(p.correctedPlateNumber, p.plateNumber), ' ', ''), '-', '')) = :plate
         order by p.recognizedAt desc
         """)
-    List<PlateLog> findBoardingRecognitions(long stop,long vehicle,java.time.Instant since,String plate,Pageable page);
+    List<PlateLog> findBoardingRecognitions(
+            @Param("stop") long stop,
+            @Param("vehicle") long vehicle,
+            @Param("since") Instant since,
+            @Param("plate") String plate,
+            Pageable page
+    );
 
     // 기존 선적·하선 API는 인식 로그 ID 없이도 현재 기항지의 같은 차량 로그를 찾을 수 있다.
     @Query("""
-        select p from PlateLog p where p.voyageStopId=:stop and p.recognitionType=:type
-          and p.status='SUCCESS' and p.recognizedAt>=:since
-          and (p.reservationVehicleId=:vehicle or p.reservationVehicleId is null)
-          and upper(replace(replace(coalesce(p.correctedPlateNumber,p.plateNumber),' ',''),'-',''))=:plate
+        select p
+        from PlateLog p
+        where p.voyageStopId = :stop
+          and p.recognitionType = :type
+          and p.status = 'SUCCESS'
+          and p.recognizedAt >= :since
+          and (p.reservationVehicleId = :vehicle or p.reservationVehicleId is null)
+          and upper(replace(replace(coalesce(p.correctedPlateNumber, p.plateNumber), ' ', ''), '-', '')) = :plate
         order by p.recognizedAt desc
         """)
-    List<PlateLog> findTransferRecognitions(long stop,long vehicle,String type,java.time.Instant since,String plate,Pageable page);
+    List<PlateLog> findTransferRecognitions(
+            @Param("stop") long stop,
+            @Param("vehicle") long vehicle,
+            @Param("type") String type,
+            @Param("since") Instant since,
+            @Param("plate") String plate,
+            Pageable page
+    );
 }

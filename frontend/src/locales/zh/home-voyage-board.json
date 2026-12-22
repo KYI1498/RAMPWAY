@@ -16,6 +16,16 @@
     "planned": "根据今天的常规时刻表显示。实时状态尚未确认。",
     "unconfirmed": "待确认",
     "pending": "状态未确认",
-    "allDates": "全部航行日期"
+    "allDates": "全部航行日期",
+    "loadError": "无法加载航班状态。",
+    "statuses": {
+      "scheduled": "计划中",
+      "boarding": "登船中",
+      "sailing": "航行中",
+      "delayed": "延误",
+      "completed": "已完成",
+      "cancelled": "已取消",
+      "unknown": "状态待确认"
+    }
   }
 }

@@ -19,7 +19,7 @@ async def announce(body: Announcement):
     plate = re.sub(r'[\s-]', '', body.plate)
     if not re.fullmatch(r'[0-9가-힣A-Za-z]+', plate):
         raise HTTPException(400, '차량 번호 형식을 확인해 주세요.')
-    text = f'{plate} 차량은 ' + ('다시 승선해 주세요.' if body.reminder else '승선해 주세요.')
+    text = f'차량번호 {plate}님, ' + ('다시 승선해 주세요.' if body.reminder else '승선해 주세요.')
     try:
         import edge_tts
         audio = bytearray()

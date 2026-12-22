@@ -217,11 +217,7 @@ public final class StowageEngineService {
                 deck.path("maxWeightKg").asDouble(),vehicles,input,json);
         if (operation.equals("recommend")) {
             var solution = planner.solve();
-            if (solution == null && !operation.equals("recommend")) {
-                return json.createObjectNode().put("valid", false).put("safe", false)
-                        .put("reason", "NO_VALID_PLAN_FOUND").put("algorithmVersion", "V7.4");
-            }
-            require(solution != null, "NO_VALID_PLAN_FOUND", "현재 탐색에서 해를 찾지 못함");
+            require(solution != null, "NO_VALID_PLAN_FOUND", planner.failureReason());
             var rows = planner.placements(solution);
             require(planner.validate(rows) == null, "ENGINE_WITNESS_FAILED", "Retained plan failed validation.");
             var response = json.createObjectNode();

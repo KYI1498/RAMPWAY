@@ -2,7 +2,8 @@
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, onMounted, ref, watch } from 'vue'
-import { adminList, adminError, dateLabel } from '../../services/adminData'
+import PaginationBar from '../../components/ui/PaginationBar.vue'
+import { adminRequest, adminError, dateLabel } from '../../services/adminData'
 import { downloadAdminCsv } from '../../services/adminCsv'
 import { useRoute } from 'vue-router'
 import { VIcon } from 'vuetify/components'
@@ -13,13 +14,11 @@ import AdminReports from './AdminReports.vue'
 import ResidentReviewPanel from './ResidentReviewPanel.vue'
 import AdminVessels from './AdminVessels.vue'
 import { useAdminReservations } from './adminReservations'
+import { presentPendingRefunds } from './notificationPresentation.js'
 
 const route = useRoute()
 const reservations = useAdminReservations()
-const notifications = computed(() => reservations.refunds
-  .filter(row => row.refund === '처리 대기')
-  .slice(0, 5)
-  .map(row => `환불 처리 대기 · 결제 ${row.paymentId}`))
+const notifications = computed(() => presentPendingRefunds(reservations.refunds).slice(0, 5))
 const menu = [
   { id: 'dashboard', label: '대시보드', icon: 'mdi-view-dashboard-outline' },
   { id: 'voyages', label: '운항 관리', icon: 'mdi-ferry' },
@@ -46,6 +45,11 @@ const tasks = computed(() => [
 const voyages = ref([])
 const accounts = ref([])
 const logs = ref([])
+const listPage = ref(0)
+const listTotalPages = ref(0)
+const listTotal = ref(0)
+const listLoading = ref(false)
+let listRequest = 0
 // 원본 감사 값을 화면에서 읽기 쉬운 이름으로 표시한다.
 function auditAction(action) {
   return ({ STATUS_CHANGED: '상태 변경', ROLE_CHANGED: '권한 변경', CREATED: '등록',
@@ -74,27 +78,7 @@ function auditDetail(row) {
   return before && after ? `${before} → ${after}` : after || before || '—'
 }
 const loadError = ref('')
-const roles = computed(() => [...new Set(accounts.value.map(account => account.role))])
-onMounted(async () => {
-  await reservations.load()
-  const results = await Promise.allSettled([
-    adminList('/voyages', { view: 'CATALOG' }), adminList('/managers'), adminList('/access-audits'),
-  ])
-  if (results[0].status === 'fulfilled') voyages.value = results[0].value.map(r => ({
-    ...r, id: String(r.id ?? r.voyageId), time: r.scheduledDepartureAt ?? '—',
-    route: r.voyageNumber ?? '—', ship: r.vesselName ?? '—', bookings: '—', status: r.status,
-  }))
-  if (results[1].status === 'fulfilled') accounts.value = results[1].value.map(r => ({
-    ...r, id: String(r.id), assignment: '—', date: '—',
-    role: ({ ADMIN: '사이트 관리자', FIELD_MANAGER: '현장 관리자', VESSEL_MANAGER: '선박 관리자', SUPER_ADMIN: '최고 관리자' })[r.role] ?? r.role,
-    status: ({ ACTIVE: '정상', SUSPENDED: '정지' })[r.status] ?? r.status,
-  }))
-  if (results[2].status === 'fulfilled') logs.value = results[2].value.map(r => ({
-    ...r, id: String(r.id), account: String(r.targetMemberId), date: auditTime(r.createdAt),
-    actor: `관리자 #${r.actorId}`, type: auditAction(r.action), detail: auditDetail(r),
-  }))
-  loadError.value = results.filter(r => r.status === 'rejected').map(r => adminError(r.reason)).join(' · ')
-})
+const roles = ['사이트 관리자', '현장 관리자', '선박 관리자', '최고 관리자']
 const voyageColumns = [['time', '출항'], ['route', '항로'], ['ship', '선박'], ['bookings', '예매'], ['status', '상태']]
 const auditColumns = [['date', '일시'], ['actor', '관리자'], ['type', '작업 유형'], ['detail', '내용']]
 const pages = computed(() => ({
@@ -108,8 +92,8 @@ const pages = computed(() => ({
   },
   accounts: {
     title: '관리자 목록',
-    filter: '담당 범위',
-    field: 'assignment',
+    filter: '관리자 역할',
+    field: 'role',
     columns: [['id', '관리자 ID'], ['name', '이름'], ['role', '역할'], ['assignment', '담당 범위'], ['status', '상태'], ['date', '최근 접속']],
     rows: accounts.value,
   },
@@ -120,11 +104,14 @@ const page = computed(() => pages.value[active.value.id])
 const keyword = ref('')
 const appliedKeyword = ref('')
 const filter = ref('')
-const roleFilter = ref('')
 const selectedId = ref('')
 const feedback = ref('')
 const options = computed(() => page.value
-  ? [...new Set(page.value.rows.map(row => row[page.value.field]))]
+  ? active.value.id === 'voyages'
+    ? ['SCHEDULED', 'BOARDING', 'SAILING', 'DELAYED', 'COMPLETED', 'CANCELLED']
+    : active.value.id === 'accounts'
+      ? roles
+      : [...new Set(page.value.rows.map(row => row[page.value.field]).filter(Boolean))]
   : [])
 const rows = computed(() => {
   if (!page.value) return []
@@ -132,7 +119,6 @@ const rows = computed(() => {
 
   return page.value.rows.filter(row => (
     (!filter.value || row[page.value.field] === filter.value)
-    && (!roleFilter.value || row.role === roleFilter.value)
     && Object.values(row).some(value => String(value).toLowerCase().includes(term))
   ))
 })
@@ -149,11 +135,83 @@ watch([() => active.value.id, () => route.query.filter, () => route.query.search
   filter.value = options.value.includes(value) ? value : ''
   keyword.value = typeof search === 'string' ? search : ''
   appliedKeyword.value = keyword.value
-  roleFilter.value = ''
   selectedId.value = ''
   feedback.value = ''
 }, { immediate: true })
 watch(() => selected.value?.id, () => { feedback.value = '' })
+
+const listSize = 10
+const managerRoleValues = {
+  '사이트 관리자': 'ADMIN', '현장 관리자': 'FIELD_MANAGER', '선박 관리자': 'VESSEL_MANAGER', '최고 관리자': 'SUPER_ADMIN',
+}
+const auditActionValues = { '상태 변경': 'STATUS_CHANGED', '권한 변경': 'ROLE_CHANGED', 등록: 'CREATED', 수정: 'UPDATED', 삭제: 'DELETED' }
+const refundStatusValues = { '처리 대기': 'REQUESTED', '처리 중': 'PROCESSING', '환불 완료': 'COMPLETED', '처리 실패': 'FAILED', 반려: 'REJECTED' }
+
+async function loadPage(target = 0) {
+  const section = active.value.id
+  if (!['voyages', 'accounts', 'audit', 'payments'].includes(section)) return
+  const request = ++listRequest
+  listLoading.value = true
+  loadError.value = ''
+  try {
+    const params = { page: target, size: listSize }
+    let path = ''
+    if (section === 'voyages') {
+      path = '/voyages'
+      if (filter.value) params.status = filter.value
+      if (appliedKeyword.value.trim()) params.keyword = appliedKeyword.value.trim()
+    } else if (section === 'accounts') {
+      path = '/managers'
+      if (filter.value) params.role = managerRoleValues[filter.value] ?? filter.value
+      if (appliedKeyword.value.trim()) params.keyword = appliedKeyword.value.trim()
+    } else if (section === 'audit') {
+      path = '/access-audits'
+      if (filter.value) params.action = auditActionValues[filter.value] ?? filter.value
+    } else {
+      path = '/refunds'
+      if (filter.value) params.status = refundStatusValues[filter.value] ?? filter.value
+    }
+    const result = section === 'payments'
+      ? await reservations.loadRefunds(target, params.status ? { status: params.status } : {})
+      : await adminRequest('get', path, { params })
+    if (request !== listRequest) return
+    const content = result.content ?? []
+    if (section === 'voyages') voyages.value = content.map(row => ({
+      ...row, id: String(row.voyageId), time: row.scheduledDepartureAt ?? '—',
+      route: row.voyageNumber ?? '—', ship: row.vesselName ?? '—', bookings: '—', status: row.status,
+    }))
+    if (section === 'accounts') accounts.value = content.map(row => ({
+      ...row, id: String(row.id), assignment: '—', date: '—',
+      role: managerRoleValues[row.role] ? Object.keys(managerRoleValues).find(label => managerRoleValues[label] === row.role) : row.role,
+      status: ({ ACTIVE: '정상', SUSPENDED: '정지' })[row.status] ?? row.status,
+    }))
+    if (section === 'audit') logs.value = content.map(row => ({
+      ...row, id: String(row.id), account: String(row.targetMemberId), date: auditTime(row.createdAt),
+      actor: `관리자 #${row.actorId}`, type: auditAction(row.action), detail: auditDetail(row),
+    }))
+    // 환불 조회는 공용 예약 저장소가 현재 서버 페이지와 집계를 보관한다.
+    listPage.value = result.page ?? target
+    listTotalPages.value = result.totalPages ?? 0
+    listTotal.value = result.totalElements ?? 0
+  } catch (failure) {
+    if (request === listRequest) loadError.value = adminError(failure)
+  } finally {
+    if (request === listRequest) listLoading.value = false
+  }
+}
+
+watch([() => active.value.id, filter, appliedKeyword], () => {
+  if (['voyages', 'accounts', 'audit', 'payments'].includes(active.value.id)) void loadPage(0)
+})
+onMounted(() => {
+  void reservations.load()
+  void adminRequest('get', '/access-audits', { params: { page: 0, size: 5 } })
+    .then(result => { logs.value = (result.content ?? []).map(row => ({
+      ...row, id: String(row.id), account: String(row.targetMemberId), date: auditTime(row.createdAt),
+      actor: `관리자 #${row.actorId}`, type: auditAction(row.action), detail: auditDetail(row),
+    })) })
+    .catch(() => { logs.value = [] })
+})
 
 function destination(section, value, search) {
   return {
@@ -191,6 +249,8 @@ function exportCsv() {
     :menu="menu.filter(item => item.id !== 'reservations')"
     :active="active.id"
     :notifications="notifications"
+    :notification-error="reservations.refundError ? '환불 대기 목록을 불러오지 못했습니다.' : ''"
+    notification-source="조회된 환불 대기 · 최대 5건"
     :destination="destination"
   >
     <AdminLiveDashboard v-if="active.id === 'dashboard'" kind="super" :destination="destination" />
@@ -198,7 +258,6 @@ function exportCsv() {
     <template v-if="active.id === 'dashboard'">
       <div class="admin-metrics">
         <RouterLink v-for="metric in metrics" :key="metric.label" class="admin-panel admin-metric" :to="destination(metric.section, metric.filter)">
-          <span class="admin-metric-icon" :class="metric.tone"><VIcon :icon="metric.icon" size="28" aria-hidden="true" /></span>
           <span>{{ metric.label }}<strong>{{ metric.value }}</strong></span>
         </RouterLink>
       </div>
@@ -262,11 +321,6 @@ function exportCsv() {
       <div class="admin-panel admin-filters">
         <UiSearchBar v-model="keyword" class="admin-search" :placeholder="isAccounts ? '관리자명 또는 계정' : '목록에서 검색'"
           @search="appliedKeyword = keyword" />
-        <label v-if="isAccounts">
-          역할
-          <UiDropdown v-model="roleFilter" :label="roleFilter || '전체 역할'"
-            :options="[{ label: '전체 역할', value: '' }, ...roles.map(value => ({ label: value, value }))]" />
-        </label>
         <label>
           {{ page.filter }}
           <UiDropdown v-model="filter" :label="filter || '전체'"
@@ -281,7 +335,7 @@ function exportCsv() {
       <div class="admin-section-grid" :class="{ 'admin-with-detail': hasDetail && selected }">
         <section class="admin-panel">
           <div class="admin-panel-heading">
-            <h2>{{ page.title }} <small>{{ rows.length }}건</small></h2>
+          <h2>{{ page.title }} <small>{{ listTotal.toLocaleString('ko-KR') }}건</small></h2>
             <button class="admin-outline" :disabled="!rows.length" @click="exportCsv">CSV 다운로드</button>
           </div>
           <div class="admin-table-scroll">
@@ -301,6 +355,15 @@ function exportCsv() {
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            v-if="listTotalPages > 1"
+            class="super-list-pagination"
+            :page="listPage"
+            :total-pages="listTotalPages"
+            :first="listPage === 0"
+            :last="listPage + 1 >= listTotalPages || listLoading"
+            @change-page="loadPage"
+          />
         </section>
         <section v-if="hasDetail && selected" class="admin-panel admin-detail">
           <h2>{{ isAccounts ? '계정 상세 정보' : '결제·환불 상세' }}</h2>

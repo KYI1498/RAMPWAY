@@ -71,7 +71,10 @@ public class PlateRecognitionService {
 
     // 기존 plate_logs에서 관리자 응답에 정의된 인식 필드만 선택하여 반환한다.
     public Map<String, Object> detail(long id) {
-        var log = require(id);
+        return detail(require(id));
+    }
+
+    private Map<String, Object> detail(PlateLog log) {
         var node = json.view(log);
         Map<String, Object> result = new LinkedHashMap<>();
         for (String field :
@@ -145,7 +148,7 @@ public class PlateRecognitionService {
                                         page,
                                         size,
                                         Sort.by(Sort.Direction.DESC, "recognizedAt", "id")))
-                        .map(l -> detail(l.getId())));
+                        .map(this::detail));
     }
 
     // 원본 인식 결과와 수동 보정 여부를 함께 반영하여 모니터링 건수를 계산한다.
@@ -159,7 +162,7 @@ public class PlateRecognitionService {
                         .filter(l -> "SUCCESS".equals(l.getStatus()) || l.getCorrectedAt() != null)
                         .count(),
                 "retried",
-                all.stream().filter(l -> l.getRetryCount() > 0).count(),
+                all.stream().filter(l -> l.getRetryCount() != null && l.getRetryCount() > 0).count(),
                 "recaptureRequired",
                 all.stream()
                         .filter(

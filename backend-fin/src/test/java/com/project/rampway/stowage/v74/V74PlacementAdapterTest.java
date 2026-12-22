@@ -1,6 +1,7 @@
 package com.project.rampway.stowage.v74;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.project.rampway.common.exception.AdminRequestException;
@@ -101,6 +102,17 @@ class V74PlacementAdapterTest {
         layout.set("ramps",json.readTree("[{\"id\":\"BOW_RAMP\",\"z_mm\":0,\"x_center_mm\":0}]"));
         layout.set("areas",json.readTree("{\"usable_parking_area_mm2\":477240000,\"bow_parking_area_mm2\":272832000,\"stern_parking_area_mm2\":204408000}"));
         assertDoesNotThrow(() -> adapter.verifyNativeCentered(input));
+        var vehicles = (tools.jackson.databind.node.ArrayNode) input.path("vehicles");
+        vehicles.addObject().put("vehicleModelId", 6).put("lengthMm", 12610).put("widthMm", 2490).put("heightMm", 2870);
+        var truck = vehicles.addObject().put("vehicleModelId", 7).put("lengthMm", 12630).put("widthMm", 2495).put("heightMm", 2980);
+        assertDoesNotThrow(() -> adapter.verifyNativeCentered(input));
+        truck.put("heightMm", 2981);
+        assertEquals("VEHICLE_MODEL_DIMENSIONS_MISMATCH",
+                assertThrows(AdminRequestException.class, () -> adapter.verifyNativeCentered(input)).code());
+        truck.put("heightMm", 2980).put("vehicleModelId", 999);
+        assertEquals("UNMAPPED_VEHICLE_TYPE",
+                assertThrows(AdminRequestException.class, () -> adapter.verifyNativeCentered(input)).code());
+        vehicles.removeAll();
         ((tools.jackson.databind.node.ObjectNode)layout.path("height_zones").get(1)).put("z_min_mm",30121);
         assertThrows(AdminRequestException.class, () -> adapter.verifyNativeCentered(input));
     }

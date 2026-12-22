@@ -6,7 +6,7 @@
     "guest": "ゲスト予約",
     "memberLogin": "会員予約を見るにはログインしてください。",
     "guestLookup": "ゲスト予約照会",
-    "testGuest": "テスト予約番号 RW-GUEST-001 · guest@example.test",
+    "testGuest": "テスト予約番号 RW-GUEST-001 · guest{'@'}example.test",
     "bookingEmail": "予約時のメールアドレス",
     "sendCode": "認証コードを取得",
     "code": "メール認証コード",

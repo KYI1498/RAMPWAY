@@ -6,7 +6,7 @@
     "guest": "访客预订",
     "memberLogin": "请登录查看会员预订。",
     "guestLookup": "查询访客预订",
-    "testGuest": "测试预订号 RW-GUEST-001 · guest@example.test",
+    "testGuest": "测试预订号 RW-GUEST-001 · guest{'@'}example.test",
     "bookingEmail": "预订邮箱",
     "sendCode": "获取验证码",
     "code": "电子邮件验证码",
