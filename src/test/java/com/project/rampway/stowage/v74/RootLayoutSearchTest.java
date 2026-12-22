@@ -1,0 +1,41 @@
+package com.project.rampway.stowage.v74;
+
+import org.junit.jupiter.api.Test;
+import java.util.*;
+import com.project.rampway.stowage.v74.StowageEngine.Vehicle;
+import static org.junit.jupiter.api.Assertions.*;
+
+class RootLayoutSearchTest {
+    private static ReservationWitness.Fixture fixture(List<Vehicle> vehicles) {
+        var visits=new ArrayList<MultiStopPlanner.Stop>();
+        visits.add(new MultiStopPlanner.Stop(0,"board",vehicles));
+        for(int i=1;i<=4;i++)visits.add(new MultiStopPlanner.Stop(i,"stop"+i,List.of()));
+        return new ReservationWitness.Fixture("synthetic",0,"V74","STERN_40",visits,MultiStopPlanner.State.empty());
+    }
+    @Test void fourVehiclesKeepSafetyAndImproveBalance() {
+        var vehicles=new ArrayList<Vehicle>();
+        for(int i=0;i<4;i++)vehicles.add(new Vehicle(i+1,VehicleType.MEDIUM,PriorityType.GENERAL,
+                5460,1900,1495,2200,0,1));
+        var fixture=fixture(vehicles);
+        var result=RootLayoutSearch.search(fixture,LegPlanner.grid(3,4,24000,0),vehicles);
+        assertNotNull(result.schedule());
+        FreeSpaceVoyage.verifyReplay(fixture,result.schedule(),result.proof());
+        assertEquals(4,result.schedule().frames().getFirst().cars().size());
+        assertTrue(ZonePlan.value(result.schedule()).score().peak()<0.0060600507);
+    }
+    @Test void sixteenVehiclesAreReplannedFromEmptyDeck() {
+        var vehicles=new ArrayList<Vehicle>();
+        vehicles.add(new Vehicle(1,VehicleType.TRUCK_5T,PriorityType.GENERAL,8660,2420,2660,5530,0,2));
+        vehicles.add(new Vehicle(2,VehicleType.TRUCK_1T,PriorityType.GENERAL,5135,1740,1970,1805,0,3));
+        vehicles.add(new Vehicle(3,VehicleType.MEDIUM,PriorityType.GENERAL,5460,1900,1495,2000,0,4));
+        vehicles.add(new Vehicle(4,VehicleType.TRUCK_1T,PriorityType.GENERAL,5135,1740,1970,1805,0,1));
+        for(int i=5;i<=16;i++)vehicles.add(new Vehicle(i,VehicleType.MEDIUM,PriorityType.GENERAL,
+                5460,1900,1495,1900,0,1));
+        var fixture=fixture(vehicles);
+        var result=RootLayoutSearch.search(fixture,LegPlanner.grid(3,4,24000,0),vehicles);
+        assertNotNull(result.schedule(),"현재 탐색에서 해를 찾지 못함");
+        FreeSpaceVoyage.verifyReplay(fixture,result.schedule(),result.proof());
+        assertEquals(16,result.schedule().frames().getFirst().cars().size());
+        assertEquals(16,result.proof().events().stream().filter(e->e.entering()).count());
+    }
+}
