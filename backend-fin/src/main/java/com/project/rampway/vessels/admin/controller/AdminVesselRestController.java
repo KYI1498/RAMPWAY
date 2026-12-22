@@ -37,7 +37,7 @@ public class AdminVesselRestController {
             @RequestParam(defaultValue = "0")
             @Min(0) int page,
 
-            @RequestParam(defaultValue = "20")
+            @RequestParam(defaultValue = "10")
             @Min(1) @Max(100) int size
     ) {
         return ResponseEntity.ok(
@@ -81,7 +81,7 @@ public class AdminVesselRestController {
             @RequestParam(defaultValue = "0")
             @Min(0) int page,
 
-            @RequestParam(defaultValue = "20")
+            @RequestParam(defaultValue = "10")
             @Min(1) @Max(100) int size,
 
             Principal actor

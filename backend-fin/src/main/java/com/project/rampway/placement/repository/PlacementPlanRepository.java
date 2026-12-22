@@ -21,6 +21,10 @@ public interface PlacementPlanRepository extends JpaRepository<PlacementPlan, Lo
     @Query("select e from PlacementPlan e where e.id = :id")
     Optional<PlacementPlan> findByIdForUpdate(@Param("id") Long id);
 
+    long countByVoyageStopIdAndExecutionModeNot(Long stop, String mode);
+
+    Page<PlacementPlan> findByVoyageStopIdAndExecutionModeNot(Long stop, String mode, Pageable page);
+
     List<PlacementPlan> findByVoyageStopId(Long voyageStopId);
 
     Page<PlacementPlan> findByVoyageStopId(Long voyageStopId, Pageable page);

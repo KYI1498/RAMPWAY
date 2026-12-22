@@ -724,6 +724,12 @@ export function getVehicleModelKeyById(vehicleModelId) {
 //
 // modelKey와 vehicleModelId는 프론트엔드 내부 함수의 인자이며,
 // 백엔드 API의 실제 응답 필드명을 확정한 것이 아니다.
+// 검증된 우대 자격이 있는 화물차에만 화면용 택배 차체를 선택한다.
+export function isWhitelistCargoDisplay(vehicle = {}) {
+  const type = String(vehicle.vehicleType ?? vehicle.vehicle_type ?? vehicle.type ?? '').toUpperCase()
+  return vehicle.displayWhitelistEligible === true && /^(TRUCK|CARGO|FREIGHT)(_|$)/.test(type)
+}
+
 export function resolveVehicleModel({
   modelKey = null,
   vehicleModelId = null,

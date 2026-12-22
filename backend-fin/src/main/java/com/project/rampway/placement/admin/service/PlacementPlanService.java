@@ -52,13 +52,13 @@ public class PlacementPlanService {
 
     // 기항지 배치안 수를 조회한다.
     public long countByStopId(long stop) {
-        return plans.count((r, q, cb) -> cb.equal(r.get("voyageStopId"), stop));
+        return plans.countByVoyageStopIdAndExecutionModeNot(stop, "VIRTUAL");
     }
 
     // 배치안을 버전 내림차순으로 조회하며 입력 스냅샷을 제외한다.
     public List<JsonNode> findPageByStopId(long stop, int page, int size) {
-        return plans.findByVoyageStopId(
-                        stop,
+        return plans.findByVoyageStopIdAndExecutionModeNot(
+                        stop, "VIRTUAL",
                         org.springframework.data.domain.PageRequest.of(
                                 page,
                                 size,
@@ -176,7 +176,7 @@ public class PlacementPlanService {
             Integer rank,
             String mode,
             JsonNode input,
-            long actor) {
+            Long actor) {
         var p = PlacementPlan.createForAdmin();
         p.setVoyageStopId(stop);
         p.setVoyageId(voyage);
@@ -188,7 +188,7 @@ public class PlacementPlanService {
                                 .orElse(0)
                         + 1);
         p.setPreviousPlanId(parent);
-        p.setPlanType(job == null ? "MANUAL" : "AUTO");
+        p.setPlanType(job == null && !"VIRTUAL".equals(mode) ? "MANUAL" : "AUTO");
         p.setJobId(job);
         p.setCandidateRank(rank == null ? null : rank.shortValue());
         p.setExecutionMode(mode);

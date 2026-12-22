@@ -1,6 +1,7 @@
 <script setup>
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import VoyageOperationsPanel from './VoyageOperationsPanel.vue'
+import BoardingCallPanel from './BoardingCallPanel.vue'
 import { nextTick } from 'vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
@@ -15,6 +16,7 @@ import {
   approvePlacementPlan, createPlacementRevision, getPlacementPlan, validatePlacementPlan, operateVesselRamp,
   getVesselAdminSummary, getVesselVoyageDetail, createVesselPlacementJob, getVesselPlacementJobResult, getVesselPlacementJobStatus,
   getVesselPlacementInput, getVesselPlacementPlanDetail, getVesselPlacementPlans, getVesselPlacementScene,
+  getVesselWhitelistSpace,
 } from '../../services/adminVesselScene'
 import { comparePlacementVehicleInputs } from './placementInputComparison.js'
 import { watchPlacementScene } from './placementSceneLoader.js'
@@ -130,6 +132,9 @@ const searchingPlacement = ref(false)
 const refreshingScene = ref(false)
 const reloadPlanComparison = ref(0)
 const liveScene = ref(null)
+const whitelistSpace = ref(null)
+const whitelistSpaceLoading = ref(false)
+const whitelistSpaceError = ref('')
 const loadedSceneStopId = ref(null)
 const livePlanDetail = ref(null)
 const deckId = ref(null)
@@ -148,6 +153,16 @@ const operationsPanel = ref(null)
 function processDemoVehicle(id, flow, playback) {
   return operationsPanel.value?.processDemoVehicle(id, flow, playback) ?? false
 }
+
+const formatSquareMeters = areaMm2 => new Intl.NumberFormat('ko-KR', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2,
+}).format(Number(areaMm2 ?? 0) / 1_000_000)
+const formatPolicyPercent = value => `${Number(value ?? 0).toFixed(2)}%`
+const formatReleaseTime = value => value
+  ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
+  : '—'
+const whitelistUsageBarWidth = computed(() => Math.min(100, Math.max(0,
+  Number(whitelistSpace.value?.usedOfAllocationPercent ?? 0))))
 
 function openDemoScene() {
   const result = createPlacementPlayback({
@@ -422,6 +437,53 @@ function runPlacement() {
   })
 }
 
+function clearVoyageQuery(date) {
+  const query = { ...route.query, date }
+  for (const key of ['voyageId', 'stopId', 'planId', 'sceneView', 'preview']) delete query[key]
+  if (Object.keys(query).some(key => query[key] !== route.query[key])
+      || Object.keys(route.query).some(key => !(key in query))) {
+    void router.replace({ query })
+  }
+}
+
+function resetVoyageSelection() {
+  loadingVoyages.value = true
+  liveVoyages.value = []
+  liveStops.value = []
+  departure.value = ''
+  voyageId.value = null
+  stopId.value = null
+  selectedPlanId.value = null
+  selectedPlanStopId.value = null
+  placementPlans.value = []
+  liveScene.value = null
+  livePlanDetail.value = null
+  loadedSceneStopId.value = null
+  deckId.value = null
+  selectedId.value = ''
+  showDemoScene.value = false
+  demoScene.value = null
+  sceneMode.value = 'auto'
+}
+
+function changeVoyageDate(event) {
+  const date = event.target.value
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date === voyageDate.value) return
+  preferredVoyageId = null
+  resetVoyageSelection()
+  voyageDate.value = date
+  clearVoyageQuery(date)
+}
+
+// Handle browser history and links that change the date without remounting.
+watch(() => route.query.date, date => {
+  if (!isLoadingPage.value || typeof date !== 'string'
+      || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date === voyageDate.value) return
+  preferredVoyageId = validId(route.query.voyageId)
+  resetVoyageSelection()
+  voyageDate.value = date
+})
+
 async function replanCurrentStop(id) {
   await nextTick()
   if (String(stopId.value) !== String(id) || historicalStop.value || liveScene.value?.rampFinalized) return
@@ -473,20 +535,28 @@ watch([needsCameraSchedule, signedIn, voyageDate], async ([loading, authenticate
       return
     }
     const first = await getVesselAdminSummary(date, 0, request.signal)
+    if (first.date !== date) throw new Error('조회 날짜와 항차 응답 날짜가 일치하지 않습니다.')
     const rows = [...(first.voyages ?? [])]
     for (let page = 1; page < (first.totalPages ?? 0); page++) {
       const next = await getVesselAdminSummary(date, page, request.signal)
+      if (next.date !== date) throw new Error('조회 날짜와 항차 응답 날짜가 일치하지 않습니다.')
       rows.push(...(next.voyages ?? []))
     }
     if (request.signal.aborted) return
     liveVoyages.value = rows
+    if (!rows.length) {
+      selectedPlanId.value = null
+      selectedPlanStopId.value = null
+      clearVoyageQuery(date)
+      return
+    }
     const linkedVoyage = preferredVoyageId == null ? null
       : rows.find(row => Number(row.voyageId) === preferredVoyageId)
     departure.value = linkedVoyage ? timeOf(linkedVoyage) : (departureOptions.value[0] ?? '')
     voyageId.value = linkedVoyage ? Number(linkedVoyage.voyageId) : Number(voyageOptions.value[0]?.voyageId) || null
   } catch (error) {
     if (!request.signal.aborted) {
-      scheduleError.value = error.response?.data?.detail ?? '담당 항차를 불러오지 못했습니다.'
+      scheduleError.value = error.response?.data?.detail ?? error.message ?? '담당 항차를 불러오지 못했습니다.'
     }
   } finally {
     if (!request.signal.aborted) loadingVoyages.value = false
@@ -581,6 +651,26 @@ watch([isLoadingPage, signedIn, stopId], async ([loading, authenticated, id], _,
     plansLoadedStopId.value = id
   } catch (error) {
     if (!request.signal.aborted) showSceneError(error)
+  }
+}, { immediate: true })
+
+watch([isLoadingPage, signedIn, stopId, showDemoScene], async ([loading, authenticated, id, demo], _, onCleanup) => {
+  whitelistSpace.value = null
+  whitelistSpaceError.value = ''
+  whitelistSpaceLoading.value = false
+  if (!loading || !authenticated || !id || demo) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  whitelistSpaceLoading.value = true
+  try {
+    const response = await getVesselWhitelistSpace(id, request.signal)
+    if (!request.signal.aborted && Number(stopId.value) === Number(id)) whitelistSpace.value = response
+  } catch (error) {
+    if (!request.signal.aborted && Number(stopId.value) === Number(id)) {
+      whitelistSpaceError.value = error.response?.data?.message ?? '화이트리스트 면적 현황을 불러오지 못했습니다.'
+    }
+  } finally {
+    if (!request.signal.aborted && Number(stopId.value) === Number(id)) whitelistSpaceLoading.value = false
   }
 }, { immediate: true })
 
@@ -822,7 +912,7 @@ async function approvePlacement() {
 
           <label>날짜
             <input type="date" class="rw-select" :value="voyageDate" :disabled="creatingPlacement"
-              @change="preferredVoyageId = null; voyageDate = $event.target.value || voyageDate">
+              @change="changeVoyageDate">
           </label>
           <label>운항시간 (한국 시간)
             <UiDropdown :model-value="departure" :disabled="creatingPlacement || loadingVoyages || !departureOptions.length"
@@ -845,10 +935,39 @@ async function approvePlacement() {
           </button>
           </div>
         </div>
+        <section v-if="!showDemoScene && signedIn && stopId" class="admin-panel whitelist-allocation-panel"
+          aria-label="기항지 출항 구간 화이트리스트 면적 현황">
+          <div class="admin-panel-heading"><h2>기항지 출항 구간 화이트리스트 면적 현황</h2></div>
+          <p class="whitelist-allocation-note">
+            예약 정책의 논리적 우대량이며, 실제 WHITELIST 배정과 승선 차량을 사용량에 포함하고 일반 배정은 중복 산정하지 않습니다. 갑판의 고정 물리 구역이 아닙니다.
+          </p>
+          <p v-if="whitelistSpaceLoading" class="whitelist-allocation-state" role="status">면적 현황 조회 중</p>
+          <p v-else-if="whitelistSpaceError" class="whitelist-allocation-state" role="alert">{{ whitelistSpaceError }}</p>
+          <p v-else-if="whitelistSpace && !whitelistSpace.hasOutboundSegment" class="whitelist-allocation-state">
+            {{ whitelistSpace.portName }} 기항지에서 출항하는 구간이 없습니다.
+          </p>
+          <template v-else-if="whitelistSpace">
+            <dl class="whitelist-allocation-values">
+              <div><dt>전체 적재 가능 면적</dt><dd>{{ formatSquareMeters(whitelistSpace.totalUsableAreaMm2) }}㎡</dd></div>
+              <div><dt>화이트리스트 확보량</dt><dd>{{ formatSquareMeters(whitelistSpace.allocatedAreaMm2) }}㎡ · {{ formatPolicyPercent(whitelistSpace.allocatedRatioPercent) }}</dd></div>
+              <div><dt>우대 공간 사용량</dt><dd>{{ formatSquareMeters(whitelistSpace.usedAreaMm2) }}㎡ · 확보량의 {{ formatPolicyPercent(whitelistSpace.usedOfAllocationPercent) }}</dd></div>
+              <div><dt>잔여 보호량</dt><dd>{{ formatSquareMeters(whitelistSpace.protectedRemainingAreaMm2) }}㎡ · 확보량의 {{ formatPolicyPercent(whitelistSpace.protectedRemainingPercent) }}</dd></div>
+            </dl>
+            <div class="whitelist-allocation-meter" role="img"
+              :aria-label="`우대 공간 확보량 대비 사용량 ${formatPolicyPercent(whitelistSpace.usedOfAllocationPercent)}`">
+              <span :style="{ width: `${whitelistUsageBarWidth}%` }"></span>
+            </div>
+            <p v-if="whitelistSpace.released" class="whitelist-allocation-release" role="status">
+              미사용 화이트리스트 면적이 일반 공간에 해제됨 · {{ formatSquareMeters(whitelistSpace.releasedUnusedAreaMm2) }}㎡ · 확보량의 {{ formatPolicyPercent(whitelistSpace.releasedUnusedPercent) }} · {{ formatReleaseTime(whitelistSpace.releasedAt) }}
+            </p>
+            <p v-else class="whitelist-allocation-release">미사용 확보량은 화이트리스트 우대 예약을 위해 보호 중입니다.</p>
+          </template>
+        </section>
         <VoyageOperationsPanel ref="operationsPanel" v-if="!showDemoScene && voyageId"
           :voyage-id="Number(voyageId)" :stop-id="stopId == null ? null : Number(stopId)"
           :stops="liveStops" :vehicles="liveScene?.vehicles ?? []" :plan="livePlanDetail"
           :scene-ready="!loadingScene && String(loadedSceneStopId) === String(stopId) && !!liveScene"
+          :plan-ready="plansLoadedStopId === stopId && (!selectedPlanId || String(livePlanDetail?.id) === String(selectedPlanId))"
           :ramp-open="operationalRampOpen && liveScene?.rampState === 'OPEN'"
           :ramp-finalized="liveScene?.rampFinalized === true"
           :on-ramp="operateCurrentRamp"
@@ -860,6 +979,8 @@ async function approvePlacement() {
           @generate-placement="runPlacement()"
           @approve-plan="approvePlacement"
           @progress="operationProgress = $event" />
+        <p v-if="!showDemoScene && signedIn && voyageDate && !loadingVoyages && !scheduleError && !liveVoyages.length"
+          class="admin-panel" role="status">운항 없음 · 차량 0대</p>
         <p v-if="!showDemoScene && scheduleError" class="admin-panel" role="alert">{{ scheduleError }}</p>
         <p v-if="!showDemoScene && placementRunError" role="alert">{{ placementRunError.includes('Placement plans for a departed or closed stop')
           ? '종료된 기항지의 배치안은 변경할 수 없습니다.' : placementRunError }}</p>
@@ -1010,6 +1131,7 @@ async function approvePlacement() {
           </label>
           <p v-if="scheduleError" role="alert">{{ scheduleError }}</p>
         </div>
+        <BoardingCallPanel v-if="isBoarding && stopId" :stop-id="stopId" />
         <LivePlatePanel :key="isBoarding ? 'boarding' : 'unloading'" :mode="isBoarding ? 'boarding' : 'unloading'"
           :voyage-stop-id="stopId" />
       </template>

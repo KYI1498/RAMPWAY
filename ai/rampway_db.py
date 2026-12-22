@@ -1,6 +1,7 @@
 """번호판 이벤트 저장. 예약 매칭은 예비 판단이며 최종 처리 권한은 백엔드에 있다."""
 import json
 import queue
+import re
 import threading
 from datetime import datetime, timezone
 
@@ -32,6 +33,23 @@ class PlateDatabase:
         c = self.context
         with self.connect() as conn:
             with conn.cursor() as cur:
+                # 동일 운항/기항지/업무의 번호판은 기존 판독 기록 한 건을 유지한다.
+                # 문자열이 없는 판독은 같은 차량이라고 단정할 수 없어 중복 비교하지 않는다.
+                plate = re.sub(r'[\s-]+', '', event['analysis']['plate_number'] or '').upper()
+                if plate:
+                    key = json.dumps(['rampway.plate_logs', c['voyage_id'], c['voyage_stop_id'],
+                                      c['recognition_type'], plate], ensure_ascii=False)
+                    # 같은 키를 여러 AI 작업이 동시에 제출해도 조회와 INSERT가 겹치지 않도록 한다.
+                    cur.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))', (key,))
+                    cur.execute('''SELECT id FROM public.plate_logs
+                        WHERE voyage_id=%s AND voyage_stop_id=%s AND recognition_type=%s
+                          AND regexp_replace(upper(COALESCE(NULLIF(corrected_plate_number, ''), plate_number)),
+                                             '[[:space:]-]+', '', 'g')=%s
+                        ORDER BY id LIMIT 1''',
+                                (c['voyage_id'], c['voyage_stop_id'], c['recognition_type'], plate))
+                    existing = cur.fetchone()
+                    if existing is not None:
+                        return {'status': 'DUPLICATE', 'inserted': False, 'existing_log_id': existing[0]}
                 # 일치 여부는 예비 검사: 최종 상태·운항 규칙은 백엔드가 다시 검증한다.
                 matches = []
                 if event['status'] == 'confirmed' and event['analysis']['plate_number']:
@@ -63,6 +81,8 @@ class PlateDatabase:
                      json.dumps(reasons,ensure_ascii=False),event['duration_ms'],crop_jpeg,'image/jpeg' if crop_jpeg else None,
                      matches[0][0] if status=='SUCCESS' else None,datetime.now(timezone.utc) if status=='SUCCESS' else None))
                 inserted = cur.fetchone()
+                if inserted is None:
+                    return {'status': 'DUPLICATE', 'inserted': False}
         return {'status': status, 'matched_candidate': bool(len(matches)==1), 'reasons': reasons,
                 'inserted': bool(inserted)}
 

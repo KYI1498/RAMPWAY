@@ -8,6 +8,7 @@ const failed = ref('')
 watch(() => [props.stop, props.camera, props.track, props.session, props.version], async ([stop, camera, track, session], _old, cleanup) => {
   url.value = ''
   failed.value = ''
+
   if (!stop || !camera || (track == null && !session)) return
   const controller = new AbortController()
   let objectUrl
@@ -28,6 +29,7 @@ watch(() => [props.stop, props.camera, props.track, props.session, props.version
       failed.value = status === 404 ? '크롭 이미지 없음' : status === 503 ? '크롭 인증 설정 필요'
         : status === 502 ? 'AI 서버 연결 실패' : '이미지 조회 실패'
     }
+
   }
 }, { immediate: true })
 </script>

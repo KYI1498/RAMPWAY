@@ -2,9 +2,13 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getPlateLogs } from '../../services/adminPlateLogs'
 import { completeVehicleOperation, getVoyageOperations, getVehicleOperationEvents, markVehicleNoShow, transitionVoyage } from '../../services/adminVesselScene'
-import { canProcessVehicle as canProcess, placementWorkflowGuide, vehicleActions, voyageActions } from './voyageOperationActions.js'
+import { canProcessVehicle as canProcess, placementWorkflowGuide, scheduledPlacementControls, vehicleActions, voyageActions } from './voyageOperationActions.js'
 import { runConfirmedVehicleOperation } from './operationalRamp.js'
 import { operationSteps } from './operationSteps.js'
+import BoardingCallPanel from './BoardingCallPanel.vue'
+import PassengerOperationsPanel from './PassengerOperationsPanel.vue'
+import { runOperationBatch } from '../../services/passengerOperations'
+
 
 const props = defineProps({
   voyageId: { type: Number, default: null },
@@ -13,16 +17,19 @@ const props = defineProps({
   vehicles: { type: Array, default: () => [] },
   plan: { type: Object, default: null },
   sceneReady: { type: Boolean, default: false },
+  planReady: { type: Boolean, default: false },
   rampOpen: { type: Boolean, default: false },
   rampFinalized: { type: Boolean, default: false },
   onRamp: { type: Function, required: true },
   onUpdated: { type: Function, required: true },
   onReplan: { type: Function, default: null },
+
   prepareUnload: { type: Function, default: null },
   closeForDeparture: { type: Function, default: null },
   resumeAfterDepartureFailure: { type: Function, default: null },
 })
 const emit = defineEmits(['progress', 'generate-placement', 'approve-plan'])
+
 const progress = ref(null)
 watch(progress, value => emit('progress', value), { immediate: true })
 const busy = ref(false)
@@ -64,6 +71,7 @@ async function resolveNoShow(vehicle) {
   } catch (failure) { error.value = describe(failure) }
   finally { busy.value = false }
 }
+
 const keys = new Map()
 let generation = 0
 
@@ -87,6 +95,7 @@ function describe(failure) {
   const response = failure?.response
   if (response?.status === 401) return '관리자 로그인이 만료되었습니다. 선박 관리자 계정으로 다시 로그인해 주세요.'
   if (response?.status === 403) return '선박 관리자 권한과 담당 선박 배정을 확인해 주세요.'
+
   const detail = response?.data?.detail ?? response?.data?.message ?? failure?.message ?? '요청 실패'
   return response ? 'HTTP ' + response.status + (response.data?.code ? ' · ' + response.data.code : '') + ' · ' + detail : detail
 }
@@ -131,9 +140,12 @@ async function changeRamp(action) {
   finally { busy.value = false }
 }
 watch(() => props.stopId, () => { error.value = ''; notice.value = ''; closeVehicleHistory() })
+
 const guide = computed(() => placementWorkflowGuide(progress.value, props.stopId, props.stops,
   props.plan, vehicleRows.value, props.vehicles))
 const selectedStop = computed(() => props.stops.find(s => String(s.id) === String(props.stopId)))
+const scheduledControls = computed(() => scheduledPlacementControls(progress.value, selectedStop.value,
+  props.plan, props.sceneReady && props.planReady && !props.rampFinalized))
 const earlierCheckedIn = computed(() => props.sceneReady && selectedStop.value
   ? props.vehicles.filter(v => v.status === 'CHECKED_IN'
     && Number(v.boardingStopOrder) < Number(selectedStop.value.stopOrder)) : [])
@@ -185,61 +197,6 @@ const nextVehicle = item => {
   const first = orderedVehicleRows.value.find(row => row.action === item.action && canProcessVehicle(row))
   return String(first?.id) === String(item.id) ? 'next-operation' : ''
 }
-const calledVehicle = ref(null)
-const callCount = ref(0)
-const boardOpen = ref(false)
-const callNotice = ref('')
-let announcementTimer
-const callCandidates = computed(() => {
-  if (!props.rampOpen || props.plan?.status !== 'APPROVED' || String(props.plan?.voyageStopId) !== String(props.stopId)) return []
-  const positions = new Map((props.plan.placements ?? []).map(p => [String(p.reservationVehicleId), p.loadingOrder]))
-  return props.vehicles.filter(v => v.status === 'CHECKED_IN' && String(v.boardingStopId) === String(props.stopId)
-    && v.actualWeightKg != null && v.yardState !== 'TEMP_EXIT' && Number(positions.get(String(v.id))) > 0)
-    .sort((a,b) => Number(positions.get(String(a.id))) - Number(positions.get(String(b.id))))
-})
-const callText = computed(() => {
-  if (!calledVehicle.value) return '승선 호출 대기 중입니다.'
-  const plate = calledVehicle.value.plateNumber || '번호판 미등록'
-  return callCount.value > 1 ? `${plate} 차량은 다시 승선해 주세요.` : `${plate} 차량은 승선해 주세요.`
-})
-function speakCall() {
-  if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-    callNotice.value = '이 브라우저는 음성 안내를 지원하지 않습니다.'
-    return
-  }
-  window.speechSynthesis.cancel()
-  const speech = new SpeechSynthesisUtterance(callText.value)
-  speech.lang = 'ko-KR'
-  speech.onerror = () => { callNotice.value = '음성 재생을 확인해 주세요. 전광판 안내는 유지됩니다.' }
-  window.speechSynthesis.speak(speech)
-}
-function announceNext() {
-  const next = callCandidates.value[0]
-  if (!next || calledVehicle.value) return
-  calledVehicle.value = next
-  callCount.value = 1
-  callNotice.value = '브라우저 임시 호출입니다. 실제 호출 기록은 저장되지 않습니다.'
-  speakCall()
-}
-function repeatCall() {
-  if (!calledVehicle.value || callCount.value >= 3) return
-  callCount.value++
-  speakCall()
-}
-watch([calledVehicle, callCandidates], () => {
-  if (calledVehicle.value && !callCandidates.value.some(v => String(v.id) === String(calledVehicle.value.id))) {
-    calledVehicle.value = null
-    callCount.value = 0
-  }
-})
-watch([calledVehicle, callCount], () => {
-  clearTimeout(announcementTimer)
-  if (calledVehicle.value && callCount.value < 3) announcementTimer = setTimeout(repeatCall, 60000)
-})
-onBeforeUnmount(() => {
-  clearTimeout(announcementTimer)
-  if (calledVehicle.value && 'speechSynthesis' in window) window.speechSynthesis.cancel()
-})
 const stopName = id => props.stops.find(s => String(s.id) === String(id))?.portName ?? ('기항지 ' + id)
 function actionEnabled(item) {
   if (busy.value || !props.sceneReady) return false
@@ -248,6 +205,7 @@ function actionEnabled(item) {
       && String(props.plan?.voyageStopId) === String(item.stopId)
   if (item.action === 'OPEN_BOARDING') return !unloadingPending.value && props.rampOpen
   if (['DEPART', 'FINISH'].includes(item.action)) return vehicleRows.value.length === 0 && props.rampFinalized
+
   return true
 }
 async function finishUpdate(id, preferredStop) {
@@ -275,6 +233,7 @@ async function runVoyage(item) {
       && String(props.stopId) === String(item.stopId)) {
       await props.onReplan?.(item.stopId)
     }
+
   } catch (failure) {
     if (item.action === 'DEPART') props.resumeAfterDepartureFailure?.()
     error.value = describe(failure)
@@ -283,6 +242,7 @@ async function runVoyage(item) {
 }
 async function runVehicle(item, playback = null) {
   if (busy.value || !canProcessVehicle(item) || !props.sceneReady) return
+
   const id = props.voyageId
   const stop = props.stopId
   const operationKey = [id, stop, item.id, item.action].join(':')
@@ -292,6 +252,7 @@ async function runVehicle(item, playback = null) {
   notice.value = ''
   const held = typeof playback === 'function' ? { complete: playback, cancel() {} }
     : item.action === 'unload' ? props.prepareUnload?.(item.id) : null
+
   try {
     await runConfirmedVehicleOperation({
       request: () => completeVehicleOperation(item.id, stop, item.action, keys.get(operationKey)),
@@ -306,6 +267,29 @@ async function runVehicle(item, playback = null) {
     return true
   } catch (failure) { error.value = describe(failure); return false }
   finally { busy.value = false }
+}
+
+async function runVehicleBatch(action) {
+  const items = orderedVehicleRows.value.filter(row => row.action === action && row.enabled)
+  if (busy.value || !props.rampOpen || !items.length) return
+  if (action === 'load' && unloadingPending.value) return
+  if (!window.confirm(items.length + '대 차량을 ' + (action === 'load' ? '승선' : '하선') + ' 처리할까요?')) return
+  busy.value = true; error.value = ''; notice.value = ''
+  let done = 0
+  try {
+    for (let i = 0; i < items.length; i += 100) {
+      const result = await runOperationBatch('vehicle', action.toUpperCase(), props.stopId,
+        items.slice(i, i + 100).map(row => row.id), crypto.randomUUID())
+      done += result.results.filter(r => r.status === 'DONE').length
+      const failure = result.results.find(r => r.status === 'FAILED')
+      if (failure) { error.value = '차량 ' + failure.id + ' 처리 실패 · ' + failure.message; break }
+    }
+    notice.value = done + '대 처리 완료'
+  } catch (failure) { error.value = describe(failure) }
+  finally {
+    try { await finishUpdate(props.voyageId, null) } catch (failure) { error.value = describe(failure) }
+    busy.value = false
+  }
 }
 
 // 시연도 현재 기항지의 동일한 운영 API와 순서 검사를 사용한다.
@@ -354,6 +338,7 @@ watch(() => [props.rampOpen, props.stopId], ([open, stop]) => {
 }, { immediate: true })
 onBeforeUnmount(() => { recognitionController?.abort(); clearTimeout(recognitionTimer) })
 
+
 async function refresh() {
   if (busy.value) return
   busy.value = true
@@ -387,6 +372,17 @@ async function refresh() {
     <p v-if="plan && String(plan.voyageStopId) === String(stopId)" role="status">
       현재 배치 상태 · {{ plan.status }}
     </p>
+    <div v-if="scheduledControls" class="admin-row-actions">
+      <button type="button" class="admin-action" :class="nextAction('generate')"
+        :disabled="busy || !scheduledControls.canGenerate" @click="emit('generate-placement')">배치 생성</button>
+      <button v-if="scheduledControls.planStatus === 'DRAFT'" type="button" class="admin-action"
+        :disabled="busy || !scheduledControls.canApprove" :class="nextAction('approve')"
+        @click="emit('approve-plan')">배치 확정</button>
+      <small v-if="scheduledControls.planStatus === 'DRAFT'">기존 초안이 있습니다. 내용을 확인한 뒤 배치를 확정해 주세요.</small>
+      <small v-else-if="scheduledControls.planStatus === 'APPROVED'">배치가 확정되었습니다. 운항 시작을 진행할 수 있습니다.</small>
+      <small v-else-if="scheduledControls.planStatus">기존 배치 상태를 확인해 주세요.</small>
+    </div>
+
     <div v-if="stopFlow?.canGenerate && !stopFlow.missingIncoming && !stopFlow.unloading && !stopFlow.overdue" class="admin-row-actions">
       <button type="button" class="admin-action" :class="nextAction('generate')" :disabled="busy"
         @click="emit('generate-placement')">{{ stopFlow.missingIncoming && plan?.status === 'APPROVED' ? '현재 기항지 재배치' : '현재 기항지 배치 생성' }}</button>
@@ -424,21 +420,11 @@ async function refresh() {
     <p v-else-if="stopFlow?.missingIncoming && !stopFlow.unloading && !stopFlow.overdue && stopFlow.canGenerate" role="status">
       신규 승선 대기 차량 중 현재 배치안에 좌표가 없는 차량이 있습니다. 현재 기항지 재배치를 실행해 주세요.
     </p>
-    <div v-if="stopFlow && rampOpen && plan?.status === 'APPROVED'" class="call-controls">
-      <strong>승선 호출</strong>
-      <span>{{ callText }}</span>
-      <div class="admin-row-actions">
-        <button type="button" class="admin-action" :disabled="busy || !!calledVehicle || !callCandidates.length" @click="announceNext">승선 호출하기</button>
-        <button type="button" class="admin-outline" :disabled="!calledVehicle || callCount >= 3" @click="repeatCall">재안내</button>
-        <button type="button" class="admin-outline" @click="boardOpen = true">전광판 보기</button>
-      </div>
-      <small v-if="callNotice">{{ callNotice }}</small>
-      <dialog :open="boardOpen" class="call-board" aria-label="승선 안내 전광판">
-        <div class="board-top"><strong>RAMPWAY · 승선 안내</strong><button type="button" @click="boardOpen = false">닫기</button></div>
-        <div class="board-plate">{{ calledVehicle?.plateNumber || '대기 중' }}</div>
-        <p>{{ callText }}</p>
-      </dialog>
-    </div>
+    <PassengerOperationsPanel v-if="currentAtStop && voyageId && stopId"
+      :voyage-id="voyageId" :stop-id="stopId" />
+    <BoardingCallPanel v-if="currentAtStop && rampOpen && progress?.currentStop?.status === 'BOARDING' && plan?.status === 'APPROVED'"
+      :stop-id="stopId" @boarded="refresh" />
+
     <p v-if="earlierCheckedIn.length" role="status">
       이전 기항지 차량 {{ earlierCheckedIn.map(v => v.id).join(', ') }}은 아직 CHECKED_IN입니다.
       계획 승인 후 해당 기항지에서 승선 완료를 처리해야 잔류 차량으로 반영됩니다.
@@ -449,6 +435,12 @@ async function refresh() {
     </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
+    <div v-if="currentAtStop && rampOpen && vehicleRows.length" class="admin-row-actions">
+      <button class="admin-outline" :disabled="busy || unloadingPending || !vehicleRows.some(r => r.action === 'load' && r.enabled)"
+        @click="runVehicleBatch('load')">전체 차량 승선</button>
+      <button class="admin-outline" :disabled="busy || !vehicleRows.some(r => r.action === 'unload' && r.enabled)"
+        @click="runVehicleBatch('unload')">전체 차량 하선</button>
+    </div>
     <div class="admin-row-actions">
       <button v-for="item in actions" :key="item.action" type="button" class="admin-action"
         :disabled="!actionEnabled(item)" :class="actionEnabled(item) ? nextAction(item.action) : ''" @click="runVoyage(item)">
@@ -539,6 +531,7 @@ async function refresh() {
 .operations-columns .next-operation:not(:disabled) { outline: 2px solid #3b82f6; outline-offset: 2px; animation: next-operation-pulse 1.8s ease-in-out infinite; }
 @keyframes next-operation-pulse { 50% { box-shadow: 0 0 0 5px #3b82f633; } }
 @media (prefers-reduced-motion: reduce) { .operations-columns .next-operation:not(:disabled) { animation: none; } }
+
 .workflow-steps { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0; margin: 8px 0; list-style: none; font-size: 0.85rem; }
 .workflow-steps li:not(:last-child)::after { content: ' →'; }
 .workflow-steps li[aria-current='step'] { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
@@ -590,4 +583,5 @@ async function refresh() {
 @media (max-width: 480px) {
   .vehicle-counts { grid-template-columns: 1fr; }
 }
+
 </style>

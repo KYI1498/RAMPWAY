@@ -7,6 +7,7 @@ import com.project.rampway.security.Role;
 import com.project.rampway.security.SessionPrincipal;
 import com.project.rampway.voyages.dto.VoyageDtos;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -139,6 +140,73 @@ public class ReservationSpacePolicy {
     }
 
     // 자격이 두 개면 화이트리스트 구역을 먼저 시도하고 공용 구역은 마지막에 시도한다.
+    /**
+     * Returns the current logical whitelist allocation for the outbound segment of a stop.
+     * All amounts use the same voyage snapshot, reservation rows and release timestamp as
+     * {@link #fits(String, tools.jackson.databind.JsonNode, long, Policy, int, VoyageDtos.SegmentCapacity, Occupied, Instant)}.
+     */
+    public WhitelistSpaceStatus whitelistSpaceStatus(long voyageId, long stopId) {
+        var rows = jdbc.query("""
+            select v.vehicle_space_policy_snapshot::text as policy, p.name as port_name,
+                   s.id as segment_id
+            from voyage_stops vs
+            join voyages v on v.id = vs.voyage_id
+            join ports p on p.id = vs.port_id
+            left join voyage_segments s on s.voyage_id = vs.voyage_id and s.departure_stop_id = vs.id
+            where vs.voyage_id = ? and vs.id = ?
+            """, (rs, row) -> new WhitelistSegmentMeta(rs.getString("policy"), rs.getString("port_name"),
+                (Long) rs.getObject("segment_id")), voyageId, stopId);
+        if (rows.isEmpty()) throw unavailable();
+        var meta = rows.getFirst();
+        if (meta.policy() == null) throw unavailable();
+
+        long usableArea = usableVehicleArea(meta.policy());
+        long quota = usableArea / 10;
+        if (meta.segmentId() == null) {
+            return new WhitelistSpaceStatus(voyageId, stopId, meta.portName(), null, usableArea,
+                    quota, 0, 0, 0, percent(quota, usableArea), BigDecimal.ZERO, BigDecimal.ZERO,
+                    BigDecimal.ZERO, false, null, false);
+        }
+
+        var occupied = occupied(meta.segmentId(), Instant.now());
+        long used = area(occupied, WHITELIST);
+        long unused = Math.max(0, quota - used);
+        boolean released = released(occupied.whitelistReleasedAt(), Instant.now());
+        long protectedRemaining = released ? 0 : unused;
+        long releasedUnused = released ? unused : 0;
+        return new WhitelistSpaceStatus(voyageId, stopId, meta.portName(), meta.segmentId(), usableArea,
+                quota, used, protectedRemaining, releasedUnused, percent(quota, usableArea),
+                percent(used, quota), percent(protectedRemaining, quota), percent(releasedUnused, quota), released,
+                occupied.whitelistReleasedAt(), true);
+    }
+
+    private long usableVehicleArea(String policySnapshot) {
+        var configuration = json.readTree(policySnapshot);
+        long area = 0;
+        for (var deck : configuration.path("decks")) {
+            long deckArea = deck.path("usableVehicleAreaMm2").asLong();
+            if (deckArea <= 0) throw unavailable();
+            area = Math.addExact(area, deckArea);
+        }
+        if (area <= 0) throw unavailable();
+        return area;
+    }
+
+    private BigDecimal percent(long amount, long total) {
+        if (amount <= 0 || total <= 0) return BigDecimal.ZERO.setScale(2);
+        return BigDecimal.valueOf(amount).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
+    }
+
+    private record WhitelistSegmentMeta(String policy, String portName, Long segmentId) {}
+
+    public record WhitelistSpaceStatus(long voyageId, long stopId, String portName, Long segmentId,
+                                       long totalUsableAreaMm2, long allocatedAreaMm2, long usedAreaMm2,
+                                       long protectedRemainingAreaMm2, long releasedUnusedAreaMm2,
+                                       BigDecimal allocatedRatioPercent, BigDecimal usedOfAllocationPercent,
+                                       BigDecimal protectedRemainingPercent, BigDecimal releasedUnusedPercent,
+                                       boolean released, Instant releasedAt, boolean hasOutboundSegment) {}
+
     static List<String> orderedPools(boolean whitelist, boolean resident) {
         var pools = new ArrayList<String>();
         if (whitelist) pools.add(WHITELIST);

@@ -28,6 +28,7 @@ public class VoyageOperationService {
     private final PassengerRepository passengers;
     private final VesselDeckRepository decks;
     private final AdminScopeService scopes;
+    private final VehicleEventRepository vehicleEvents;
 
     public VoyageOperationService(
             VoyageRepository voyages,
@@ -36,7 +37,8 @@ public class VoyageOperationService {
             ReservationVehicleRepository vehicles,
             PassengerRepository passengers,
             VesselDeckRepository decks,
-            AdminScopeService scopes) {
+            AdminScopeService scopes,
+            VehicleEventRepository vehicleEvents) {
         this.voyages = voyages;
         this.stops = stops;
         this.reservations = reservations;
@@ -44,6 +46,7 @@ public class VoyageOperationService {
         this.passengers = passengers;
         this.decks = decks;
         this.scopes = scopes;
+        this.vehicleEvents = vehicleEvents;
     }
 
     public enum Action {
@@ -99,6 +102,7 @@ public class VoyageOperationService {
             case DEPART -> {
                 require(current == target && last != target);
                 require(target.getRampClosedAt() != null);
+                requireNoPendingVehicles(id, stopId);
                 var boarding = reservations.findByVoyageId(id).stream()
                         .filter(r -> r.getBoardingStopId() == stopId)
                         .map(r -> r.getId()).collect(java.util.stream.Collectors.toSet());
@@ -126,6 +130,7 @@ public class VoyageOperationService {
             }
             case FINISH -> {
                 require(current == target && target == last);
+                requireNoPendingVehicles(id, stopId);
                 requireDisembarked(id, stopId);
                 require(
                         vehicles.findByVoyageId(id).stream()
@@ -145,6 +150,39 @@ public class VoyageOperationService {
         return stop.getActualArrivalAt() != null
                 && stop.getActualDepartureAt() == null
                 && !"COMPLETED".equals(stop.getStatus());
+    }
+
+    private void requireNoPendingVehicles(long voyage, long stop) {
+        var blockers = pendingVehicles(voyage, stop);
+        if (!blockers.isEmpty()) {
+            throw new AdminRequestException(HttpStatus.CONFLICT, "DEPARTURE_VEHICLES_PENDING",
+                    "승하선 미처리 차량이 있습니다. " + blockers.stream()
+                            .map(v -> v.plateNumber() + " (" + v.id() + ", " + v.status() + ")")
+                            .collect(java.util.stream.Collectors.joining(", ")),
+                    Map.of("pendingVehicles", blockers));
+        }
+    }
+
+    // 현재 기항지의 미처리 차량과 실제 선적 이벤트를 함께 조회한다.
+    private List<PendingVehicle> pendingVehicles(long voyage, long stop) {
+        var bookings = reservations.findByVoyageId(voyage).stream()
+                .collect(java.util.stream.Collectors.toMap(r -> r.getId(), r -> r));
+        var loadedEvents = vehicleEvents.findByVoyageId(voyage).stream()
+                .filter(e -> "LOAD".equals(e.getEventType()))
+                .map(e -> e.getReservationVehicleId()).collect(java.util.stream.Collectors.toSet());
+        return vehicles.findByVoyageId(voyage).stream().flatMap(v -> {
+            var booking = bookings.get(v.getReservationId());
+            if (booking == null) return java.util.stream.Stream.<PendingVehicle>empty();
+            boolean loading = "CHECKED_IN".equals(v.getStatus()) && java.util.Objects.equals(booking.getBoardingStopId(), stop);
+            boolean unloading = "LOADED".equals(v.getStatus()) && java.util.Objects.equals(booking.getAlightingStopId(), stop);
+            if (!loading && !unloading) return java.util.stream.Stream.<PendingVehicle>empty();
+            boolean hasLoad = loadedEvents.contains(v.getId());
+            boolean hasPosition = v.getLoadedAt() != null || v.getActualPosition() != null;
+            String reason = !loading ? "NOT_BOARDING" : hasLoad ? "LOAD_EVENT_EXISTS"
+                    : hasPosition ? "LOAD_POSITION_OR_TIME_EXISTS" : null;
+            return java.util.stream.Stream.of(new PendingVehicle(v.getId(), v.getPlateNumber(), v.getStatus(),
+                    hasLoad, reason == null, loading ? "LOAD" : "UNLOAD", reason));
+        }).toList();
     }
 
     // 현재 기항지에서 내려야 할 승객·차량이 선박에 남아 있으면 출항 처리를 막는다.
@@ -231,7 +269,8 @@ public class VoyageOperationService {
                                 })
                         .toList();
         return new VoyageProgress(
-                voyage.getId(), voyage.getStatus(), current, next, load, deckViews);
+                voyage.getId(), voyage.getStatus(), current, next, load, deckViews,
+                current == null ? List.of() : pendingVehicles(voyage.getId(), current.id()));
     }
 
     private StopProgress stopView(VoyageStop s) {
@@ -265,7 +304,10 @@ public class VoyageOperationService {
             StopProgress currentStop,
             StopProgress nextStop,
             LoadSummary load,
-            List<DeckLoad> decks) {}
+            List<DeckLoad> decks, List<PendingVehicle> pendingVehicles) {}
+
+    public record PendingVehicle(long id, String plateNumber, String status, boolean hasLoadEvent,
+                                 boolean canMarkNoShow, String action, String noShowBlockReason) {}
 
     public record DeckLoad(
             long deckId,

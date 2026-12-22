@@ -70,7 +70,7 @@ public final class StowageEngineService {
             require(ordinal.putIfAbsent(stopOrder, i) == null, "INVALID_ROUTE", "Duplicate visit.");
         }
         Integer current = ordinal.get(number(input, "currentStopOrder"));
-        require(current != null && current == 0, "UNSUPPORTED_RETAINED_STATE",
+        require(current != null && (mode.equals("VIRTUAL") || current == 0), "UNSUPPORTED_RETAINED_STATE",
                 "Later visits require a confirmed residual occupancy ledger.");
         JsonNode full = input.path("fullManifest");
         require(full.isArray() && !full.isEmpty(), "INCOMPLETE_MANIFEST", "Complete confirmed booking list required.");
@@ -275,7 +275,7 @@ public final class StowageEngineService {
         catch (IllegalArgumentException error) { throw rejected("ENGINE_WITNESS_FAILED", error.getMessage()); }
         var placements = json.createArrayNode();
         int order = 0;
-        for (var event : candidate.proof()) if (event.stop() == 0 && event.entering()) {
+        for (var event : candidate.proof()) if (event.stop() == context.order() && event.entering()) {
             var car = event.vehicle();
             placements.addObject().put("reservationVehicleId", car.v().id())
                     .put("deckId", context.deckId())

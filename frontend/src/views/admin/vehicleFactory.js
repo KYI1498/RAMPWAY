@@ -17,6 +17,7 @@ import {
   resolveVehicleModel,
   resolveVehicleDimensions,
   normalizeVehicleSpec,
+  isWhitelistCargoDisplay,
 } from './vehicleModelDefinitions.js';
 
 import {
@@ -1466,7 +1467,7 @@ export function createVehicleModel(vehicle = {}, options = {}) {
   }
 
   const definition = resolveVehicleModel({
-    modelKey: vehicle.modelKey,
+    modelKey: isWhitelistCargoDisplay(vehicle) ? 'parcel_truck' : vehicle.modelKey,
     vehicleModelId: vehicle.vehicleModelId,
   });
 
@@ -1491,7 +1492,7 @@ export function createVehicleModel(vehicle = {}, options = {}) {
     dimensions,
     definition.shape,
   );
-  if (vehicle.allocatedSpacePool === 'WHITELIST' || vehicle.allocated_space_pool === 'WHITELIST') {
+  if (vehicle.displayWhitelistEligible === true || vehicle.allocatedSpacePool === 'WHITELIST' || vehicle.allocated_space_pool === 'WHITELIST') {
     addWhitelistBadge(model, materials, dimensions);
   }
 

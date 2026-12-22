@@ -67,6 +67,21 @@ public class PlacementInputService {
 
     // 화면 표시용 외형만 연결한다. 배치 입력과 화이트리스트 자격 판정은 변경하지 않는다.
     public void attachServiceDisplayModels(JsonNode vehicles) {
+        var sceneIds = new java.util.HashSet<Long>();
+        for (var node : vehicles) {
+            if (node.path("id").isIntegralNumber()) sceneIds.add(node.path("id").asLong());
+        }
+        var eligible = new java.util.HashSet<Long>();
+        if (!sceneIds.isEmpty()) {
+            this.vehicles.findAllById(sceneIds).forEach(vehicle -> {
+                if (vehicle.getWhitelistVehicleId() != null && vehicle.getWhitelistVerifiedAt() != null)
+                    eligible.add(vehicle.getId());
+            });
+        }
+        for (var node : vehicles) {
+            if (node instanceof ObjectNode vehicle && eligible.contains(node.path("id").asLong(-1)))
+                vehicle.put("displayWhitelistEligible", true);
+        }
         var ids = new java.util.HashSet<Long>();
         for (var vehicle : vehicles) {
             if ("WHITELIST".equals(vehicle.path("allocatedSpacePool").asString())
@@ -219,7 +234,8 @@ public class PlacementInputService {
         if (!(layout instanceof tools.jackson.databind.node.ObjectNode object)
                 || !layout.path("virtual_deck").asBoolean(false)
                 || !"STERN_40".equals(layout.path("profile").asString())
-                || !layout.path("v74").isMissingNode()) return;
+                || (!layout.path("v74").isMissingNode()
+                    && !"RAMPWAY_SIGNED_VIRTUAL_V1".equals(layout.path("v74").path("sourceContract").asString()))) return;
         var capacity = deck.path("maxWeightKg");
         if (!capacity.isNumber() || capacity.decimalValue().signum() <= 0
                 || capacity.decimalValue().compareTo(java.math.BigDecimal.valueOf(175277)) > 0) return;
@@ -255,6 +271,14 @@ public class PlacementInputService {
         return stops.findByVoyageIdOrderByStopOrderAsc(voyage).stream()
                 .map(json::view)
                 .toList();
+    }
+
+    // 고객 미리보기에서도 항차와 기항지가 같은지 확인하고 버전을 직렬화한다.
+    public StopScope previewStop(long voyage, long stop) {
+        var s = stops.findByIdForUpdate(stop).orElseThrow();
+        if (s.getVoyageId() != voyage) throw new IllegalArgumentException("Voyage stop mismatch");
+        var v = voyages.findById(voyage).orElseThrow();
+        return new StopScope(stop, voyage, v.getVesselId(), s.getStopOrder(), false);
     }
 
     public record StopScope(long id, long voyage, long vessel, int order, boolean writable) {}

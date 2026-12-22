@@ -41,6 +41,12 @@ public class PlacementController {
     }
 
     // 같은 읽기 스냅샷에서 계획 좌표와 실제 기록 좌표를 구분하여 배치 화면을 구성한다.
+    @GetMapping("/api/voyage-stops/{id}/whitelist-space")
+    public ResponseEntity<com.project.rampway.reservations.service.ReservationSpacePolicy.WhitelistSpaceStatus>
+            whitelistSpace(@PathVariable @Positive long id, Principal actor) {
+        return ResponseEntity.ok(placement.whitelistSpaceStatus(actorId(actor), id));
+    }
+
     @GetMapping("/api/voyage-stops/{id}/placement-scene")
     public ResponseEntity<JsonNode> scene(
             @PathVariable @Positive long id,
@@ -56,7 +62,7 @@ public class PlacementController {
     public ResponseEntity<AdminPage<JsonNode>> list(
             @PathVariable @Positive long id,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
             Principal actor) {
         return ResponseEntity.ok(placement.list(actorId(actor), id, page, size));
     }

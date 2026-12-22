@@ -114,13 +114,20 @@ public class SecurityConfig {
 
                                         .requestMatchers(HttpMethod.POST, "/api/admin/voyage-stops/{stop}/ramp/{action}")
                                         .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers("/api/admin/voyage-stops/{stop}/boarding-calls",
+                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{action}")
+                                        .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.GET, "/api/admin/boarding-alerts")
+                                        .hasRole("FIELD_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/voyage-stops/{stop}/boarding-calls/{vehicle}/confirm")
+                                        .hasRole("FIELD_MANAGER")
 
                                         .requestMatchers("/api/admin/plate-logs/**")
                                         .hasAnyRole(
                                                 "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
                                         // 사이트 관리자와 최고관리자는 1:1 문의를 처리한다.
                                         .requestMatchers(HttpMethod.GET,
-                                                "/api/admin/inquiries", "/api/admin/inquiries/{id}")
+                                                "/api/admin/inquiries", "/api/admin/inquiries/categories", "/api/admin/inquiries/{id}")
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         .requestMatchers(HttpMethod.POST, "/api/admin/inquiries/{id}/answer")
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")

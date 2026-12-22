@@ -52,7 +52,7 @@ public class ShipOperationsController {
             @RequestParam @Positive long voyageStopId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "ALL") PassengerQueue queue,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok(
                 ships.passengers(actorId(actor), id, voyageStopId, queue, page, size));
     }
@@ -95,7 +95,7 @@ public class ShipOperationsController {
             @PathVariable @Positive long id,
             @RequestParam(required = false) @Positive Long voyageStopId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         if (actor.getAuthorities().stream()
                 .anyMatch(authority -> "ROLE_FIELD_MANAGER".equals(authority.getAuthority()))) {
             if (voyageStopId == null) {

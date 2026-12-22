@@ -1,11 +1,16 @@
 <script setup>
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { listBoardingAlerts } from '../../services/boardingCalls'
+import { createBoardingPoller } from './boardingPoller.js'
+
 import { useRoute } from 'vue-router'
 import { VIcon } from 'vuetify/components'
 import AdminLayout from './AdminLayout.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
+import BoardingCallWorkspace from './BoardingCallWorkspace.vue'
+
 import CameraDetectionPreview from './CameraDetectionPreview.vue'
 
 const route = useRoute()
@@ -16,6 +21,16 @@ const menu = [
   { id: 'camera', label: '예약 차량 탐지', icon: 'mdi-cctv' },
   { id: 'operations', label: '현장 운영 현황', icon: 'mdi-chart-box-outline' },
 ]
+
+const notifications = ref([])
+const notificationPoller = createBoardingPoller({
+  request: listBoardingAlerts, interval: 10000,
+  onData(data) { notifications.value = Array.isArray(data) ? data.map(a => a.current.plateNumber + " · 기항지 " + a.stopId + " · 현장 확인 대기") : [] },
+  onError() {}, onDenied() { notifications.value = [] },
+})
+notificationPoller.start()
+onBeforeUnmount(() => notificationPoller.stop())
+
 const trips = [
   { id: 'jawol', time: '09:00', route: '인천 → 자월', checkIn: 28, boarded: 28, status: '탑승 완료' },
   { id: 'seungbong', time: '11:30', route: '인천 → 승봉', checkIn: 24, boarded: 20, status: '탑승 진행 중' },
@@ -133,10 +148,15 @@ function pending(label) {
     :title="isDashboard ? '현장 관리자 대시보드' : active.label"
     :menu="menu"
     :active="active.id"
+    :notifications="notifications"
+
     :destination="destination"
   >
     <AdminLiveDashboard v-if="isDashboard" kind="field" :destination="destination" />
     <template v-else>
+    <BoardingCallWorkspace v-if="active.id === 'boarding'" />
+    <template v-if="active.id !== 'boarding'">
+
     <div v-if="isDashboard" class="admin-metrics">
       <RouterLink
         v-for="metric in metrics"
@@ -303,5 +323,7 @@ function pending(label) {
       </div>
     </template>
     </template>
+    </template>
+
   </AdminLayout>
 </template>

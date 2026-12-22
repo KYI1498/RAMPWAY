@@ -47,7 +47,7 @@ public class AdminVoyageRestController {
     @GetMapping(path = "/voyages", params = "view=CATALOG")
     public ResponseEntity<AdminPage<JsonNode>> list(
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok(service.list(page, size));
     }
 
@@ -77,7 +77,7 @@ public class AdminVoyageRestController {
     public ResponseEntity<AdminPage<Map<String, Object>>> voyages(
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return noStore(overview.voyages(status, page, size));
     }
 

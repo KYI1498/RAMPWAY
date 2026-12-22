@@ -1698,6 +1698,13 @@ function createRealScaleFerry(
     const [ax, az] = profile[i - 1];
     const [bx, bz] = profile[i];
 
+    if (
+      ax <= sternX + 0.05 &&
+      bx <= sternX + 0.05
+    ) {
+      continue;
+    }
+
     // 선수 중앙 램프 진입 부분의 측벽 생략
     const rampOpeningHalfWidth = Math.min(
       2.9,

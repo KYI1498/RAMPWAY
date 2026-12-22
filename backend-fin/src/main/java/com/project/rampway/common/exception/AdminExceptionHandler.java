@@ -58,7 +58,9 @@ class AdminExceptionHandler {
 
     @ExceptionHandler(AdminRequestException.class)
     ResponseEntity<AdminProblemDetail> adminRequest(AdminRequestException exception) {
-        return problem(exception.status(), exception.code(), exception.getMessage(), List.of());
+        var response = problem(exception.status(), exception.code(), exception.getMessage(), List.of());
+        exception.properties().forEach(response.getBody()::setProperty);
+        return response;
     }
 
     @ExceptionHandler({

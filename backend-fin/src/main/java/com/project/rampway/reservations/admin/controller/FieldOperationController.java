@@ -122,7 +122,7 @@ public class FieldOperationController {
             @PathVariable @Positive long id,
             Principal actor,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok(operations.yard(actorId(actor), id, page, size));
     }
 

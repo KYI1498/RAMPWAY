@@ -20,7 +20,7 @@ public class AdminRefundController {
     private long actor(Principal p) { return Long.parseLong(p.getName()); }
     private <T> ResponseEntity<T> response(T body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body); }
     @GetMapping
-    public ResponseEntity<AdminPage<JsonNode>> list(Principal p,@RequestParam(required=false) String status,@RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) { return response(store.list(actor(p),status,page,size)); }
+    public ResponseEntity<AdminPage<JsonNode>> list(Principal p,@RequestParam(required=false) String status,@RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="10") @Min(1) @Max(100) int size) { return response(store.list(actor(p),status,page,size)); }
     @GetMapping("/{id}")
     public ResponseEntity<JsonNode> detail(Principal p,@PathVariable @Positive long id) { return response(store.detail(actor(p),id)); }
     @PostMapping("/{id}/execute")
