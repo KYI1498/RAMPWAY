@@ -1,4 +1,3 @@
-import axios from 'axios'
 import { http } from './http'
 import { listPorts } from './catalogs'
 
@@ -26,7 +25,6 @@ async function resolveBookingPorts(request, signal) {
 }
 
 // AI는 Vue에서 직접 호출한다. 예약 서버에 보내는 Bearer 토큰과 예약자 개인정보는 전달하지 않는다.
-const aiOrigin = import.meta.env.VITE_AI_API_BASE_URL?.replace(/\/+$/, '')
 
 export class BookingSubmissionError extends Error {
   constructor(status) {
@@ -77,23 +75,18 @@ export async function quoteBooking(request, demo) {
   return data
 }
 
-export async function requestPlacementPreview(leg, vehicleModelId, previewContext, replacement) {
-  // 도서민 신청이나 자격 상태로 공간을 추정하지 않고 서버가 구간별로 허용한 후보만 사용한다.
-  if (!Array.isArray(previewContext?.allowedSpacePools) || !previewContext.allowedSpacePools.length) {
+export async function requestPlacementPreview(leg, vehicleModelId, previewContext, options = {}) {
+  if (!previewContext?.inputFingerprint || !previewContext.allowedSpacePools?.length || !options.token)
     throw new BookingSubmissionError('previewUnavailable')
-  }
-  if (!aiOrigin) throw new BookingSubmissionError('previewUnavailable')
   let preview
   try {
-    const { data } = await axios.post(`${aiOrigin}/api/ai/placement/recommend`, {
-      mode: 'PREVIEW',
-      voyageId: leg.voyageId,
-      boardingStopId: leg.boardingStopId,
-      alightingStopId: leg.alightingStopId,
-      vehicles: [{ vehicleModelId }],
-      previewContext,
-      ...(replacement && { replacement }),
-    }, { timeout: 8000 })
+    const { data } = await http.post('/reservations/placement-preview', {
+      voyageId: leg.voyageId, boardingStopId: leg.boardingStopId, alightingStopId: leg.alightingStopId,
+      vehicleModelId, passengers: options.passengers, plateNumber: options.plateNumber,
+      savedVehicleId: options.savedVehicleId, kind: options.kind || 'BOOKING',
+      reservationId: options.reservationId, requestId: options.requestId,
+      inputFingerprint: previewContext.inputFingerprint,
+    }, { headers: { Authorization: `Bearer ${options.token}` }, timeout: 180000 })
     preview = data
   } catch {
     throw new BookingSubmissionError('previewUnavailable')
@@ -101,9 +94,8 @@ export async function requestPlacementPreview(leg, vehicleModelId, previewContex
   if (preview?.available !== true) {
     throw new BookingSubmissionError(preview?.available === false ? 'placementUnavailable' : 'previewUnavailable')
   }
-  if (typeof preview.previewId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(preview.previewId)) {
+  if (typeof preview.previewId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(preview.previewId))
     throw new BookingSubmissionError('previewUnavailable')
-  }
   return preview.previewId
 }
 
@@ -121,7 +113,7 @@ async function prepareReservation(request, accessToken) {
       throw new BookingSubmissionError(capacity?.available === false ? 'capacityUnavailable' : 'previewUnavailable')
     }
 
-    previewId = await requestPlacementPreview(request.leg, vehicleModelId, capacity.previewContext)
+    previewId = await requestPlacementPreview(request.leg, vehicleModelId, capacity.previewContext, { token: accessToken, passengers: request.passengers.length, plateNumber, savedVehicleId })
   }
 
   return previewId ? { ...request, previewId } : request

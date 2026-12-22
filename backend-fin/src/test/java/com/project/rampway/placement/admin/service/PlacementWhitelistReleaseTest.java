@@ -3,7 +3,6 @@ package com.project.rampway.placement.admin.service;
 import com.project.rampway.members.entity.Member;
 import com.project.rampway.members.repository.MemberRepository;
 import com.project.rampway.security.AdminRole;
-import com.project.rampway.reservations.service.ReservationSpacePolicy;
 import com.project.rampway.voyages.entity.VoyageSegment;
 import jakarta.validation.Validator;
 import java.time.Instant;
@@ -49,7 +48,7 @@ class PlacementWhitelistReleaseTest {
         when(plans.insertPlacement(anyLong(), anyLong(), anyLong(), anyInt(), anyLong(), anyLong(),
                 any(), any(), any(), any(), anyBoolean(), anyBoolean())).thenReturn(1);
         service = new PlacementService(json, members, plans, mock(UnplacedVehicleService.class),
-                jobs, inputs, mock(PlacementEngineClient.class), mock(ReservationSpacePolicy.class), mock(Validator.class),
+                jobs, inputs, mock(com.project.rampway.reservations.service.ReservationSpacePolicy.class), mock(PlacementEngineClient.class), mock(Validator.class),
                 mock(PlatformTransactionManager.class), false);
     }
 
@@ -137,3 +136,4 @@ class PlacementWhitelistReleaseTest {
         assertEquals(1, segment.getProtectionReleaseDetails().size());
     }
 }
+

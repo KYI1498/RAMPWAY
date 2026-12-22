@@ -68,9 +68,9 @@ public class SecurityConfig {
                         paths.matcher("/api/passengers/{id}/events"),
                         paths.matcher("/api/voyage-stops/{id}/yard"),
                         paths.matcher("/api/voyage-stops/{id}/scales"),
+                        paths.matcher("/api/voyage-stops/{id}/whitelist-space"),
                         paths.matcher("/api/voyage-stops/{id}/placement-input"),
                         paths.matcher("/api/voyage-stops/{id}/placement-scene"),
-                        paths.matcher("/api/voyage-stops/{id}/whitelist-space"),
                         paths.matcher("/api/voyage-stops/{id}/placement-plans"),
                         paths.matcher("/api/voyage-stops/{id}/placement-jobs")))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
@@ -113,21 +113,15 @@ public class SecurityConfig {
                                                 "SUPER_ADMIN")
 
 
-                                        .requestMatchers(HttpMethod.POST,
-                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/board",
-                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/no-show")
-                                        .hasRole("FIELD_MANAGER")
-                                        .requestMatchers(HttpMethod.GET,
-                                                "/api/admin/boarding-notifications", "/api/admin/boarding-stops",
-                                                "/api/admin/voyage-stops/{stop}/boarding-calls")
-                                        .hasAnyRole("VESSEL_MANAGER", "FIELD_MANAGER")
-                                        .requestMatchers(HttpMethod.POST,
-                                                "/api/admin/voyage-stops/{stop}/boarding-calls",
-                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/recall",
-                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{id}/skip")
-                                        .hasRole("VESSEL_MANAGER")
                                         .requestMatchers(HttpMethod.POST, "/api/admin/voyage-stops/{stop}/ramp/{action}")
                                         .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers("/api/admin/voyage-stops/{stop}/boarding-calls",
+                                                "/api/admin/voyage-stops/{stop}/boarding-calls/{action}")
+                                        .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.GET, "/api/admin/boarding-alerts")
+                                        .hasRole("FIELD_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/voyage-stops/{stop}/boarding-calls/{vehicle}/confirm")
+                                        .hasRole("FIELD_MANAGER")
 
                                         .requestMatchers("/api/admin/plate-logs/**")
                                         .hasAnyRole(
@@ -182,6 +176,12 @@ public class SecurityConfig {
                                                 "/api/passengers/{id}/events",
                                                 "/api/reservation-vehicles/{id}/events")
                                         .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/passenger-batches/{operation}")
+                                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/vehicle-batches/LOAD")
+                                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/vehicle-batches/{operation}")
+                                        .hasRole("VESSEL_MANAGER")
                                         .requestMatchers(
                                                 HttpMethod.PATCH,
                                                 "/api/passengers/{id}/boarding",

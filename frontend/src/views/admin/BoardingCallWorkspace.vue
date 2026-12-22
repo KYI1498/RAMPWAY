@@ -1,13 +1,11 @@
 <script setup>
 import UiDropdown from '../../components/ui/UiDropdown.vue'
-import { onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
-import { listBoardingStops } from '../../services/boardingCalls'
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { listBoardingAlerts } from '../../services/boardingCalls'
 import BoardingCallPanel from './BoardingCallPanel.vue'
 import { TtsService } from '../../services/ttsService'
 
 const props = defineProps({ preferredStop: { type: [Number, String], default: null }, rampOpenSignal: { type: Number, default: 0 } })
-const panel = ref(null)
-const pendingRamp = ref(false)
 const emit = defineEmits(['boarded'])
 const stops = ref([])
 const selectedStop = ref(null)
@@ -28,9 +26,9 @@ async function loadStops() {
   loading.value = true
   error.value = ''
   try {
-    const data = await listBoardingStops()
+    const data = await listBoardingAlerts()
     if (!mounted) return
-    stops.value = Array.isArray(data) ? data : []
+    stops.value = Array.isArray(data) ? data.map(a => ({ stopId: a.stopId, vesselName: "기항지 " + a.stopId, voyageId: a.stopId })) : []
     if (props.preferredStop != null) selectedStop.value = stops.value.find(stop => String(stop.stopId) === String(props.preferredStop))?.stopId ?? null
     else if (!stops.value.some(stop => stop.stopId === selectedStop.value)) selectedStop.value = stops.value[0]?.stopId ?? null
   } catch (e) {
@@ -40,19 +38,12 @@ async function loadStops() {
   } finally { if (mounted) loading.value = false }
 }
 watch(() => props.preferredStop, () => { void loadStops() })
-watch(() => props.rampOpenSignal, signal => {
-  if (!signal) return
-  pendingRamp.value = true
+let refreshTimer
+onMounted(() => {
   void loadStops()
+  refreshTimer = setInterval(() => { void loadStops() }, 5000)
 })
-watch([pendingRamp, selectedStop, panel], async () => {
-  if (!pendingRamp.value || !panel.value || String(selectedStop.value) !== String(props.preferredStop)) return
-  pendingRamp.value = false
-  await nextTick()
-  panel.value?.startFromRamp()
-})
-onMounted(loadStops)
-onBeforeUnmount(() => { mounted = false; voice.stop() })
+onBeforeUnmount(() => { mounted = false; clearInterval(refreshTimer); voice.stop() })
 </script>
 
 <template>
@@ -69,7 +60,7 @@ onBeforeUnmount(() => { mounted = false; voice.stop() })
     <p v-if="error" class="boarding-workspace-message" role="alert">{{ error }}</p>
     <p v-if="voiceNotice" class="boarding-workspace-message" role="alert">{{ voiceNotice }}</p>
     <p v-else-if="!loading && !error && !stops.length" class="boarding-workspace-message" role="status">현재 담당 선박에 승선 중인 기항지가 없습니다.</p>
-    <BoardingCallPanel ref="panel" v-if="selectedStop" :key="selectedStop" :stop-id="selectedStop" @boarded="emit('boarded')" />
+    <BoardingCallPanel v-if="selectedStop" :key="selectedStop" :stop-id="selectedStop" @boarded="emit('boarded')" />
   </section>
 </template>
 

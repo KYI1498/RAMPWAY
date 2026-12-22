@@ -2,7 +2,7 @@
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import { listBoardingNotifications } from '../../services/boardingCalls'
+import { listBoardingAlerts } from '../../services/boardingCalls'
 import { createBoardingPoller } from './boardingPoller.js'
 
 import { useRoute } from 'vue-router'
@@ -24,8 +24,8 @@ const menu = [
 
 const notifications = ref([])
 const notificationPoller = createBoardingPoller({
-  request: listBoardingNotifications, interval: 10000,
-  onData(data) { notifications.value = Array.isArray(data) ? data : [] },
+  request: listBoardingAlerts, interval: 10000,
+  onData(data) { notifications.value = Array.isArray(data) ? data.map(a => a.current.plateNumber + " · 기항지 " + a.stopId + " · 현장 확인 대기") : [] },
   onError() {}, onDenied() { notifications.value = [] },
 })
 notificationPoller.start()

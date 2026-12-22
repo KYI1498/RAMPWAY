@@ -32,7 +32,7 @@ public class AdminNoticeRestController {
             @RequestParam(required = false) NoticeDto.Status status,
             @RequestParam(defaultValue = "") @Size(max = 255) String keyword,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return noStore(posts.list(status == null ? null : status.name(), keyword, page, size));
     }
 

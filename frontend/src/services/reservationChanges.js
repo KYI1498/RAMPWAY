@@ -26,7 +26,7 @@ export async function changeReservationSchedule({ leg, destination, hasVehicle, 
     const scope = order ? base + '/legs/' + encodeURIComponent(leg.id) : base
     if (!attempt.previewId) {
       const preview = await post(scope + '/changes/schedule/vehicle/preview', destination, token)
-      attempt.previewId = await requestPlacementPreview(destination, preview.vehicleModelId, preview.previewContext)
+      attempt.previewId = await requestPlacementPreview(destination, preview.vehicleModelId, preview.previewContext, { token, kind: 'SCHEDULE', reservationId: leg.id })
     }
     previewId = attempt.previewId
   }
@@ -46,7 +46,7 @@ export async function previewReplacement(leg, vehicle, token) {
   const { requestId, replacedVehicleId, allowedSpacePools, segmentRevisions, inputFingerprint } = preview
   const previewId = await requestPlacementPreview(destination, vehicle.vehicleModelId,
     { allowedSpacePools, segmentRevisions, inputFingerprint },
-    { reservationId: leg.id, requestId, replacedVehicleId })
+    { token, kind: 'REPLACEMENT', reservationId: leg.id, requestId })
   return { requestId, previewId }
 }
 

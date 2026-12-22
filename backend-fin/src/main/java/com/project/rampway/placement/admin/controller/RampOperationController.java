@@ -1,6 +1,7 @@
 package com.project.rampway.placement.admin.controller;
 
 import com.project.rampway.common.web.AdminEndpoint;
+import com.project.rampway.boarding.dto.BoardingCallDto.RampChanged;
 import com.project.rampway.common.exception.AdminRequestException;
 import com.project.rampway.members.admin.service.AdminScopeService;
 import com.project.rampway.placement.repository.PlacementPlanRepository;
@@ -12,6 +13,7 @@ import java.security.Principal;
 import java.time.Instant;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,15 +26,17 @@ public class RampOperationController {
     private final AdminScopeService scope;
     private final ReservationRepository reservations;
     private final ReservationVehicleRepository vehicles;
+    private final ApplicationEventPublisher events;
 
     public RampOperationController(VoyageStopRepository stops, PlacementPlanRepository plans,
                                    AdminScopeService scope, ReservationRepository reservations,
-                                   ReservationVehicleRepository vehicles) {
+                                   ReservationVehicleRepository vehicles, ApplicationEventPublisher events) {
         this.stops = stops;
         this.plans = plans;
         this.scope = scope;
         this.reservations = reservations;
         this.vehicles = vehicles;
+        this.events = events;
     }
 
     @PostMapping("/{action}")
@@ -46,7 +50,10 @@ public class RampOperationController {
         var target = stops.findByIdForUpdate(stop).orElseThrow();
         if (target.getRampClosedAt() != null) {
             if (action.equals("close")) return Map.of("rampState", "CLOSED", "rampFinalized", true);
-            throw conflict("종료된 기항지의 램프는 다시 열 수 없습니다.");
+            // 출항 전 실제 체류 중인 기항지만 폐쇄를 취소할 수 있다.
+            if (target.getActualArrivalAt() == null || target.getActualDepartureAt() != null
+                    || !java.util.Set.of("ARRIVED", "BOARDING").contains(target.getStatus()))
+                throw conflict("출항하거나 종료된 기항지의 램프는 다시 열 수 없습니다.");
         }
         if (java.util.Set.of("DEPARTED", "COMPLETED", "CANCELLED").contains(target.getStatus()))
             throw conflict("종료된 기항지입니다.");
@@ -60,6 +67,8 @@ public class RampOperationController {
             boolean unloadingArrival = "ARRIVED".equals(target.getStatus())
                     && Boolean.TRUE.equals(target.getAlightingAllowed());
             if (!approved && !unloadingArrival) throw conflict("승인된 실제 배치안이 필요합니다.");
+            target.setRampClosedAt(null);
+            target.setRampClosedBy(null);
             target.setRampState("OPEN");
         } else {
             if (!"OPEN".equals(target.getRampState())) throw conflict("램프 개방 후 폐쇄해 주세요.");
@@ -77,6 +86,7 @@ public class RampOperationController {
             target.setRampClosedBy(member);
         }
         stops.save(target);
+        events.publishEvent(new RampChanged(stop, member, "open".equals(action)));
         return Map.of("rampState", target.getRampState(), "rampFinalized", target.getRampClosedAt() != null);
     }
 

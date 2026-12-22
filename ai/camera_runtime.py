@@ -120,8 +120,7 @@ class Trial:
         self.current_crops = {}
         self.recent_crops = {}
         self.results = []
-        # 카메라별 최근 처리 번호판. 마지막 관측 후 5초가 지나야 새 통과로 처리한다.
-        self.recent_plates = {}
+        # 번호판 탐지 추적의 마지막 관측 이후 5초간 같은 통과를 유지한다.
         self.reentry_seconds = 5.0
         self.frames = 0
         self.annotated_frame = None
@@ -137,44 +136,17 @@ class Trial:
 
     def _db_finished(self, session_id, result):
         with self.lock:
-            if result.get('status') not in ('SUCCESS', 'MANUAL_REVIEW'):
-                # 저장 실패는 처리 성공이 아니다. 이후 새 추적에서 다시 처리할 수 있다.
-                self.recent_plates = {plate: entry for plate, entry in self.recent_plates.items()
-                                      if entry['session_id'] != session_id}
+            if result.get('status') == 'DUPLICATE':
+                # DB에서 추가 저장하지 않은 세션은 새 인식 결과나 crop으로 노출하지 않는다.
+                self.results = [item for item in self.results if item.get('session_id') != session_id]
+                self.recent_crops.pop(session_id, None)
+                return
             for item in self.results:
                 if item.get('session_id') == session_id:
                     item['database'] = result
                     item['status'] = ('matched_candidate' if result.get('status') == 'SUCCESS' else
                                       'manual_review' if result.get('status') == 'MANUAL_REVIEW' else 'db_error')
                     break
-
-    def _observe_recent_plate(self, plate, seen):
-        if not plate:
-            return
-        with self.lock:
-            entry = self.recent_plates.get(plate)
-            if entry and seen - entry['last_seen'] < self.reentry_seconds:
-                entry['last_seen'] = max(entry['last_seen'], seen)
-
-    @staticmethod
-    def _corroborated_plate(plate, candidates):
-        # 서로 다른 판독을 같은 차량으로 단정하면 수동 검토를 놓칠 수 있다.
-        return bool(plate and len(candidates) >= 2 and all(
-            c.get('valid') and c.get('plate_number') == plate for c in candidates[:2]))
-
-    def _reserve_plate(self, plate, seen, session_id):
-        if not plate or seen is None or self.db_worker is None:
-            return True
-        with self.lock:
-            # 현재 카메라에서 마지막으로 보인 시점 기준이다. 별도 카메라는 Trial이 다르다.
-            self.recent_plates = {p: e for p, e in self.recent_plates.items()
-                                  if seen - e['last_seen'] < self.reentry_seconds}
-            entry = self.recent_plates.get(plate)
-            if entry and seen - entry['last_seen'] < self.reentry_seconds:
-                entry['last_seen'] = max(entry['last_seen'], seen)
-                return False
-            self.recent_plates[plate] = {'last_seen': seen, 'session_id': session_id}
-            return True
 
     # 라즈베리파이의 영상 수신 스레드를 시작합니다.
     def open_camera(self):
@@ -257,11 +229,6 @@ class Trial:
         if not final:
             return
         a = final['analysis']
-        plate = a.get('plate_number') or ''
-        dedup_plate = plate if final['status'] == 'confirmed' or self._corroborated_plate(
-            plate, a.get('candidates') or []) else ''
-        if not self._reserve_plate(dedup_plate, final.get('last_seen'), final['session_id']):
-            return
         item = {'track_id': final['track_id'], 'plate': a.get('plate_number') or '',
                 'confidence': a.get('ocr_confidence'), 'status': 'candidate' if final['status'] == 'confirmed' else 'manual_review',
                 'reasons': a.get('reasons', []),
@@ -307,7 +274,9 @@ class Trial:
                 if self.detector is None:
                     self.detector = YOLO(str(self.yolo))
             # 확정 전 일반 OCR을 추적별로 0.5초 간격으로 실행합니다.
-            tracker = FrameTracker(max_age=1.0, ocr_interval=.5)
+            # 판독 완료 여부와 관계없이 탐지 박스가 마지막으로 관측된 뒤 5초까지 추적 ID를 유지한다.
+            tracker = FrameTracker(max_age=self.reentry_seconds, ocr_interval=.5, reconnect_min_gap=0.0,
+                                   appearance_match=True)
             occlusion = OcclusionMonitor()
             quality_ocr_times = {}
             review = RampwayReview()
@@ -325,10 +294,11 @@ class Trial:
                         raise RuntimeError(self.capture.error or '카메라 연결이 종료됐습니다.')
                     continue
                 previous, received_at, frame = received
-                # 실시간 추적의 1초 유예는 노트북에서 프레임을 받은 단조시계 기준이다.
+                # 실시간 추적의 5초 유예는 노트북에서 프레임을 받은 단조시계 기준이다.
                 with GPU_INFERENCE_LOCK:
                     event = handle_frame(frame, self.source, previous, received_at, self.detector,
                                          self.reader, tracker, MemoryStore(), options, 'web-trial', review)
+                review.reconnect_finalized(tracker, event['plates'])
                 for tid, track in tracker.pop_expired():
                     occlusion.forget(tid)
                     quality_ocr_times.pop(tid, None)
@@ -341,13 +311,8 @@ class Trial:
                     tid = plate['track_id']
                     track = tracker.tracks.get(tid)
                     if track is not None and review.ready(track):
-                        # 최대 10장의 후보가 모이면 화면에 계속 있어도 한 번만 최종 판정한다.
+                        # 상위 10장 중 두 판독이 기준을 만족할 때만 관측 도중 최종 판정한다.
                         self._append_final(review.enqueue(tid, track, self.source, received_at, 'buffer_full'))
-                    if track is not None:
-                        state = review.state(track)
-                        candidates = (state.get('final_summary') or {}).get('candidates', []) if state.get('finalized') else state['images']
-                        if self._corroborated_plate(a.get('plate_number') or '', candidates):
-                            self._observe_recent_plate(a['plate_number'], received_at)
                     # 탐지 박스와 같은 프레임에서 번호판 영역을 복사합니다.
                     x1, y1, x2, y2 = map(int, plate['bbox'])
                     h, w = frame.shape[:2]

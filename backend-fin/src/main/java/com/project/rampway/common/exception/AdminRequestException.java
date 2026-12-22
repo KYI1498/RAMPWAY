@@ -6,11 +6,18 @@ import org.springframework.http.HttpStatus;
 public class AdminRequestException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
+    private final java.util.Map<String, Object> properties;
 
     public AdminRequestException(HttpStatus status, String code, String detail) {
+        this(status, code, detail, java.util.Map.of());
+    }
+
+    public AdminRequestException(HttpStatus status, String code, String detail,
+                                 java.util.Map<String, Object> properties) {
         super(detail);
         this.status = status;
         this.code = code;
+        this.properties = java.util.Map.copyOf(properties);
     }
 
     public HttpStatus status() {
@@ -19,5 +26,9 @@ public class AdminRequestException extends RuntimeException {
 
     public String code() {
         return code;
+    }
+
+    public java.util.Map<String, Object> properties() {
+        return properties;
     }
 }

@@ -1,12 +1,5 @@
 package com.project.rampway.stowage.v74;
 
-import com.project.rampway.stowage.v74.geometry.DeckGeometry;
-import com.project.rampway.stowage.v74.model.PriorityType;
-import com.project.rampway.stowage.v74.model.VehicleType;
-import com.project.rampway.stowage.v74.model.LoadingGroupPolicy;
-import com.project.rampway.stowage.v74.balance.BalancePolicy;
-import com.project.rampway.stowage.v74.search.PositionCandidateGenerator;
-
 import java.util.*;
 
 /** 가상 직사각형 갑판 전용. 실제 이동 경로 및 복원성 검증 제외. */
@@ -40,12 +33,12 @@ public final class StowageEngine {
         this.longitudinalWeight = longitudinalWeight;
     }
 
-    public StowageEngine withOrdering(int variant) {
+    StowageEngine withOrdering(int variant) {
         if(variant<0 || variant>3) throw new IllegalArgumentException("Unknown ordering");
         return new StowageEngine(positionWeight,centerPair,longitudinalWeight,groupPolicy,variant,requiredIds);
     }
 
-    public StowageEngine withRequired(Set<Long> ids) {
+    StowageEngine withRequired(Set<Long> ids) {
         return new StowageEngine(positionWeight,centerPair,longitudinalWeight,groupPolicy,ordering,ids);
     }
 
@@ -71,10 +64,10 @@ public final class StowageEngine {
             widths = List.copyOf(widths);
         }
 
-        public int lanes() { return widths.size(); }
-        public double laneWidth(int lane) { return widths.get(lane); }
+        int lanes() { return widths.size(); }
+        double laneWidth(int lane) { return widths.get(lane); }
 
-        public double x(int lane) {
+        double x(int lane) {
             double used = widths.stream().mapToLong(Integer::longValue).sum() + (lanes() - 1L) * gap;
             double preceding = widths.subList(0, lane).stream().mapToLong(Integer::longValue).sum();
             return -used / 2 + preceding + (double) lane * gap + laneWidth(lane) / 2;
@@ -198,7 +191,7 @@ public final class StowageEngine {
         return new Placement(v, lane, x, edge - v.length() / 2.0, order);
     }
 
-    public static double moment(Placement p) { return p.vehicle().kg() * p.x() / 1000.0; }
+    static double moment(Placement p) { return p.vehicle().kg() * p.x() / 1000.0; }
 
     /** kg·m: 화물차는 중앙, 승용차는 외곽 선호. */
     static double positionPenalty(Deck deck, Placement p) {

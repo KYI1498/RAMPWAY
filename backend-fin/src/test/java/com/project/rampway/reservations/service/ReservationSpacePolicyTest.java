@@ -52,6 +52,29 @@ class ReservationSpacePolicyTest {
         assertFalse(fits("WHITELIST", occupied, 500));
     }
 
+    @Test
+    void summaryKeepsBaseAndTransferredAreaSeparate() {
+        var general = ReservationSpacePolicy.budget("GENERAL", 1000, 40, 120, 300, true, true);
+        assertEquals(700, general.base());
+        assertEquals(140, general.transferredIn());
+        assertEquals(840, general.effective());
+        assertEquals(540, general.remaining());
+        var whitelist = ReservationSpacePolicy.budget("WHITELIST", 1000, 40, 120, 300, true, true);
+        assertEquals(60, whitelist.releasedToGeneral());
+        assertEquals(40, whitelist.effective());
+        assertEquals(0, whitelist.remaining());
+    }
+
+    @Test
+    void unreleasedPoolsAndGeneralAssignmentsAreNotTransferredOrCountedTwice() {
+        var general = ReservationSpacePolicy.budget("GENERAL", 1000, 0, 0, 100, false, false);
+        var whitelist = ReservationSpacePolicy.budget("WHITELIST", 1000, 0, 0, 100, false, false);
+        assertEquals(0, general.transferredIn());
+        assertEquals(600, general.remaining());
+        assertEquals(0, whitelist.used());
+        assertEquals(100, whitelist.remaining());
+    }
+
     private boolean fits(String pool, ReservationSpacePolicy.Occupied occupied, int weightBudget) {
         var settings = json.readTree("{\"whitelistReservedWeightKg\":250,\"islandResidentReservedWeightKg\":150}");
         var segment = new VoyageDtos.SegmentCapacity(1L, "OPEN", 10, 3, BigDecimal.valueOf(weightBudget),

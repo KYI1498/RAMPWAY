@@ -9,4 +9,10 @@ public record VehicleCompletion(
         long voyageId,
         long voyageStopId,
         String status,
-        OffsetDateTime occurredAt) {}
+        OffsetDateTime occurredAt) {
+    // 기존 본문 voyageStopId는 그대로 필수이며 plateLogId는 명시적으로 인식을 선택할 때만 보낸다.
+    public record Request(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long voyageStopId,
+                          @jakarta.validation.constraints.Positive Long plateLogId) {}
+    public record YardSpace(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long voyageStopId,
+                            @jakarta.validation.constraints.Size(max=50) String code) {}
+}

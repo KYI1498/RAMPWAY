@@ -1,9 +1,5 @@
 package com.project.rampway.stowage.v74;
 
-import com.project.rampway.stowage.v74.model.PriorityType;
-import com.project.rampway.stowage.v74.model.VehicleType;
-import com.project.rampway.stowage.v74.validation.ManualPlacementValidation;
-
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 import java.util.List;

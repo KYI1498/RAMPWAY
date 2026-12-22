@@ -11,7 +11,7 @@ import com.project.rampway.voyages.repository.VoyageStopRepository;
 import com.project.rampway.voyages.repository.VoyageSegmentRepository;
 import com.project.rampway.voyages.entity.VoyageSegment;
 import com.project.rampway.vehicles.repository.VehicleModelRepository;
-import com.project.rampway.stowage.v74.geometry.HeightZoneProfile;
+import com.project.rampway.stowage.v74.HeightZoneProfile;
 
 import org.springframework.stereotype.Service;
 
@@ -65,9 +65,8 @@ public class PlacementInputService {
         this.segments = segments;
     }
 
-    // 화면 표시용 외형만 연결한다.
+    // 화면 표시용 외형만 연결한다. 배치 입력과 화이트리스트 자격 판정은 변경하지 않는다.
     public void attachServiceDisplayModels(JsonNode vehicles) {
-        // 장면 표시에서만 검증된 자격을 전달한다. 우대 할당 여부와 독립적이다.
         var sceneIds = new java.util.HashSet<Long>();
         for (var node : vehicles) {
             if (node.path("id").isIntegralNumber()) sceneIds.add(node.path("id").asLong());
@@ -133,7 +132,7 @@ public class PlacementInputService {
 
     // 활성 선박 배정에 속한 기항지와 배치 변경 가능 상태를 조회한다.
     public Optional<StopScope> findAssignedStop(long actor, long stop, boolean lock) {
-        return stops.findById(stop)
+        return (lock ? stops.findByIdForUpdate(stop) : stops.findById(stop))
                 .flatMap(
                         s ->
                                 (lock
@@ -151,7 +150,7 @@ public class PlacementInputService {
                                                                 v.getId(),
                                                                 v.getVesselId(),
                                                                 s.getStopOrder(),
-                                                                !List.of(
+                                                                s.getRampClosedAt() == null && !List.of(
                                                                                         "DEPARTED",
                                                                                         "COMPLETED",
                                                                                         "CANCELLED")
@@ -235,7 +234,8 @@ public class PlacementInputService {
         if (!(layout instanceof tools.jackson.databind.node.ObjectNode object)
                 || !layout.path("virtual_deck").asBoolean(false)
                 || !"STERN_40".equals(layout.path("profile").asString())
-                || !layout.path("v74").isMissingNode()) return;
+                || (!layout.path("v74").isMissingNode()
+                    && !"RAMPWAY_SIGNED_VIRTUAL_V1".equals(layout.path("v74").path("sourceContract").asString()))) return;
         var capacity = deck.path("maxWeightKg");
         if (!capacity.isNumber() || capacity.decimalValue().signum() <= 0
                 || capacity.decimalValue().compareTo(java.math.BigDecimal.valueOf(175277)) > 0) return;
@@ -260,10 +260,6 @@ public class PlacementInputService {
                         && model.getLengthMm() == 8660 && model.getWidthMm() == 2420 ? "TRUCK_5T" : null;
                 case "포터2 초장축" -> "TRUCK".equals(model.getVehicleType())
                         && model.getLengthMm() == 5135 && model.getWidthMm() == 1740 ? "TRUCK_1T" : null;
-                case "뉴 프리마 18톤 장축 카고" -> "TRUCK".equals(model.getVehicleType())
-                        && model.getLengthMm() == 12610 && model.getWidthMm() == 2490 && model.getHeightMm() == 2870 ? "TRUCK_18T" : null;
-                case "엑시언트 25톤 카고" -> "TRUCK".equals(model.getVehicleType())
-                        && model.getLengthMm() == 12630 && model.getWidthMm() == 2495 && model.getHeightMm() == 2980 ? "TRUCK_25T" : null;
                 default -> null;
             };
             if (type != null) types.put(model.getId().toString(), type);
@@ -275,6 +271,14 @@ public class PlacementInputService {
         return stops.findByVoyageIdOrderByStopOrderAsc(voyage).stream()
                 .map(json::view)
                 .toList();
+    }
+
+    // 고객 미리보기에서도 항차와 기항지가 같은지 확인하고 버전을 직렬화한다.
+    public StopScope previewStop(long voyage, long stop) {
+        var s = stops.findByIdForUpdate(stop).orElseThrow();
+        if (s.getVoyageId() != voyage) throw new IllegalArgumentException("Voyage stop mismatch");
+        var v = voyages.findById(voyage).orElseThrow();
+        return new StopScope(stop, voyage, v.getVesselId(), s.getStopOrder(), false);
     }
 
     public record StopScope(long id, long voyage, long vessel, int order, boolean writable) {}

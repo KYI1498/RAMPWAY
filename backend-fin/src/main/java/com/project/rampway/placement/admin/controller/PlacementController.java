@@ -40,14 +40,13 @@ public class PlacementController {
         return ResponseEntity.ok(placement.input(actorId(actor), id));
     }
 
-    // 현재 기항지에서 출항하는 구간의 논리적 화이트리스트 할당 현황을 조회한다.
+    // 같은 읽기 스냅샷에서 계획 좌표와 실제 기록 좌표를 구분하여 배치 화면을 구성한다.
     @GetMapping("/api/voyage-stops/{id}/whitelist-space")
     public ResponseEntity<com.project.rampway.reservations.service.ReservationSpacePolicy.WhitelistSpaceStatus>
             whitelistSpace(@PathVariable @Positive long id, Principal actor) {
         return ResponseEntity.ok(placement.whitelistSpaceStatus(actorId(actor), id));
     }
 
-    // 같은 읽기 스냅샷에서 계획 좌표와 실제 기록 좌표를 구분하여 배치 화면을 구성한다.
     @GetMapping("/api/voyage-stops/{id}/placement-scene")
     public ResponseEntity<JsonNode> scene(
             @PathVariable @Positive long id,
@@ -63,7 +62,7 @@ public class PlacementController {
     public ResponseEntity<AdminPage<JsonNode>> list(
             @PathVariable @Positive long id,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
             Principal actor) {
         return ResponseEntity.ok(placement.list(actorId(actor), id, page, size));
     }

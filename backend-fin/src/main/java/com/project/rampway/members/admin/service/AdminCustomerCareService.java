@@ -35,6 +35,22 @@ public class AdminCustomerCareService {
     private static final String APPLICATIONS=" from members m where m.role='USER' and m.deleted_at is null and m.island_resident_application is not null and m.island_resident_application->>'applicationId' is not null";
     private static final String MEMBER="jsonb_build_object('memberId',m.id,'memberName',m.name,'loginId',m.login_id)";
     public AdminPage<JsonNode> list(long actor,boolean resident,String status,int page,int size) {
+        return search(actor,resident,status,null,null,null,page,size);
+    }
+
+    // 문의 검색은 전체 데이터에서 적용하고 페이지를 나눈다.
+    public AdminPage<JsonNode> inquiries(long actor,String status,String category,String keyword,Long memberId,int page,int size) {
+        return search(actor,false,status,category,keyword,memberId,page,size);
+    }
+
+    public List<String> inquiryCategories(long actor) {
+        authorize(actor,false,true);
+        return jdbc.queryForList("select distinct i.payload->>'category'" + INQUIRIES
+                + " and nullif(i.payload->>'category','') is not null order by 1",String.class);
+    }
+
+    private AdminPage<JsonNode> search(long actor,boolean resident,String status,String category,String keyword,
+                                       Long memberId,int page,int size) {
         authorize(actor,false,!resident);
         if(page<0 || size<1 || size>100) throw error(HttpStatus.BAD_REQUEST,"INVALID_PAGE","페이지 범위를 확인해 주세요.");
         if(status!=null && !(resident ? Set.of("PENDING","APPROVED","REJECTED") : Set.of("RECEIVED","ANSWERED")).contains(status))
@@ -42,6 +58,19 @@ public class AdminCustomerCareService {
         String payload=resident ? "m.island_resident_application" : "i.payload";
         String from=(resident ? APPLICATIONS : INQUIRIES)+(status==null ? "" : " and "+payload+"->>'status'=?");
         var args=new ArrayList<Object>(); if(status!=null) args.add(status);
+        if(category!=null && !category.isBlank()) {
+            from+=" and i.payload->>'category'=?";
+            args.add(category.strip());
+        }
+        if(keyword!=null && !keyword.isBlank()) {
+            // 부분 문자열을 검색하며 입력값의 LIKE 특수문자는 그대로 취급한다.
+            from+=" and strpos(lower(i.payload->>'title'),lower(?))>0";
+            args.add(keyword.strip());
+        }
+        if(memberId!=null) {
+            from+=" and m.id=?";
+            args.add(memberId);
+        }
         long count=jdbc.queryForObject("select count(*)"+from,Long.class,args.toArray());
         args.add(size); args.add((long)page*size);
         var rows=jdbc.query("select cast("+MEMBER+" || "+payload+" as text)"+from+" order by "+payload+"->>'"+(resident ? "submittedAt" : "createdAt")+"' desc,m.id desc"+(resident ? "" : ",i.position desc")+" limit ? offset ?",(rs,n)->json.readTree(rs.getString(1)),args.toArray());

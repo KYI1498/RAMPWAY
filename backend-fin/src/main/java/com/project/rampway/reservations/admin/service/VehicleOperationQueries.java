@@ -382,7 +382,9 @@ public class VehicleOperationQueries {
     // 실제 승선하지 않은 차량만 미탑승으로 기록한다.
     public void markNoShow(long actor, long vehicle, long voyage, long stop, String key) {
         var v = vehicles.findByIdForUpdate(vehicle).orElseThrow();
-        if (v.getLoadedAt() != null || v.getActualPosition() != null)
+        if (v.getLoadedAt() != null || v.getActualPosition() != null
+                || events.findByReservationVehicleId(vehicle).stream()
+                        .anyMatch(e -> "LOAD".equals(e.getEventType())))
             throw new com.project.rampway.common.exception.AdminRequestException(
                     org.springframework.http.HttpStatus.CONFLICT, "VEHICLE_ALREADY_LOADED", "실제 선적 기록이 있는 차량은 미탑승 처리할 수 없습니다.");
         var event = VehicleEvent.createForAdmin();

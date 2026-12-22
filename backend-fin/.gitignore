@@ -42,4 +42,3 @@ Thumbs.db
 
 # DB 리소스
 /src/main/resources/db/
-/env_backend

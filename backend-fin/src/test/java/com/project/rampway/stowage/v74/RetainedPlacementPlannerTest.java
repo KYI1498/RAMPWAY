@@ -1,9 +1,5 @@
 package com.project.rampway.stowage.v74;
 
-import com.project.rampway.stowage.v74.model.PriorityType;
-import com.project.rampway.stowage.v74.model.VehicleType;
-import com.project.rampway.stowage.v74.voyage.RetainedPlacementPlanner;
-
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 import java.util.List;
@@ -57,5 +53,28 @@ class RetainedPlacementPlannerTest {
         assertEquals(4050, rows.get(0).path("xMm").asInt());
         assertEquals(28100, rows.get(0).path("yMm").asInt());
         assertTrue(rows.get(0).path("isFixed").asBoolean());
+    }
+
+    // Representative dimensions for the two ordinary vehicles; whitelist dimensions are supplied.
+    @Test void plansCurrentWhitelistAfterReleaseWithoutMovingRetainedVehicle() {
+        var manifest = List.of(
+                new StowageEngine.Vehicle(11823, VehicleType.MEDIUM, PriorityType.GENERAL, 5460, 1900, 1800, 1900, 1, 4),
+                new StowageEngine.Vehicle(11825, VehicleType.MEDIUM, PriorityType.GENERAL, 5460, 1900, 1800, 1900, 2, 4),
+                new StowageEngine.Vehicle(11854, VehicleType.TRUCK_5T, PriorityType.WHITELIST, 8660, 2420, 2660, 8000, 2, 4),
+                new StowageEngine.Vehicle(11855, VehicleType.TRUCK_1T, PriorityType.WHITELIST, 5135, 1740, 1970, 2200, 2, 4));
+        var input = json.readTree("""
+                {"currentStopOrder":2,"whitelistReleased":true,"vehicles":[
+                  {"id":11823,"alightingStopOrder":4},{"id":11825,"alightingStopOrder":4},
+                  {"id":11854,"alightingStopOrder":4},{"id":11855,"alightingStopOrder":4}],
+                 "retainedPositions":{"11823":{"deckId":1,"xMm":7622,"yMm":23665,"rotationDeg":0}}}
+                """);
+        var planner = new RetainedPlacementPlanner(1, 1, 175277, manifest, input, json);
+        var solution = planner.solve();
+        assertNotNull(solution);
+        var rows = planner.placements(solution);
+        assertEquals(4, rows.size());
+        assertNull(planner.validate(rows));
+        assertEquals(7622, rows.get(0).path("xMm").asInt());
+        assertEquals(23665, rows.get(0).path("yMm").asInt());
     }
 }

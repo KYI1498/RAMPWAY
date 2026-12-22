@@ -6,7 +6,6 @@ import com.project.rampway.members.repository.MemberRepository;
 import com.project.rampway.placement.admin.dto.PlacementJobResponse;
 import com.project.rampway.placement.admin.dto.UnplacedVehicleResponse;
 import com.project.rampway.security.AdminRole;
-import com.project.rampway.reservations.service.ReservationSpacePolicy;
 import com.project.rampway.voyages.entity.VoyageSegment;
 
 import jakarta.validation.Valid;
@@ -42,9 +41,9 @@ public class PlacementService {
     private final PlacementPlanService placementPlans;
     private final PlacementJobService jobs;
     private final PlacementInputService inputs;
+    private final com.project.rampway.reservations.service.ReservationSpacePolicy reservationSpacePolicy;
     private final UnplacedVehicleService unplacedVehicles;
     private final PlacementEngineClient engine;
-    private final ReservationSpacePolicy reservationSpacePolicy;
     private final Validator validator;
     private final boolean queueEnabled;
     private final TransactionTemplate transaction;
@@ -56,8 +55,8 @@ public class PlacementService {
             UnplacedVehicleService unplacedVehicles,
             PlacementJobService jobs,
             PlacementInputService inputs,
+            com.project.rampway.reservations.service.ReservationSpacePolicy reservationSpacePolicy,
             PlacementEngineClient engine,
-            ReservationSpacePolicy reservationSpacePolicy,
             Validator validator,
             PlatformTransactionManager transactionManager,
             @Value("${rampway.placement.queue-enabled:false}") boolean queueEnabled) {
@@ -66,9 +65,9 @@ public class PlacementService {
         this.placementPlans = placementPlans;
         this.jobs = jobs;
         this.inputs = inputs;
+        this.reservationSpacePolicy = reservationSpacePolicy;
         this.unplacedVehicles = unplacedVehicles;
         this.engine = engine;
-        this.reservationSpacePolicy = reservationSpacePolicy;
         this.validator = validator;
         this.queueEnabled = queueEnabled;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -106,15 +105,32 @@ public class PlacementService {
     private record Plan(long id, long stop, int revision, String status, Mode mode) {}
 
     // 담당 선박의 제원·활성 갑판·예약 차량을 배치 입력으로 조회한다.
-    public JsonNode input(long actor, long stopId) {
-        return snapshot(scope(actor, stopId));
-    }
-
-    // 화면 표시용 논리적 우대 할당량은 예약 정책의 실제 구간 점유 계산으로 조회한다.
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public ReservationSpacePolicy.WhitelistSpaceStatus whitelistSpaceStatus(long actor, long stopId) {
+    public com.project.rampway.reservations.service.ReservationSpacePolicy.WhitelistSpaceStatus whitelistSpaceStatus(long actor, long stopId) {
         Stop stop = scope(actor, stopId);
         return reservationSpacePolicy.whitelistSpaceStatus(stop.voyage(), stop.id());
+    }
+
+    // 고객 미리보기의 입력은 서버가 같은 항차에서 구성한다.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ObjectNode previewSnapshot(long voyage, long stop) {
+        var scope = inputs.previewStop(voyage, stop);
+        var result = snapshot(new Stop(scope.id(), scope.voyage(), scope.vessel(), scope.order(), false))
+                .put("executionMode", "VIRTUAL");
+        // 가상 계산은 앞선 기항지에서 들어오고 나가는 차량도 포함한 전체 항차를 사용한다.
+        var manifest = json.createArrayNode();
+        inputs.findVehicles(voyage, 0).forEach(manifest::add);
+        result.set("vehicles", manifest);
+        result.set("fullManifest", manifest.deepCopy());
+        return result;
+    }
+
+    public void attachPreviewContract(ObjectNode snapshot) {
+        inputs.attachVirtualContract(snapshot.path("decks"), snapshot.path("vehicles"));
+    }
+
+    public JsonNode input(long actor, long stopId) {
+        return snapshot(scope(actor, stopId));
     }
 
     // 같은 읽기 스냅샷에서 계획 좌표와 실제 기록 좌표를 구분하여 배치 화면을 구성한다.
@@ -741,7 +757,8 @@ public class PlacementService {
     // 실제 배치에는 계속 선적되는 차량과 현재 기항지의 접수·계근 완료 차량을 사용합니다.
     private ObjectNode recommendationInput(Stop stop, Mode mode) {
         inputs.lockLayout(stop.vessel);
-        var snapshot = snapshot(stop).put("executionMode", mode.name());
+        // 재배치는 저장 유형을 유지하고 엔진에는 실제 배치 계약으로 전달한다.
+        var snapshot = snapshot(stop).put("executionMode", mode == Mode.REARRANGEMENT ? Mode.FINAL.name() : mode.name());
         if (mode == Mode.VIRTUAL) return snapshot;
         var eligible = json.createArrayNode();
         for (var vehicle : snapshot.path("vehicles")) {
@@ -857,3 +874,4 @@ public class PlacementService {
                 "Assigned placement resource not found.");
     }
 }
+

@@ -1,3 +1,8 @@
+// 음성 서버를 별도로 지정하지 않으면 카메라와 같은 AI 서버를 사용한다.
+export function ttsApiBase(env = import.meta.env ?? {}) {
+  return (env.VITE_TTS_API_BASE_URL || env.VITE_AI_API_BASE_URL || 'http://localhost:8001').replace(/\/+$/, '')
+}
+
 // 브라우저 음성을 기본으로 사용하고 설정된 음성 서버 장애 시에도 같은 문구를 읽는다.
 export class TtsService {
   constructor({ socketUrl = '', onError = () => {} } = {}) {
@@ -20,15 +25,48 @@ export class TtsService {
     this.queue.push(text)
     void this.drain()
   }
+  enqueuePlate(plate, reminder = false) {
+    if (this.muted || !plate) return
+    this.queue.push({ plate, reminder, text: plate + ' 차량은 ' + (reminder ? '다시 승선해 주세요.' : '승선해 주세요.') })
+    void this.drain()
+  }
+  async announce(item, generation) {
+    const base = ttsApiBase()
+    if (!base || !item.plate) throw new Error('TTS endpoint unavailable')
+    const response = await fetch(base.replace(/\/$/, '') + '/tts/announce', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plate: item.plate, reminder: item.reminder }),
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) throw new Error('TTS request failed')
+    const blob = await response.blob()
+    if (generation !== this.generation) return
+    await this.playBlob(blob)
+  }
+  playBlob(blob) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob)
+      const audio = this.audio = new Audio(url)
+      const clean = () => { URL.revokeObjectURL(url); this.audio = null; this.cancelPlayback = null }
+      this.cancelPlayback = () => { audio.pause(); clean(); resolve() }
+      audio.onended = () => { clean(); resolve() }
+      audio.onerror = () => { clean(); reject(new Error('Audio error')) }
+      audio.play().catch(() => { clean(); reject(new Error('Playback blocked')) })
+    })
+  }
   async drain() {
     if (this.running) return
     this.running = true
     const generation = this.generation
     try {
       while (this.queue.length && !this.muted && generation === this.generation) {
-        const text = this.queue.shift()
+        const item = this.queue.shift()
+        const text = typeof item === 'string' ? item : item.text
         let played = false
-        if (this.socketUrl) {
+        if (typeof item === 'object' && ttsApiBase() && (import.meta.env ?? {}).VITE_TTS_BROWSER_ONLY !== 'true') {
+          try { await this.announce(item, generation); played = true } catch { /* 브라우저 음성으로 재시도 */ }
+        }
+        if (!played && this.socketUrl) {
           try { await this.stream(text, generation); played = true } catch { /* 브라우저 음성으로 재시도 */ }
         }
         if (!played && !this.muted && generation === this.generation) await this.speak(text)

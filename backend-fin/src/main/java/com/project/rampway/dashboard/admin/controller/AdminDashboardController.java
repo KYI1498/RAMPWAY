@@ -87,7 +87,7 @@ public class AdminDashboardController {
             @PathVariable @Positive long id,
             @RequestParam Occupancy category,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(
@@ -101,7 +101,7 @@ public class AdminDashboardController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
                     LocalDate date,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
             Principal actor) {
         return noStore(operations.list(Long.parseLong(actor.getName()), date, page, size));
     }

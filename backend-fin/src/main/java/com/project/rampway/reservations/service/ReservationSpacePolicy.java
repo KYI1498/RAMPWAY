@@ -107,8 +107,13 @@ public class ReservationSpacePolicy {
         }
         if (policy.snapshot() == null) return null;
         var configuration = json.readTree(policy.snapshot());
-        long area = usableVehicleArea(policy.snapshot());
-        if (policy.area() <= 0 || policy.weight() == null) throw unavailable();
+        long area = 0;
+        for (var deck : configuration.path("decks")) {
+            long deckArea = deck.path("usableVehicleAreaMm2").asLong();
+            if (deckArea <= 0) throw unavailable();
+            area = Math.addExact(area, deckArea);
+        }
+        if (area == 0 || policy.area() <= 0 || policy.weight() == null) throw unavailable();
 
         var whitelist = whitelist(actor, request, policy.operationDate(), management);
         var resident = resident(actor, policy);
@@ -134,6 +139,7 @@ public class ReservationSpacePolicy {
         return new Context(List.copyOf(candidates), List.copyOf(revisions), fingerprint, resident, whitelist, null, null);
     }
 
+    // 자격이 두 개면 화이트리스트 구역을 먼저 시도하고 공용 구역은 마지막에 시도한다.
     /**
      * Returns the current logical whitelist allocation for the outbound segment of a stop.
      * All amounts use the same voyage snapshot, reservation rows and release timestamp as
@@ -201,7 +207,6 @@ public class ReservationSpacePolicy {
                                        BigDecimal protectedRemainingPercent, BigDecimal releasedUnusedPercent,
                                        boolean released, Instant releasedAt, boolean hasOutboundSegment) {}
 
-    // 자격이 두 개면 화이트리스트 구역을 먼저 시도하고 공용 구역은 마지막에 시도한다.
     static List<String> orderedPools(boolean whitelist, boolean resident) {
         var pools = new ArrayList<String>();
         if (whitelist) pools.add(WHITELIST);
@@ -260,17 +265,8 @@ public class ReservationSpacePolicy {
                          int passengers, VoyageDtos.SegmentCapacity segment, Occupied occupied, Instant now) {
         boolean whitelistReleased = released(occupied.whitelistReleasedAt(), now);
         boolean residentReleased = released(occupied.residentReleasedAt(), now);
-        long whitelistArea = usableArea / 10;
-        long residentArea = usableArea / 5;
-        long whitelistUsed = area(occupied, WHITELIST);
-        long residentUsed = area(occupied, RESIDENT);
-        long remainingArea = switch (pool) {
-            case WHITELIST -> whitelistReleased ? 0 : whitelistArea - whitelistUsed;
-            case RESIDENT -> residentReleased ? 0 : residentArea - residentUsed;
-            default -> usableArea - whitelistArea - residentArea - area(occupied, GENERAL)
-                    + (whitelistReleased ? Math.max(0, whitelistArea - whitelistUsed) : 0)
-                    + (residentReleased ? Math.max(0, residentArea - residentUsed) : 0);
-        };
+        long remainingArea = budget(pool, usableArea, area(occupied, WHITELIST), area(occupied, RESIDENT),
+                area(occupied, GENERAL), whitelistReleased, residentReleased).remaining();
         // 선택한 구역은 자기 보호 중량을 쓰고, 다른 유형에 남겨둔 중량은 건드리지 않는다.
         BigDecimal protectedWeight = WHITELIST.equals(pool) ? BigDecimal.ZERO
                 : unusedWeight(configuration.path("whitelistReservedWeightKg"), occupied, WHITELIST, whitelistReleased);
@@ -286,8 +282,32 @@ public class ReservationSpacePolicy {
                 && availableWeight.subtract(policy.weight()).compareTo(protectedWeight) >= 0;
     }
 
+    // 예약 판정과 현황 조회가 같은 면적 예산을 사용한다.
+    record AreaBudget(long base, long used, long releasedToGeneral, long transferredIn, long effective, long remaining) {}
+
+    static AreaBudget budget(String pool, long usable, long whitelistUsed, long residentUsed, long generalUsed,
+                             boolean whitelistReleased, boolean residentReleased) {
+        long whitelist = usable / 10;
+        long resident = usable / 5;
+        long whiteTransfer = whitelistReleased ? Math.max(0, whitelist - whitelistUsed) : 0;
+        long residentTransfer = residentReleased ? Math.max(0, resident - residentUsed) : 0;
+        return switch (pool) {
+            case WHITELIST -> new AreaBudget(whitelist, whitelistUsed, whiteTransfer, 0,
+                    whitelist - whiteTransfer, whitelistReleased ? 0 : whitelist - whitelistUsed);
+            case RESIDENT -> new AreaBudget(resident, residentUsed, residentTransfer, 0,
+                    resident - residentTransfer, residentReleased ? 0 : resident - residentUsed);
+            default -> {
+                long base = usable - whitelist - resident;
+                long incoming = whiteTransfer + residentTransfer;
+                yield new AreaBudget(base, generalUsed, 0, incoming, base + incoming, base + incoming - generalUsed);
+            }
+        };
+    }
+
     public record PoolSummary(String pool, int policyPercent, long reservedAreaMm2, long usedAreaMm2,
-                              long loadedCount, long reservedCount) {}
+                              long loadedCount, long reservedCount, long releasedToGeneralAreaMm2,
+                              long transferredInAreaMm2, long effectiveAreaMm2, long remainingAreaMm2,
+                              BigDecimal usedPercent) {}
     public record AreaSummary(long segmentId, long usableAreaMm2, long whitelistAreaMm2,
                               long whitelistUsedMm2, long protectedAreaMm2, boolean released,
                               List<PoolSummary> pools) {}
@@ -298,7 +318,7 @@ public class ReservationSpacePolicy {
         var rows = jdbc.query("""
             select s.id, v.vehicle_space_policy_snapshot::text
             from voyage_stops b join voyage_segments s
-              on s.voyage_id = b.voyage_id and s.segment_order = b.stop_order
+              on s.voyage_id = b.voyage_id and s.departure_stop_id = b.id
             join voyages v on v.id = b.voyage_id where b.id = ?
             """, (rs, n) -> new Row(rs.getLong(1), rs.getString(2)), stopId);
         if (rows.isEmpty() || rows.getFirst().snapshot() == null) return null;
@@ -315,14 +335,18 @@ public class ReservationSpacePolicy {
         long reserved = area / 10;
         long used = area(occupied, WHITELIST);
         boolean released = released(occupied.whitelistReleasedAt(), now);
-        long residentArea = area / 5;
+        boolean residentReleased = released(occupied.residentReleasedAt(), now);
+        long residentUsed = area(occupied, RESIDENT);
+        long generalUsed = area(occupied, GENERAL);
         var pools = new ArrayList<PoolSummary>();
-        for (String pool : List.of(WHITELIST, RESIDENT, GENERAL)) {
+        for (String pool : List.of(GENERAL, RESIDENT, WHITELIST)) {
             int percent = WHITELIST.equals(pool) ? 10 : RESIDENT.equals(pool) ? 20 : 70;
-            long target = WHITELIST.equals(pool) ? reserved : RESIDENT.equals(pool) ? residentArea : area - reserved - residentArea;
+            var budget = budget(pool, area, used, residentUsed, generalUsed, released, residentReleased);
             long loaded = occupied.vehicles().stream().filter(v -> pool.equals(v.pool()) && "LOADED".equals(v.status())).count();
             long count = occupied.vehicles().stream().filter(v -> pool.equals(v.pool())).count();
-            pools.add(new PoolSummary(pool, percent, target, area(occupied, pool), loaded, count));
+            pools.add(new PoolSummary(pool, percent, budget.base(), budget.used(), loaded, count,
+                    budget.releasedToGeneral(), budget.transferredIn(), budget.effective(),
+                    Math.max(0, budget.remaining()), percent(budget.used(), budget.effective())));
         }
         return new AreaSummary(row.segment(), area, reserved, used,
                 released ? 0 : Math.max(0, reserved - used), released, List.copyOf(pools));

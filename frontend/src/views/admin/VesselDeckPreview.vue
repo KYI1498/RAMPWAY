@@ -44,6 +44,7 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
   canApprove: { type: Boolean, default: false },
   validationResult: { type: Object, default: null },
+  placementFeedback: { type: Object, default: null },
   operationalRampOpen: { type: Boolean, default: false },
   roofVisible: { type: Boolean, default: undefined },
   unloadingStopOrder: { type: Number, default: null },
@@ -1823,6 +1824,8 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
           <VIcon icon="mdi-check" size="17" /><span>배치 확정</span>
         </button>
       </div>
+      <p v-if="placementFeedback" :role="placementFeedback.error ? 'alert' : 'status'"
+        class="rw-operation-hint">{{ placementFeedback.message }}</p>
       <span v-if="placementDirty" class="rw-operation-hint" role="status">변경된 배치를 먼저 저장해 주세요.</span>
       <span v-else-if="dimensions && plan?.id && plan.status === 'DRAFT' && !canApprove && !busy" class="rw-operation-hint" role="status">배치 확정을 누르면 안전 검증 후 승인합니다.</span>
     </div>

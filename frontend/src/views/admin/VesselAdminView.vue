@@ -1,6 +1,7 @@
 <script setup>
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import VoyageOperationsPanel from './VoyageOperationsPanel.vue'
+import BoardingCallPanel from './BoardingCallPanel.vue'
 import { nextTick } from 'vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
@@ -15,7 +16,6 @@ import {
   approvePlacementPlan, createPlacementRevision, getPlacementPlan, validatePlacementPlan, operateVesselRamp,
   getVesselAdminSummary, getVesselVoyageDetail, createVesselPlacementJob, getVesselPlacementJobResult, getVesselPlacementJobStatus,
   getVesselPlacementInput, getVesselPlacementPlanDetail, getVesselPlacementPlans, getVesselPlacementScene,
-  getVesselWhitelistSpace,
 } from '../../services/adminVesselScene'
 import { comparePlacementVehicleInputs } from './placementInputComparison.js'
 import { watchPlacementScene } from './placementSceneLoader.js'
@@ -24,6 +24,7 @@ import { isOperationalRampOpen } from './operationalRamp.js'
 import { runExclusiveAction } from './placementActions.js'
 import { placementLayoutCoordinates, placementRevisionRows } from './placementRevisionCoordinates.js'
 import VesselCapacity from './VesselCapacity.vue'
+import PlacementAreaSummary from './PlacementAreaSummary.vue'
 import { createPlacementPlayback } from './placementPlayback.js'
 
 const VesselDeckPreview = defineAsyncComponent(() => import('./VesselDeckPreview.vue'))
@@ -131,9 +132,6 @@ const searchingPlacement = ref(false)
 const refreshingScene = ref(false)
 const reloadPlanComparison = ref(0)
 const liveScene = ref(null)
-const whitelistSpace = ref(null)
-const whitelistSpaceLoading = ref(false)
-const whitelistSpaceError = ref('')
 const loadedSceneStopId = ref(null)
 const livePlanDetail = ref(null)
 const deckId = ref(null)
@@ -141,8 +139,12 @@ const liveError = ref('')
 const placementNotice = ref('')
 const placementBusy = ref(false)
 const placementValidation = ref(null)
+const placementActionFeedback = ref(null)
 const loadingScene = ref(false)
-watch(() => [liveScene.value?.plan?.id, liveScene.value?.plan?.revision], () => { placementValidation.value = null })
+watch(() => [liveScene.value?.plan?.id, liveScene.value?.plan?.revision], () => {
+  placementValidation.value = null
+  placementActionFeedback.value = null
+})
 const reloadScene = ref(0)
 const deckEditing = ref(false)
 const showDemoScene = ref(false)
@@ -153,15 +155,6 @@ function processDemoVehicle(id, flow, playback) {
   return operationsPanel.value?.processDemoVehicle(id, flow, playback) ?? false
 }
 
-const formatSquareMeters = areaMm2 => new Intl.NumberFormat('ko-KR', {
-  minimumFractionDigits: 2, maximumFractionDigits: 2,
-}).format(Number(areaMm2 ?? 0) / 1_000_000)
-const formatPolicyPercent = value => `${Number(value ?? 0).toFixed(2)}%`
-const formatReleaseTime = value => value
-  ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
-  : '—'
-const whitelistUsageBarWidth = computed(() => Math.min(100, Math.max(0,
-  Number(whitelistSpace.value?.usedOfAllocationPercent ?? 0))))
 
 function openDemoScene() {
   const result = createPlacementPlayback({
@@ -498,7 +491,9 @@ function searchPlacement() {
       const response = await getVesselPlacementPlans(requestedStop)
       if (stopId.value !== requestedStop) return
       placementPlans.value = response.content ?? []
-      const plan = placementPlans.value.find(item => ['DRAFT', 'APPROVED'].includes(item.status)) ?? null
+      const plan = (String(selectedPlanStopId.value) === String(requestedStop)
+        ? placementPlans.value.find(item => String(item.id) === String(selectedPlanId.value)) : null)
+        ?? placementPlans.value.find(item => ['DRAFT', 'APPROVED'].includes(item.status)) ?? null
       selectedPlanStopId.value = requestedStop
       const samePlan = selectedPlanId.value === (plan?.id ?? null)
       selectedPlanId.value = plan?.id ?? null
@@ -650,26 +645,6 @@ watch([isLoadingPage, signedIn, stopId], async ([loading, authenticated, id], _,
     plansLoadedStopId.value = id
   } catch (error) {
     if (!request.signal.aborted) showSceneError(error)
-  }
-}, { immediate: true })
-
-watch([isLoadingPage, signedIn, stopId, showDemoScene], async ([loading, authenticated, id, demo], _, onCleanup) => {
-  whitelistSpace.value = null
-  whitelistSpaceError.value = ''
-  whitelistSpaceLoading.value = false
-  if (!loading || !authenticated || !id || demo) return
-  const request = new AbortController()
-  onCleanup(() => request.abort())
-  whitelistSpaceLoading.value = true
-  try {
-    const response = await getVesselWhitelistSpace(id, request.signal)
-    if (!request.signal.aborted && Number(stopId.value) === Number(id)) whitelistSpace.value = response
-  } catch (error) {
-    if (!request.signal.aborted && Number(stopId.value) === Number(id)) {
-      whitelistSpaceError.value = error.response?.data?.message ?? '화이트리스트 면적 현황을 불러오지 못했습니다.'
-    }
-  } finally {
-    if (!request.signal.aborted && Number(stopId.value) === Number(id)) whitelistSpaceLoading.value = false
   }
 }, { immediate: true })
 
@@ -853,15 +828,19 @@ async function validatePlacement() {
     return
   }
   placementBusy.value = true
+  placementActionFeedback.value = null
   liveError.value = ''
   try {
     placementValidation.value = await validatePlacementPlan(plan.id, Number(plan.revision))
     placementNotice.value = placementValidation.value?.valid
       ? '배치 검증을 통과했어요.'
       : '배치 검증 실패 · ' + (placementValidation.value?.reason ?? '상세 사유를 확인할 수 없습니다.')
+    placementActionFeedback.value = { error: !placementValidation.value?.valid, message: placementNotice.value }
   } catch (error) {
     placementValidation.value = null
     placementFailure(error)
+    placementActionFeedback.value = { error: true, message: liveError.value }
+    liveError.value = ''
   } finally {
     placementBusy.value = false
   }
@@ -871,6 +850,7 @@ async function approvePlacement() {
   const plan = liveScene.value?.plan
   if (!plan?.id || plan.status !== 'DRAFT' || placementBusy.value) return
   placementBusy.value = true
+  placementActionFeedback.value = null
   placementRunError.value = ''
   placementNotice.value = ''
   liveError.value = ''
@@ -885,8 +865,11 @@ async function approvePlacement() {
     sceneMode.value = 'plan'
     placementValidation.value = null
     placementNotice.value = '배치 확정 완료 · APPROVED. 운항 시작 후 차량별 승선 완료를 눌러 주세요.'
+    placementActionFeedback.value = { error: false, message: placementNotice.value }
   } catch (error) {
     placementFailure(error)
+    placementActionFeedback.value = { error: true, message: liveError.value }
+    liveError.value = ''
   } finally {
     placementBusy.value = false
   }
@@ -934,38 +917,13 @@ async function approvePlacement() {
           </button>
           </div>
         </div>
-        <section v-if="!showDemoScene && signedIn && stopId" class="admin-panel whitelist-allocation-panel"
-          aria-label="기항지 출항 구간 화이트리스트 면적 현황">
-          <div class="admin-panel-heading"><h2>기항지 출항 구간 화이트리스트 면적 현황</h2></div>
-          <p class="whitelist-allocation-note">
-            예약 정책의 논리적 우대량이며, 실제 WHITELIST 배정과 승선 차량을 사용량에 포함하고 일반 배정은 중복 산정하지 않습니다. 갑판의 고정 물리 구역이 아닙니다.
-          </p>
-          <p v-if="whitelistSpaceLoading" class="whitelist-allocation-state" role="status">면적 현황 조회 중</p>
-          <p v-else-if="whitelistSpaceError" class="whitelist-allocation-state" role="alert">{{ whitelistSpaceError }}</p>
-          <p v-else-if="whitelistSpace && !whitelistSpace.hasOutboundSegment" class="whitelist-allocation-state">
-            {{ whitelistSpace.portName }} 기항지에서 출항하는 구간이 없습니다.
-          </p>
-          <template v-else-if="whitelistSpace">
-            <dl class="whitelist-allocation-values">
-              <div><dt>전체 적재 가능 면적</dt><dd>{{ formatSquareMeters(whitelistSpace.totalUsableAreaMm2) }}㎡</dd></div>
-              <div><dt>화이트리스트 확보량</dt><dd>{{ formatSquareMeters(whitelistSpace.allocatedAreaMm2) }}㎡ · {{ formatPolicyPercent(whitelistSpace.allocatedRatioPercent) }}</dd></div>
-              <div><dt>우대 공간 사용량</dt><dd>{{ formatSquareMeters(whitelistSpace.usedAreaMm2) }}㎡ · 확보량의 {{ formatPolicyPercent(whitelistSpace.usedOfAllocationPercent) }}</dd></div>
-              <div><dt>잔여 보호량</dt><dd>{{ formatSquareMeters(whitelistSpace.protectedRemainingAreaMm2) }}㎡ · 확보량의 {{ formatPolicyPercent(whitelistSpace.protectedRemainingPercent) }}</dd></div>
-            </dl>
-            <div class="whitelist-allocation-meter" role="img"
-              :aria-label="`우대 공간 확보량 대비 사용량 ${formatPolicyPercent(whitelistSpace.usedOfAllocationPercent)}`">
-              <span :style="{ width: `${whitelistUsageBarWidth}%` }"></span>
-            </div>
-            <p v-if="whitelistSpace.released" class="whitelist-allocation-release" role="status">
-              미사용 화이트리스트 면적이 일반 공간에 해제됨 · {{ formatSquareMeters(whitelistSpace.releasedUnusedAreaMm2) }}㎡ · 확보량의 {{ formatPolicyPercent(whitelistSpace.releasedUnusedPercent) }} · {{ formatReleaseTime(whitelistSpace.releasedAt) }}
-            </p>
-            <p v-else class="whitelist-allocation-release">미사용 확보량은 화이트리스트 우대 예약을 위해 보호 중입니다.</p>
-          </template>
-        </section>
+        <PlacementAreaSummary v-if="!showDemoScene && signedIn && stopId"
+          :stop-id="Number(stopId)" :revision="reloadScene" />
         <VoyageOperationsPanel ref="operationsPanel" v-if="!showDemoScene && voyageId"
           :voyage-id="Number(voyageId)" :stop-id="stopId == null ? null : Number(stopId)"
           :stops="liveStops" :vehicles="liveScene?.vehicles ?? []" :plan="livePlanDetail"
           :scene-ready="!loadingScene && String(loadedSceneStopId) === String(stopId) && !!liveScene"
+          :placement-busy="placementBusy" :placement-feedback="placementActionFeedback"
           :plan-ready="plansLoadedStopId === stopId && (!selectedPlanId || String(livePlanDetail?.id) === String(selectedPlanId))"
           :ramp-open="operationalRampOpen && liveScene?.rampState === 'OPEN'"
           :ramp-finalized="liveScene?.rampFinalized === true"
@@ -1017,11 +975,12 @@ async function approvePlacement() {
           :unloading-stop-order="['ARRIVED', 'BOARDING'].includes(currentSceneStop?.status) ? Number(currentSceneStop.stopOrder) : null"
           :busy="placementBusy"
           :can-approve="placementValidation?.valid === true"
-          :validation-result="placementValidation"
+          :validation-result="placementValidation" :placement-feedback="placementActionFeedback"
           @select="selectDeckVehicle"
           @editing-change="deckEditing = $event"
           @request-demo="openDemoScene()"
           @save-placement="savePlacement"
+          @validate-placement="validatePlacement"
           @approve-placement="approvePlacement"
         />
         <VesselDeckPreview
@@ -1130,6 +1089,7 @@ async function approvePlacement() {
           </label>
           <p v-if="scheduleError" role="alert">{{ scheduleError }}</p>
         </div>
+        <BoardingCallPanel v-if="isBoarding && stopId" :stop-id="stopId" />
         <LivePlatePanel :key="isBoarding ? 'boarding' : 'unloading'" :mode="isBoarding ? 'boarding' : 'unloading'"
           :voyage-stop-id="stopId" />
       </template>
