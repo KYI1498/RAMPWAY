@@ -6,6 +6,7 @@ import com.project.rampway.members.repository.MemberRepository;
 import com.project.rampway.placement.admin.dto.PlacementJobResponse;
 import com.project.rampway.placement.admin.dto.UnplacedVehicleResponse;
 import com.project.rampway.security.AdminRole;
+import com.project.rampway.voyages.entity.VoyageSegment;
 
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
@@ -112,6 +113,9 @@ public class PlacementService {
     public JsonNode scene(long actor, long stopId, Long planId) {
         var stop = scope(actor, stopId);
         var scene = snapshot(stop);
+        inputs.attachServiceDisplayModels(scene.path("vehicles"));
+        scene.put("rampState", inputs.rampState(stopId));
+        scene.put("rampFinalized", inputs.rampFinalized(stopId));
         var coordinates = scene.putObject("coordinateSystem");
         coordinates
                 .put("reference", "DECK_LOCAL")
@@ -120,8 +124,13 @@ public class PlacementService {
                 .put("minRotationDeg", 0)
                 .put("maxRotationDeg", 0);
 
-        Long selected =
-                planId == null ? placementPlans.findApprovedId(stopId).orElse(null) : planId;
+        Long selected = planId;
+        if (selected == null) {
+            selected = placementPlans.findPageByStopId(stopId, 0, 100).stream()
+                    .filter(p -> "DRAFT".equals(p.path("status").asString())
+                            || "APPROVED".equals(p.path("status").asString()))
+                    .map(p -> p.path("id").asLong()).findFirst().orElse(null);
+        }
         var positions = new java.util.HashMap<Long, JsonNode>();
         if (selected != null) {
             var plan =
@@ -146,21 +155,57 @@ public class PlacementService {
                 position.set("yMm", placement.get("yMm"));
                 position.put("rotationDeg", 0);
                 position.set("loadingOrder", placement.get("loadingOrder"));
+                position.set("unloadingOrder", placement.get("unloadingOrder"));
                 positions.put(placement.path("reservationVehicleId").asLong(), position);
             }
         } else {
             scene.putNull("plan");
         }
+        // Resolve actual onboard positions independently of the selected draft.
+        var visitedStops = new java.util.ArrayList<Long>();
+        for (var visit : scene.path("route"))
+            if (visit.path("stopOrder").asInt() <= stop.order)
+                visitedStops.add(visit.path("id").asLong());
+        var approved = placementPlans.approvedPositions(stop.voyage, visitedStops);
         var vehicles = json.createArrayNode();
         for (var entry : scene.path("vehicles")) {
             if (entry.path("boardingStopOrder").asInt() > stop.order) continue;
             var vehicle = (ObjectNode) entry;
             var position = positions.get(vehicle.path("id").asLong());
             vehicle.set("plannedPosition", position);
+            if ("LOADED".equals(vehicle.path("status").asString())) {
+                var recorded = vehicle.path("actualPosition");
+                var confirmed = approved.get(vehicle.path("id").asLong());
+                if (matchesApprovedPosition(recorded, confirmed)) {
+                    var onboard = vehicle.putObject("onboardPosition");
+                    onboard.put("deckId", confirmed.getVesselDeckId());
+                    onboard.put("xMm", confirmed.getXMm());
+                    onboard.put("yMm", confirmed.getYMm());
+                    onboard.put("rotationDeg", confirmed.getRotationDeg());
+                    onboard.put("loadingOrder", confirmed.getLoadingOrder());
+                    onboard.put("unloadingOrder", confirmed.getUnloadingOrder());
+                    vehicle.put("onboardPositionVerified", true);
+                } else {
+                    vehicle.put("onboardPositionVerified", false);
+                }
+            }
             vehicles.add(vehicle);
         }
         scene.set("vehicles", vehicles);
         return scene;
+    }
+
+    static boolean matchesApprovedPosition(
+            JsonNode actual, com.project.rampway.placement.entity.VehiclePlacement approved) {
+        return approved != null && actual != null
+                && actual.path("deckId").isIntegralNumber()
+                && actual.path("deckId").asLong() == approved.getVesselDeckId()
+                && actual.path("xMm").isNumber() && actual.path("yMm").isNumber()
+                && approved.getXMm() != null && approved.getYMm() != null
+                && actual.path("xMm").decimalValue().compareTo(approved.getXMm()) == 0
+                && actual.path("yMm").decimalValue().compareTo(approved.getYMm()) == 0
+                && actual.path("rotationDeg").isIntegralNumber()
+                && actual.path("rotationDeg").asInt() == approved.getRotationDeg();
     }
 
     // 담당 기항지의 배치안을 버전 순서로 조회한다.
@@ -210,7 +255,9 @@ public class PlacementService {
         var stop = writable(scopeForUpdate(actor, plan(id).stop));
         var current = plan(id);
         requireRevision(current, request.revision);
-        requireDraft(current);
+        boolean approvedCopy = newVersion && "APPROVED".equals(current.status)
+                && "CLOSED".equals(inputs.rampState(stop.id)) && current.mode != Mode.VIRTUAL;
+        if (!approvedCopy) requireDraft(current);
         inputs.lockLayout(stop.vessel);
         var originalIds = new HashSet<Long>();
         for (var row : detail(id).path("placements"))
@@ -233,6 +280,7 @@ public class PlacementService {
             row.put("xMm", move.xMm);
             row.put("yMm", move.yMm);
             row.put("rotationDeg", move.rotationDeg);
+            row.put("isFixed", move.isFixed);
             row.put("loadingOrder", move.loadingOrder);
         }
         JsonNode verdict = engine.request("validate-manual", input);
@@ -299,10 +347,13 @@ public class PlacementService {
         return transaction.execute(
                 status -> {
                     var stop = writable(scopeForUpdate(actor, stopId));
+                    var segment = lockReleaseSegment(stop, mode);
                     requireSameInput(input, recommendationInput(stop, mode));
                     long job =
                             jobs.insertSucceeded(stop.id, stop.voyage, actor, input, mode.name());
                     storeCandidates(actor, stop, mode, job, input, result);
+                    releaseAfterSave(segment, actor, result);
+                    refreshSavedRevisions(stop.voyage, job, input, segment);
                     return jobResult(job);
                 });
     }
@@ -345,9 +396,48 @@ public class PlacementService {
         if (!"RUNNING".equals(status)) {
             return;
         }
+        var segment = lockReleaseSegment(stop, mode);
         requireSameInput(input, recommendationInput(stop, mode));
         storeCandidates(actor, stop, mode, job, input, candidates);
+        releaseAfterSave(segment, actor, candidates);
+        refreshSavedRevisions(stop.voyage, job, input, segment);
         jobs.markSucceeded(job);
+    }
+
+    // 신규 FINAL 추천 저장만 현재 출항 구간과 예약 쓰기를 직렬화한다.
+    private VoyageSegment lockReleaseSegment(Stop stop, Mode mode) {
+        if (mode != Mode.FINAL) return null;
+        inputs.lockVoyageSegments(stop.voyage);
+        return inputs.lockCurrentStopSegment(stop.voyage, stop.order)
+                .orElseThrow(() -> conflict("DEPARTURE_SEGMENT_NOT_FOUND",
+                        "현재 기항지의 출항 구간을 찾을 수 없습니다."));
+    }
+
+    // 해제 트리거가 증가시킨 revision을 새 초안의 승인 계약에 반영한다.
+    private void refreshSavedRevisions(long voyage, long job, JsonNode input, VoyageSegment segment) {
+        if (segment == null) return;
+        inputs.flushSegments();
+        var saved = (ObjectNode) input.deepCopy();
+        inputs.attachSegmentRevisions(saved, voyage);
+        for (long plan : placementPlans.findCandidateIds(job))
+            placementPlans.updateInputSnapshot(plan, saved);
+    }
+
+    // 후보 저장이 끝난 동일 트랜잭션에서 실제 배치가 있는 경우에만 해제한다.
+    private void releaseAfterSave(VoyageSegment segment, long actor, JsonNode candidates) {
+        if (segment == null) return;
+        boolean hasPlacements = false;
+        for (var candidate : candidates) {
+            if (candidate.path("placements").isArray() && !candidate.path("placements").isEmpty()) {
+                hasPlacements = true;
+                break;
+            }
+        }
+        if (hasPlacements) {
+            segment.recordWhitelistRelease(
+                    java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS),
+                    actor, "현장 접수 차량 입력 확정 및 배치 계획 생성 성공");
+        }
     }
 
     // AI 후보의 형식과 차량·갑판 범위를 검사한 뒤 우선순위별 배치 버전으로 저장한다.
@@ -503,6 +593,7 @@ public class PlacementService {
         result.put("voyageId", stop.voyage);
         result.put("vesselId", stop.vessel);
         result.put("currentStopOrder", stop.order);
+        inputs.attachSegmentRevisions(result, stop.voyage);
         var route = result.putArray("route");
         inputs.findRoute(stop.voyage).forEach(route::add);
         result.set("vessel", camel(inputs.findVessel(stop.vessel)));
@@ -523,6 +614,12 @@ public class PlacementService {
             Integer rank,
             List<Move> moves,
             JsonNode input) {
+        // 모든 저장 경로에서 DB의 최신 구간 revision을 스냅샷에 기록한다.
+        var savedInput = (ObjectNode) input.deepCopy();
+        inputs.attachSegmentRevisions(savedInput, stop.voyage);
+        if (mode == Mode.FINAL && savedInput.path("segmentRevisions").isEmpty()) {
+            throw conflict("DEPARTURE_SEGMENT_NOT_FOUND", "출항 구간 revision을 확인할 수 없습니다.");
+        }
         long id =
                 placementPlans.insertPlan(
                         stop.id,
@@ -532,7 +629,7 @@ public class PlacementService {
                         job,
                         rank,
                         mode.name(),
-                        input,
+                        savedInput,
                         actor);
         saveMoves(stop, id, moves, job == null);
         return id;
@@ -595,7 +692,8 @@ public class PlacementService {
                 status -> {
                     requireSameInput(input, validationInput(actor, id, revision, approve));
                     if (approve && !validation.path("valid").asBoolean()) {
-                        throw conflict("PLACEMENT_INVALID", "배치안이 검증을 통과하지 못했습니다.");
+                        throw conflict("PLACEMENT_INVALID", "배치안 검증 실패 · "
+                                + validation.path("reason").asString("검증 결과를 확인해 주세요."));
                     }
                     placementPlans.saveValidation(id, validation);
                     if (!approve) return validation;
@@ -637,17 +735,45 @@ public class PlacementService {
         var eligible = json.createArrayNode();
         for (var vehicle : snapshot.path("vehicles")) {
             boolean staysOnBoard = "LOADED".equals(vehicle.path("status").asString());
+            boolean checkedInHere = vehicle.path("boardingStopOrder").asInt() == stop.order
+                    && vehicle.path("alightingStopOrder").asInt() > stop.order
+                    && "CHECKED_IN".equals(vehicle.path("status").asString())
+                    && !"TEMP_EXIT".equals(vehicle.path("yardState").asString());
+            if (checkedInHere && (!vehicle.path("actualWeightKg").isNumber()
+                    || vehicle.path("actualWeightKg").asDouble() <= 0)) {
+                throw conflict("MEASUREMENT_REQUIRED", "계근값이 없어 배치를 생성할 수 없습니다. 차량: "
+                        + vehicle.path("plateNumber").asString("") + " (ID " + vehicle.path("id").asLong() + ")");
+            }
             boolean readyAtThisStop =
                     vehicle.path("boardingStopOrder").asInt() == stop.order
                             && "CHECKED_IN".equals(vehicle.path("status").asString())
                             && vehicle.path("actualWeightKg").isNumber()
                             && !"TEMP_EXIT".equals(vehicle.path("yardState").asString());
-            if (vehicle.path("alightingStopOrder").asInt() > stop.order
-                    && (staysOnBoard || readyAtThisStop)) {
+            if (staysOnBoard || (vehicle.path("alightingStopOrder").asInt() > stop.order && readyAtThisStop)) {
                 eligible.add(vehicle);
             }
         }
         snapshot.set("vehicles", eligible);
+        var stops = new java.util.ArrayList<Long>();
+        for (var visit : snapshot.path("route"))
+            if (visit.path("stopOrder").asInt() <= stop.order) stops.add(visit.path("id").asLong());
+        var positions = placementPlans.approvedPositions(stop.voyage, stops);
+        var retained = snapshot.putObject("retainedPositions");
+        for (var vehicle : eligible) {
+            if (!"LOADED".equals(vehicle.path("status").asString())) continue;
+            long id = vehicle.path("id").asLong();
+            var p = positions.get(id);
+            var actual = vehicle.path("actualPosition");
+            if (p == null || actual.path("deckId").asLong(-1) != p.getVesselDeckId()
+                    || !actual.path("xMm").isNumber() || !actual.path("yMm").isNumber()
+                    || actual.path("xMm").decimalValue().compareTo(p.getXMm()) != 0
+                    || actual.path("yMm").decimalValue().compareTo(p.getYMm()) != 0
+                    || actual.path("rotationDeg").asInt(-1) != p.getRotationDeg())
+                throw conflict("LOADED_POSITION_UNVERIFIED", "승인 계획과 실제 선적 좌표가 일치하지 않습니다. 차량 ID: " + id);
+            retained.putObject(Long.toString(id)).put("deckId", p.getVesselDeckId())
+                    .put("xMm", p.getXMm()).put("yMm", p.getYMm())
+                    .put("rotationDeg", p.getRotationDeg());
+        }
         return snapshot;
     }
 

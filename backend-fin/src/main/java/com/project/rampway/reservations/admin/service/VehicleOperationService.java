@@ -162,6 +162,8 @@ public class VehicleOperationService {
         }
         Long plan = null;
         if (loading) {
+            if (!"OPEN".equals(operations.rampState(stop)))
+                throw conflict("RAMP_CLOSED", "램프가 개방된 기항지에서만 선적할 수 있습니다.");
             if (target.actualWeightKg() == null || "TEMP_EXIT".equals(target.yardState())) {
                 throw conflict("VEHICLE_NOT_READY", "계근이 완료되고 차량이 현장에 있어야 선적할 수 있습니다.");
             }
@@ -196,6 +198,28 @@ public class VehicleOperationService {
                 .filter(member -> "ACTIVE".equals(member.getStatus()))
                 .orElseThrow(VehicleOperationService::forbidden)
                 .getRole());
+    }
+
+    // 폐쇄 후에도 출항 전 미승선 차량의 미탑승 사실은 명시적으로 기록할 수 있다.
+    @Transactional
+    public void noShow(long actor, long vehicle, long stop, String key) {
+        if (lockActiveRole(actor) != AdminRole.VESSEL_MANAGER) throw forbidden();
+        var target = operations.lockTarget(actor, vehicle).orElseThrow(VehicleOperationService::forbidden);
+        var previous = operations.eventByKey(key);
+        if (previous.isPresent()) {
+            var event = previous.get();
+            if (event.actorId() == actor && event.eventType().equals("NO_SHOW")
+                    && event.completion().reservationVehicleId() == vehicle
+                    && event.completion().voyageStopId() == stop) return;
+            throw keyConflict();
+        }
+        var state = operations.lockStop(stop);
+        if (target.boardingStopId() != stop || !target.status().equals("CHECKED_IN")
+                || !target.voyageStatus().equals("BOARDING") || !state.alongside()
+                || !state.status().equals("BOARDING")
+                || !java.util.List.of("CONFIRMED", "PARTIALLY_CANCELLED").contains(target.reservationStatus()))
+            throw conflict("INVALID_VEHICLE_STATE", "현재 기항지의 미승선 접수 차량만 미탑승 처리할 수 있습니다.");
+        operations.markNoShow(actor, vehicle, target.voyageId(), stop, key);
     }
 
     private static AdminRequestException forbidden() {

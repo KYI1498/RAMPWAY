@@ -75,6 +75,8 @@ public final class StowageEngineService {
         JsonNode full = input.path("fullManifest");
         require(full.isArray() && !full.isEmpty(), "INCOMPLETE_MANIFEST", "Complete confirmed booking list required.");
         Set<Long> ids = new HashSet<>();
+        Set<Long> currentEligible = new HashSet<>();
+        for (var row : input.path("vehicles")) currentEligible.add(integer(row, "id"));
         List<StowageEngine.Vehicle> vehicles = new ArrayList<>();
         for (JsonNode row : full) {
             long id = integer(row, "id");
@@ -83,6 +85,7 @@ public final class StowageEngineService {
             Integer exit = ordinal.get(number(row, "alightingStopOrder"));
             require(board != null && exit != null && board < exit,
                     "INVALID_OD", "Reservation visit order is invalid.");
+            if (mode.equals("FINAL") && board == current && !currentEligible.contains(id)) continue;
             String status = row.path("status").asString();
             require(!status.equals("LOADED"), "UNSUPPORTED_RETAINED_STATE",
                     "Loaded vehicles need a verified position ledger.");
@@ -160,7 +163,89 @@ public final class StowageEngineService {
                 && actual.decimalValue().compareTo(expected.decimalValue()) == 0;
     }
 
+    // 후속 기항지는 현재 출항의 확정 잔류 위치를 기준으로 신규 차량만 탐색한다.
+    private JsonNode retainedRequest(String operation, JsonNode input) {
+        require(input.path("executionMode").asString().equals("FINAL"),
+                "UNSUPPORTED_MODE", "Retained planning requires FINAL mode.");
+        var decks = input.path("decks");
+        require(decks.isArray() && decks.size() == 1, "DECK_PROFILE_UNVERIFIED", "One certified deck required.");
+        var deck = decks.get(0);
+        var contract = deck.path("layoutData").path("v74");
+        require(number(deck,"lengthMm") == 50200 && number(deck,"widthMm") == 12800
+                && contract.path("profileId").asString().equals("STERN_40")
+                && contract.path("geometryFingerprint").asString().equals(HeightZoneProfile.STERN_40.geometryFingerprint)
+                && contract.path("coordinateContract").asString().equals("X_FROM_PORT_6400_Y_FROM_BOW")
+                && HeightZoneProfile.JOB == HeightZoneProfile.STERN_40,
+                "DECK_PROFILE_UNVERIFIED", "STERN_40 geometry contract required.");
+        var orders = new ArrayList<Integer>();
+        for (var visit : input.path("route")) orders.add(number(visit,"stopOrder"));
+        java.util.Collections.sort(orders);
+        int current = orders.indexOf(number(input,"currentStopOrder"));
+        require(current >= 0 && new HashSet<>(orders).size() == orders.size(), "INVALID_ROUTE", "Invalid visit order.");
+        var vehicles = new ArrayList<StowageEngine.Vehicle>();
+        var seen = new HashSet<Long>();
+        for (var row : input.path("vehicles")) {
+            long id = integer(row,"id");
+            require(id > 0 && seen.add(id), "INVALID_VEHICLE_ID", "Duplicate vehicle ID.");
+            boolean loaded = row.path("status").asString().equals("LOADED");
+            boolean fixed = !input.path("retainedPositions").path(Long.toString(id)).isMissingNode();
+            require(loaded == fixed, "LOADED_POSITION_UNVERIFIED", "A confirmed position is required for each loaded vehicle.");
+            int board = orders.indexOf(number(row,"boardingStopOrder"));
+            int exit = orders.indexOf(number(row,"alightingStopOrder"));
+            require(board >= 0 && exit > board && (loaded || board == current && exit > current),
+                    "INVALID_OD", "Invalid current departure vehicle.");
+            require(loaded || row.path("status").asString().equals("CHECKED_IN")
+                    && !row.path("yardState").asString().equals("TEMP_EXIT"),
+                    "MEASUREMENT_REQUIRED", "Current vehicles require check-in.");
+            var weight = row.path("actualWeightKg");
+            require(weight.isNumber() && weight.asDouble() > 0, "INVALID_WEIGHT", "Measured weight required.");
+            String model = row.path("vehicleModelId").isIntegralNumber()
+                    ? row.path("vehicleModelId").toString() : row.path("vehicleModelId").asString("");
+            VehicleType type;
+            try { type = VehicleType.valueOf(contract.path("vehicleTypes").path(model).asString("")); }
+            catch (IllegalArgumentException ex) { throw rejected("UNMAPPED_VEHICLE_TYPE", "Explicit V7.4 type required."); }
+            PriorityType priority = switch (row.path("allocatedSpacePool").asString()) {
+                case "WHITELIST" -> PriorityType.WHITELIST;
+                case "ISLAND_RESIDENT" -> PriorityType.RESIDENT;
+                case "GENERAL" -> PriorityType.GENERAL;
+                default -> throw rejected("UNMAPPED_PRIORITY", "Unknown allocation pool.");
+            };
+            vehicles.add(new StowageEngine.Vehicle(id,type,priority,number(row,"lengthMm"),
+                    number(row,"widthMm"),number(row,"heightMm"),weight.asDouble(),current,Math.max(current+1,exit)));
+        }
+        var planner = new RetainedPlacementPlanner(integer(deck,"id"),current,
+                deck.path("maxWeightKg").asDouble(),vehicles,input,json);
+        if (operation.equals("recommend")) {
+            var solution = planner.solve();
+            if (solution == null && !operation.equals("recommend")) {
+                return json.createObjectNode().put("valid", false).put("safe", false)
+                        .put("reason", "NO_VALID_PLAN_FOUND").put("algorithmVersion", "V7.4");
+            }
+            require(solution != null, "NO_VALID_PLAN_FOUND", "현재 탐색에서 해를 찾지 못함");
+            var rows = planner.placements(solution);
+            require(planner.validate(rows) == null, "ENGINE_WITNESS_FAILED", "Retained plan failed validation.");
+            var response = json.createObjectNode();
+            var candidate = response.putArray("candidates").addObject();
+            candidate.set("placements", rows);
+            candidate.putArray("unplacedVehicles");
+            return response;
+        }
+        String failure = planner.validate(input.path("plan").path("placements"));
+        var verdict = json.createObjectNode().put("valid", failure == null).put("safe", failure == null)
+                .put("algorithmVersion", "V7.4").put("validationScope", "RETAINED_AND_ORDERED_PATHS");
+        if (failure != null) verdict.put("reason", failure);
+        return verdict;
+    }
+
     public JsonNode request(String operation, JsonNode input) {
+        if (input.path("executionMode").asString().equals("FINAL")
+                && (!input.path("retainedPositions").isEmpty()
+                    || input.path("route").size() > 0 && input.path("currentStopOrder").asInt()
+                       != input.path("route").get(0).path("stopOrder").asInt())) {
+            require(Set.of("recommend", "validate", "validate-manual").contains(operation),
+                    "UNSUPPORTED_OPERATION", operation);
+            return retainedRequest(operation, input);
+        }
         if (operation.equals("validate-manual")) {
             Context context = prepare(input);
             String failure = ManualPlacementValidation.validate(context.deckId(),
@@ -180,6 +265,13 @@ public final class StowageEngineService {
         Context context = prepare(input);
         IncrementalPlanner.Candidate candidate;
         try { candidate = solve(context); }
+        catch (AdminRequestException error) {
+            if (operation.equals("validate") && error.code().equals("NO_VALID_PLAN_FOUND")) {
+                return json.createObjectNode().put("valid", false).put("safe", false)
+                        .put("reason", error.code()).put("algorithmVersion", "V7.4");
+            }
+            throw error;
+        }
         catch (IllegalArgumentException error) { throw rejected("ENGINE_WITNESS_FAILED", error.getMessage()); }
         var placements = json.createArrayNode();
         int order = 0;
@@ -216,6 +308,7 @@ public final class StowageEngineService {
             }
         }
         ObjectNode verdict = json.createObjectNode();
+        if (!valid) verdict.put("reason", "RECOMPUTED_PLAN_MISMATCH");
         verdict.put("valid", valid).put("algorithmVersion", "V7.4")
                 .put("validationScope", "EXACT_RECOMPUTED_CANDIDATE_ONLY");
         return verdict;

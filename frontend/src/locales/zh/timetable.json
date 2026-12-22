@@ -1,0 +1,12 @@
+{
+  "timetable": {
+    "reference": "参考航班时刻表",
+    "referenceNote": "显示已登记停靠港的最近航行日期。实际航班请按日期查询。",
+    "description": "显示所选日期已登记的航班。所有时间均为韩国标准时间。",
+    "trip": "班次",
+    "tripNumber": "第 {number} 班",
+    "departure": "{port} 出发",
+    "stop": "{port} 到达 / 出发",
+    "arrival": "{port} 到达"
+  }
+}

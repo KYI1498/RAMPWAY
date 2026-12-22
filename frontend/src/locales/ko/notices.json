@@ -1,0 +1,28 @@
+{
+  "notices": {
+    "author": "작성자",
+    "publishedDate": "게시일",
+    "views": "조회수",
+    "intro": "램프웨이의 새로운 소식과 운항 정보를 확인하세요.",
+    "demo": "개발용 공지 데이터",
+    "category": "공지 분류",
+    "all": "전체",
+    "BOOKING": "예매·결제",
+    "VOYAGE": "운항 안내",
+    "VEHICLE": "차량 선적",
+    "REFUND": "취소·환불",
+    "GENERAL": "기타",
+    "TITLE_CONTENT": "제목 + 내용",
+    "TITLE": "제목",
+    "CONTENT": "내용",
+    "placeholder": "검색어를 입력해 주세요.",
+    "search": "검색",
+    "list": "공지 목록",
+    "loading": "공지를 불러오는 중이에요.",
+    "error": "공지를 불러오지 못했어요.",
+    "empty": "해당하는 공지가 없어요.",
+    "pinned": "공지",
+    "missing": "공지를 찾을 수 없어요.",
+    "back": "목록으로"
+  }
+}

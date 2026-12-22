@@ -1,0 +1,31 @@
+.boarding-display { display:flex; flex-wrap:wrap; align-items:center; gap:16px; background:#10233b; color:#fef08a; padding:20px; border-radius:10px; margin:12px 0; }
+.boarding-display strong { font-size:clamp(24px, 3vw, 42px); }
+.boarding-display span { font-size:18px; }
+
+.boarding-workspace {
+  display: grid;
+  gap: 14px;
+  padding: 16px 0 0;
+}
+.boarding-workspace-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.boarding-workspace-filters label {
+  display: grid;
+  gap: 6px;
+  min-width: min(240px, 100%);
+  font-weight: 700;
+}
+.boarding-workspace-filters select { width: 100%; min-height: 44px; }
+.boarding-workspace-message {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--admin-border, #cbd5e1);
+  border-radius: 8px;
+  line-height: 1.5;
+}
+.boarding-call-panel { display: grid; gap: 12px; }
+.boarding-call-panel h2, .boarding-call-panel p { margin: 0; }

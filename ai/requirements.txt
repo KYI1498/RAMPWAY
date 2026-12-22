@@ -1,0 +1,12 @@
+fastapi==0.115.6
+uvicorn==0.34.0
+httpx==0.28.1
+torch==2.11.0
+torchvision==0.26.0
+transformers==5.27.0
+ultralytics==8.4.214
+opencv-python==5.0.0.93
+numpy==2.3.5
+Pillow==13.0.0
+safetensors==0.8.0
+psycopg[binary]>=3.2,<4

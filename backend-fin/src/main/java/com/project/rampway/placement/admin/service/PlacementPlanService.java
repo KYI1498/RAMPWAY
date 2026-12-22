@@ -126,6 +126,29 @@ public class PlacementPlanService {
                 .toList();
     }
 
+    // 승인 이력이 있는 계획 중 현재 방문까지의 가장 최근 좌표를 차량별로 선택한다.
+    public Map<Long, VehiclePlacement> approvedPositions(long voyage, List<Long> orderedStops) {
+        var result = new HashMap<Long, VehiclePlacement>();
+        var ordered = plans.findByVoyageId(voyage).stream()
+                .filter(p -> p.getApprovedAt() != null
+                        && Set.of("APPROVED", "SUPERSEDED").contains(p.getStatus())
+                        && orderedStops.contains(p.getVoyageStopId()))
+                .sorted(Comparator.comparingInt((PlacementPlan p) -> orderedStops.indexOf(p.getVoyageStopId()))
+                        .thenComparing(PlacementPlan::getApprovedAt)
+                        .thenComparingInt(PlacementPlan::getVersion).reversed()).toList();
+        for (var plan : ordered)
+            for (var position : placements.findByPlacementPlanId(plan.getId()))
+                result.putIfAbsent(position.getReservationVehicleId(), position);
+        return result;
+    }
+
+    public void updateInputSnapshot(long id, JsonNode snapshot) {
+        var plan = require(id);
+        if (!"DRAFT".equals(plan.getStatus())) throw new IllegalStateException("Only draft snapshots may be updated.");
+        plan.setInputSnapshot(json.persist(snapshot));
+        plans.saveAndFlush(plan);
+    }
+
     // 읽기 트랜잭션에서는 조회만 하고 변경 트랜잭션에서는 행을 잠가 상태·revision을 확인한다.
     public Optional<PlanRow> findPlan(long id) {
         var found =
@@ -177,8 +200,9 @@ public class PlacementPlanService {
     private boolean eligible(ReservationVehicle v, int order) {
         var r = reservations.findById(v.getReservationId()).orElseThrow();
         return r.getBoardingStopOrder() <= order
-                && r.getAlightingStopOrder() > order
-                && List.of("CONFIRMED", "PARTIALLY_CANCELLED").contains(r.getStatus())
+                && ("LOADED".equals(v.getStatus()) || r.getAlightingStopOrder() > order)
+                && ("LOADED".equals(v.getStatus()) ||
+                    List.of("CONFIRMED", "PARTIALLY_CANCELLED").contains(r.getStatus()))
                 && List.of("RESERVED", "CHECKED_IN", "LOADED").contains(v.getStatus());
     }
 
@@ -318,12 +342,7 @@ public class PlacementPlanService {
     public boolean hasMissingLoadedVehicles(long id, long voyage, int order) {
         var list = placements.findByPlacementPlanId(id);
         for (var v : vehicles.findByVoyageId(voyage)) {
-            if (!"LOADED".equals(v.getStatus())
-                    || reservations
-                                    .findById(v.getReservationId())
-                                    .orElseThrow()
-                                    .getAlightingStopOrder()
-                            == order) continue;
+            if (!"LOADED".equals(v.getStatus())) continue;
             if (list.stream()
                     .noneMatch(
                             p ->

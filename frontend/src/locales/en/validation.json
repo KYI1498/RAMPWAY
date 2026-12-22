@@ -1,0 +1,13 @@
+{
+  "validation": {
+    "required": "Please fill in this field.",
+    "choose": "Please select an option.",
+    "check": "Please check this box.",
+    "email": "Enter a valid email address.",
+    "minLength": "Enter at least {count} characters.",
+    "maxLength": "Enter no more than {count} characters.",
+    "minimum": "Enter {value} or more.",
+    "maximum": "Enter {value} or less.",
+    "format": "Check the input format."
+  }
+}

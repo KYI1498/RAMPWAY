@@ -1,0 +1,21 @@
+<script setup>
+import { storeToRefs } from 'pinia'
+import AppHeader from './components/layout/AppHeader.vue'
+import ErrorDialog from './components/common/ErrorDialog.vue'
+import AppFooter from './components/layout/AppFooter.vue'
+import { useUiStore } from './stores/ui'
+
+const uiStore = useUiStore()
+const { isDark } = storeToRefs(uiStore)
+</script>
+
+<template>
+  <v-app :theme="isDark ? 'rampwayDark' : 'rampwayLight'">
+    <AppHeader v-if="!$route.meta.adminLayout" />
+    <v-main>
+      <router-view />
+    </v-main>
+    <AppFooter v-if="!$route.meta.adminLayout" />
+    <ErrorDialog />
+  </v-app>
+</template>

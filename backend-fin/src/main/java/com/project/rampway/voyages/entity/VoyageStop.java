@@ -89,6 +89,15 @@ public class VoyageStop {
     @Column(name = "status", length = 20)
     private String status;
 
+    @Column(name = "ramp_state", nullable = false, length = 10)
+    private String rampState = "CLOSED";
+
+    @Column(name = "ramp_closed_at")
+    private Instant rampClosedAt;
+
+    @Column(name = "ramp_closed_by")
+    private Long rampClosedBy;
+
     // created_at 컬럼에 매핑한다.
     @CreatedDate
     @Column(name = "created_at")

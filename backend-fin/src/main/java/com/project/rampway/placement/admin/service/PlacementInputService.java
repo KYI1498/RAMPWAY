@@ -8,6 +8,8 @@ import com.project.rampway.vessels.repository.VesselDeckRepository;
 import com.project.rampway.vessels.repository.VesselRepository;
 import com.project.rampway.voyages.repository.VoyageRepository;
 import com.project.rampway.voyages.repository.VoyageStopRepository;
+import com.project.rampway.voyages.repository.VoyageSegmentRepository;
+import com.project.rampway.voyages.entity.VoyageSegment;
 import com.project.rampway.vehicles.repository.VehicleModelRepository;
 import com.project.rampway.stowage.v74.HeightZoneProfile;
 
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +35,8 @@ public class PlacementInputService {
     private final JpaJson json;
     private final ObjectMapper mapper;
     private final VehicleModelRepository vehicleModels;
+    private final com.project.rampway.vehicles.repository.VehicleRepository registeredVehicles;
+    private final VoyageSegmentRepository segments;
 
     public PlacementInputService(
             VoyageStopRepository stops,
@@ -43,7 +48,9 @@ public class PlacementInputService {
             ReservationVehicleRepository vehicles,
             JpaJson json,
             ObjectMapper mapper,
-            VehicleModelRepository vehicleModels) {
+            VehicleModelRepository vehicleModels,
+            com.project.rampway.vehicles.repository.VehicleRepository registeredVehicles,
+            VoyageSegmentRepository segments) {
         this.stops = stops;
         this.voyages = voyages;
         this.vessels = vessels;
@@ -54,11 +61,63 @@ public class PlacementInputService {
         this.json = json;
         this.mapper = mapper;
         this.vehicleModels = vehicleModels;
+        this.registeredVehicles = registeredVehicles;
+        this.segments = segments;
+    }
+
+    // 화면 표시용 외형만 연결한다. 배치 입력과 화이트리스트 자격 판정은 변경하지 않는다.
+    public void attachServiceDisplayModels(JsonNode vehicles) {
+        var ids = new java.util.HashSet<Long>();
+        for (var vehicle : vehicles) {
+            if ("WHITELIST".equals(vehicle.path("allocatedSpacePool").asString())
+                    && vehicle.path("whitelistVehicleId").isIntegralNumber()) {
+                ids.add(vehicle.path("whitelistVehicleId").asLong());
+            }
+        }
+        if (ids.isEmpty()) return;
+        var registered = new java.util.HashMap<Long, com.project.rampway.vehicles.entity.Vehicle>();
+        registeredVehicles.findAllById(ids).forEach(v -> registered.put(v.getId(), v));
+        var modelIds = registered.values().stream().map(v -> v.getVehicleModelId())
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        var names = new java.util.HashMap<Long, String>();
+        vehicleModels.findAllById(modelIds).forEach(m -> names.put(m.getId(), m.getModelName()));
+        for (var node : vehicles) {
+            if (!(node instanceof ObjectNode vehicle)
+                    || !"WHITELIST".equals(node.path("allocatedSpacePool").asString())
+                    || !node.path("whitelistVehicleId").isIntegralNumber()) continue;
+            var registeredVehicle = registered.get(node.path("whitelistVehicleId").asLong());
+            if (registeredVehicle == null) continue;
+            String name = names.getOrDefault(registeredVehicle.getVehicleModelId(), "")
+                    .toLowerCase(java.util.Locale.ROOT);
+            String key = "POSTAL".equals(registeredVehicle.getWhitelistType()) ? "postal_van"
+                    : name.contains("구급차") || name.contains("ambulance") ? "ambulance"
+                    : name.contains("경찰차") || name.contains("police") ? "police_car"
+                    : name.contains("택배") || name.contains("parcel") ? "parcel_truck" : null;
+            if (key != null) vehicle.put("displayModelKey", key);
+        }
+    }
+
+    // 예약 저장과 같은 출항 구간 행을 잠가 입력 확인과 해제를 직렬화한다.
+    public Optional<VoyageSegment> lockCurrentStopSegment(long voyage, int stopOrder) {
+        return segments.lockBookingSegments(voyage, stopOrder, stopOrder + 1).stream().findFirst();
+    }
+
+    public void attachSegmentRevisions(ObjectNode snapshot, long voyage) {
+        var revisions = snapshot.putArray("segmentRevisions");
+        for (var row : segments.placementRevisions(voyage))
+            revisions.addObject().put("segmentId", ((Number) row[0]).longValue())
+                    .put("revision", ((Number) row[1]).longValue());
+    }
+
+    public void flushSegments() { segments.flush(); }
+
+    public void lockVoyageSegments(long voyage) {
+        segments.lockBookingSegments(voyage, 0, Integer.MAX_VALUE);
     }
 
     // 활성 선박 배정에 속한 기항지와 배치 변경 가능 상태를 조회한다.
     public Optional<StopScope> findAssignedStop(long actor, long stop, boolean lock) {
-        return stops.findById(stop)
+        return (lock ? stops.findByIdForUpdate(stop) : stops.findById(stop))
                 .flatMap(
                         s ->
                                 (lock
@@ -76,7 +135,7 @@ public class PlacementInputService {
                                                                 v.getId(),
                                                                 v.getVesselId(),
                                                                 s.getStopOrder(),
-                                                                !List.of(
+                                                                s.getRampClosedAt() == null && !List.of(
                                                                                         "DEPARTED",
                                                                                         "COMPLETED",
                                                                                         "CANCELLED")
@@ -89,6 +148,14 @@ public class PlacementInputService {
                                                                                 .contains(
                                                                                         v
                                                                                                 .getStatus()))));
+    }
+
+    public String rampState(long stop) {
+        return stops.findById(stop).orElseThrow().getRampState();
+    }
+
+    public boolean rampFinalized(long stop) {
+        return stops.findById(stop).orElseThrow().getRampClosedAt() != null;
     }
 
     // 배치 입력에 사용할 선박 제원을 조회한다.
@@ -106,16 +173,16 @@ public class PlacementInputService {
     public List<JsonNode> findVehicles(long voyage, int order) {
         var bookings =
                 reservations.findByVoyageId(voyage).stream()
-                        .filter(
-                                r ->
-                                        List.of("CONFIRMED", "PARTIALLY_CANCELLED")
-                                                        .contains(r.getStatus())
-                                                && r.getAlightingStopOrder() >= order)
                         .collect(java.util.stream.Collectors.toMap(r -> r.getId(), r -> r));
         return vehicles.findByVoyageId(voyage).stream()
                 .filter(
                         v ->
                                 bookings.containsKey(v.getReservationId())
+                                        && ("LOADED".equals(v.getStatus()) ||
+                                            List.of("CONFIRMED", "PARTIALLY_CANCELLED")
+                                                .contains(bookings.get(v.getReservationId()).getStatus()))
+                                        && ("LOADED".equals(v.getStatus()) ||
+                                            bookings.get(v.getReservationId()).getAlightingStopOrder() >= order)
                                         && List.of("RESERVED", "CHECKED_IN", "LOADED")
                                                 .contains(v.getStatus()))
                 .map(

@@ -1,0 +1,22 @@
+{
+  "resident": {
+    "application": "Latest application",
+    "eligibility": "Island resident eligibility",
+    "rejectionReason": "Reason for rejection",
+    "noApplication": "No applications yet.",
+    "noEligibility": "No verified island resident eligibility.",
+    "validUntil": "Valid until",
+    "port": "Port of residence",
+    "noPorts": "No ports are open for applications.",
+    "apply": "Apply for verification",
+    "renew": "Apply for renewal",
+    "retry": "Retry",
+    "states": {
+      "PENDING": "Under review",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "ACTIVE": "Active",
+      "EXPIRED": "Expired"
+    }
+  }
+}

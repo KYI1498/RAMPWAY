@@ -15,6 +15,8 @@ import org.springframework.data.jpa.repository.Query;
 
 // voyage_segments 영속 데이터에 접근한다.
 public interface VoyageSegmentRepository extends JpaRepository<VoyageSegment, Long>, JpaSpecificationExecutor<VoyageSegment> {
+    @Query(value = "select id, placement_input_revision from voyage_segments where voyage_id = :voyage order by segment_order", nativeQuery = true)
+    List<Object[]> placementRevisions(@Param("voyage") Long voyage);
     // 예약과 현장 접수는 쓰기 트랜잭션 안에서 겹치는 구간을 같은 순서로 잠근다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

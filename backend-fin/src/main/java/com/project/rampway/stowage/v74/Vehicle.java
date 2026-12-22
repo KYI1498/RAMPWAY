@@ -1,8 +1,5 @@
 package com.project.rampway.stowage.v74;
 
-import com.project.rampway.stowage.v74.PriorityType;
-import com.project.rampway.stowage.v74.VehicleType;
-
 public record Vehicle(
         long id,
         VehicleType type,
