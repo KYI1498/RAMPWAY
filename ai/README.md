@@ -4,6 +4,6 @@
 
 Vue는 인식 전에는 카메라 원본 영상을 직접 받고, 인식 중에는 박스가 같은 프레임에 그려진 AI 영상을 표시합니다. 최종 판독 및 수동 검토 목록은 DB 저장 결과를 사용합니다.
 
-Windows에서 `ai` 디렉터리의 가상환경과 `requirements.txt`를 준비한 뒤 `실행.cmd`를 실행합니다. 기본 탐지 모델은 `models/Rwdetect.pt`, 일반 OCR 모델은 `models/bestV2.pt`이며 `app.py --yolo ... --ocr ...` 옵션으로 변경할 수 있습니다. 카메라 및 DB 연동은 `camera_config.example.json`과 `FASTAPI_사용방법.md`를 참고하세요. 기존 모델 파일과 DB 이력은 삭제하지 않습니다.
+Windows에서 `ai` 디렉터리의 가상환경과 `requirements.txt`를 준비한 뒤 `실행.cmd`를 실행합니다. 기본 탐지 모델은 `models/Rwdetect.pt`, 일반 OCR 모델은 `models/RwOCR.pt`이며 `app.py --yolo ... --ocr ...` 옵션으로 변경할 수 있습니다. 카메라 및 DB 연동은 `camera_config.example.json`과 `FASTAPI_사용방법.md`를 참고하세요. 기존 모델 파일과 DB 이력은 삭제하지 않습니다.
 
 API: `/api/cameras/{camera_id}/on`, `/off`, `/recognition/start`, `/recognition/stop`, `/status`, `/results`, `/overlay`, `/stream`; 단건 OCR은 `POST /api/ai/plates/recognize`입니다. OCR 재판독 API는 제공하지 않습니다.

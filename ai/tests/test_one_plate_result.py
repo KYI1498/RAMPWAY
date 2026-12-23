@@ -172,7 +172,7 @@ class OneResultTests(unittest.TestCase):
         class Capture:
             finished=False; error=None
             def __init__(self): self.index=0
-            def next(self,previous):
+            def next(self,previous,cancel_event=None):
                 self.index+=1
                 if self.index>13: self.finished=True; return None
                 return self.index,now+(self.index-1)*.5,np.zeros((40,80,3),dtype=np.uint8)
@@ -205,7 +205,7 @@ class OneResultTests(unittest.TestCase):
         class Capture:
             finished=False;error=None
             def __init__(self):self.index=0
-            def next(self,previous):
+            def next(self,previous,cancel_event=None):
                 if self.index>=len(observations):self.finished=True;return None
                 timestamp,_=observations[self.index];self.index+=1
                 return self.index,now+timestamp,np.zeros((40,80,3),dtype=np.uint8)

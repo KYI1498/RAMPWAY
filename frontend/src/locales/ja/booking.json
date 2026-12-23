@@ -1,6 +1,18 @@
 {
   "booking": {
     "createReservation": "予約して支払う",
+    "payNow": "支払う",
+    "representative": "予約代表者に指定",
+    "addPassenger": "乗客を追加",
+    "removePassenger": "乗客を削除",
+    "addVehicle": "車両を登録",
+    "removeVehicle": "車両を削除",
+    "vehicleLimit": "この予約では車両を最大{count}台登録できます。",
+    "availability": "予約可否",
+    "capacityChecking": "受入可能数を確認中",
+    "capacityUnknown": "受入可能数を確認できません · 選択不可",
+    "capacitySelectionUnavailable": "受入可能数不足 · 選択不可",
+    "capacityAvailable": "予約可能",
     "paymentOpening": "決済画面を開いています…",
     "paymentSetupMissing": "決済設定を確認してください。",
     "paymentInvalidOrder": "決済注文を確認できませんでした。",
