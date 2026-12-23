@@ -19,7 +19,61 @@ class RampwayReview:
         return self.state(track).get('finalized', False)
 
     def ready(self, track):
+        # 최대 10장이 모이면 즉시 최종 판정(확정 또는 수동 검토)으로 넘긴다.
         return not self.is_finalized(track) and len(self.state(track)['images']) >= 10
+
+    def _review_reason(self, images):
+        if len(images) < 2:
+            return 'insufficient_frames'
+        a, b = images[:2]
+        if a['plate_number'] != b['plate_number']:
+            return 'ordinary_disagreement'
+        if not a['valid'] or not b['valid']:
+            return 'invalid_plate_format'
+        if a['ocr_confidence'] < self.config.target or b['ocr_confidence'] < self.config.target:
+            return 'ocr_confidence_below_threshold'
+        return None
+
+    def reconnect_finalized(self, tracker, plates):
+        """끊어진 추적에서 두 고신뢰 판독으로 기존 번호판의 신원을 확인한다.
+
+        기존 추적은 탐지 시각으로 만료되며, 동시에 보이는 차량끼리는 연결하지 않는다.
+        """
+        visible_ids = {plate['track_id'] for plate in plates}
+        for plate in plates:
+            track_id = plate['track_id']
+            track = tracker.tracks[track_id]
+            state = self.state(track)
+            if state['finalized'] or self._review_reason(state['images']) is not None:
+                continue
+            text = state['images'][0]['plate_number']
+            # 같은 프레임에서 이미 관측 중인 번호판은 별개의 추적으로 둔다.
+            if sum(p['analysis'].get('plate_number') == text for p in plates) != 1:
+                continue
+            matches = []
+            for previous_id, previous in tracker.tracks.items():
+                if previous_id in visible_ids or previous_id == track_id:
+                    continue
+                old = self.state(previous)
+                if not old['finalized']:
+                    continue
+                summary = old['final_summary']
+                if (summary['plate_number'] == text and not summary['reasons'] and
+                        track['seen'] - previous['seen'] < tracker.max_age):
+                    matches.append(previous_id)
+            if len(matches) != 1:
+                continue
+            previous_id = matches[0]
+            previous = tracker.tracks[previous_id]
+            track['rampway_review'] = self.state(previous)
+            track['first_seen'] = previous['first_seen']
+            track['appearances'] = (previous.get('appearances', []) + track.get('appearances', []))[-3:]
+            tracker.tracks[previous_id] = track
+            del tracker.tracks[track_id]
+            visible_ids.remove(track_id)
+            visible_ids.add(previous_id)
+            plate['track_id'] = previous_id
+            plate['analysis'] = self.summary(track)
 
     def observe(self, track, result, frame_id, timestamp, quality, detection, method='original'):
         self.state(track)
@@ -84,14 +138,10 @@ class RampwayReview:
         if state.get('finalized'):
             return None
         item = {'track_id': track_id, 'track': track, 'source': str(source), 'timestamp': timestamp}
-        if len(images) < 2:
-            return self._final(item, reason='insufficient_frames')
-        a, b = images[:2]
-        if a['plate_number'] == b['plate_number']:
-            if a['valid'] and b['valid']:
-                # 표시용 반올림 전의 두 점수 모두 기준을 충족해야 한다.
-                if a['ocr_confidence'] < self.config.target or b['ocr_confidence'] < self.config.target:
-                    return self._final(item, reason='ocr_confidence_below_threshold')
-                return self._final(item, plate=a['plate_number'], selected=a)
-            return self._final(item, reason='invalid_plate_format')
-        return self._final(item, reason='ordinary_disagreement')
+        reason = self._review_reason(images)
+        if reason is not None:
+            # 인식 중지나 서버 종료만으로는 번호판이 5초간 사라졌다고 판단할 수 없다.
+            if end_reason == 'stream_end':
+                return None
+            return self._final(item, reason=reason)
+        return self._final(item, plate=images[0]['plate_number'], selected=images[0])

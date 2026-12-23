@@ -200,7 +200,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finished=False
             error=None
             def __init__(self): self.index=0
-            def next(self,previous):
+            def next(self,previous,cancel_event=None):
                 self.index+=1
                 if self.index>2:
                     self.finished=True

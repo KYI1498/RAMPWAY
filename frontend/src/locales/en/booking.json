@@ -1,6 +1,18 @@
 {
   "booking": {
     "createReservation": "Reserve and pay",
+    "payNow": "Pay now",
+    "representative": "Set as booking representative",
+    "addPassenger": "Add passenger",
+    "removePassenger": "Remove passenger",
+    "addVehicle": "Add vehicle",
+    "removeVehicle": "Remove vehicle",
+    "vehicleLimit": "You can register up to {count} vehicle(s) for this booking.",
+    "availability": "Availability",
+    "capacityChecking": "Checking capacity",
+    "capacityUnknown": "Capacity unavailable · cannot select",
+    "capacitySelectionUnavailable": "Insufficient capacity · cannot select",
+    "capacityAvailable": "Available",
     "paymentOpening": "Opening checkout…",
     "paymentSetupMissing": "Check the payment configuration.",
     "paymentInvalidOrder": "Could not verify the payment order.",

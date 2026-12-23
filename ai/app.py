@@ -337,10 +337,10 @@ def main():
     # 번호판 탐지 모델
     p.add_argument('--yolo', type=Path, default=ROOT / 'models' / 'Rwdetect.pt')
     # 일반 OCR 모델
-    p.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'bestV2.pt')
+    p.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'RwOCR.pt')
     p.add_argument('--device', default='cuda:0')
     p.add_argument('--imgsz', type=int, default=960)
-    p.add_argument('--conf', type=float, default=.25)
+    p.add_argument('--conf', type=float, default=.5)
     p.add_argument('--camera-id', default='1')
     p.add_argument('--camera-config', type=Path, help='카메라별 입력 주소 및 DB 운항 정보 JSON')
     p.add_argument('--host', default='127.0.0.1')
