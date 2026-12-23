@@ -7,11 +7,11 @@ import { createVehicleModel, disposeVehicleModel, updateVehicleWeight } from '..
 const truck = { vehicleType: 'TRUCK', vehicleModelId: 3, modelKey: 'truck_small',
   lengthMm: 5135, widthMm: 1740, heightMm: 1970, actualWeightKg: 2200 }
 
-test('verified whitelist cargo uses parcel geometry with original dimensions and weight', () => {
+test('verified whitelist cargo retains its mapped geometry and original dimensions and weight', () => {
   const vehicle = { ...truck, displayWhitelistEligible: true, allocatedSpacePool: 'GENERAL' }
   const model = createVehicleModel(vehicle)
   const normal = createVehicleModel(truck)
-  assert.equal(model.name, 'parcel_truck')
+  assert.equal(model.name, 'truck_small')
   assert.equal(normal.name, 'truck_small')
   assert.equal(model.children[0].children.length > 0, true)
   const size = new Box3().setFromObject(model, true).getSize(new Vector3())
