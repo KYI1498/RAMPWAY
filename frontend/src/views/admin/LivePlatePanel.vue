@@ -356,8 +356,7 @@ onBeforeUnmount(() => {
         번호판 인식 상태 {{ cameraStatus.camera?.recognition ?? '확인 중' }} ·
         처리 프레임 {{ cameraStatus.camera?.processed_frames ?? 0 }} ·
         탐지 모델 {{ cameraStatus.models?.detectorLoaded ? '준비됨' : '대기' }} ·
-        일반 OCR {{ cameraStatus.models?.ocrLoaded ? '준비됨' : '대기' }} ·
-        재판독 모델 {{ cameraStatus.models?.retryOcrLoaded ? '준비됨' : '필요 시 로딩' }}
+        일반 OCR {{ cameraStatus.models?.ocrLoaded ? '준비됨' : '대기' }}
       </p>
       <p v-if="cameraStatus?.camera?.error || cameraStatus?.camera?.camera_error" role="alert">
         {{ cameraStatus.camera.error || cameraStatus.camera.camera_error }}

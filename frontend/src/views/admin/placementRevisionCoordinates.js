@@ -31,3 +31,28 @@ export function placementRevisionRows(items, dimensions, deckId) {
     unloadingOrder: item.unloadingOrder ?? null,
   }))
 }
+
+// 편집 화면은 선택 갑판만 표시하므로 저장 시 다른 갑판 좌표를 원본에서 보존한다.
+export function mergePlacementRevisionRows(items, dimensions, deckId, existingRows = []) {
+  const editedRows = placementRevisionRows(items, dimensions, deckId)
+  if (!existingRows.length) return editedRows
+
+  const editedById = new Map(editedRows.map(row => [String(row.reservationVehicleId), row]))
+  return existingRows.map(row => {
+    const id = String(row.reservationVehicleId)
+    const rowDeckId = Number(row.vesselDeckId ?? row.deckId)
+    const edited = rowDeckId === Number(deckId) ? editedById.get(id) : null
+    if (edited) return edited
+
+    return {
+      reservationVehicleId: Number(row.reservationVehicleId),
+      deckId: rowDeckId,
+      xMm: row.xMm,
+      yMm: row.yMm,
+      rotationDeg: row.rotationDeg ?? 0,
+      isFixed: Boolean(row.isFixed),
+      loadingOrder: row.loadingOrder ?? null,
+      unloadingOrder: row.unloadingOrder ?? null,
+    }
+  })
+}

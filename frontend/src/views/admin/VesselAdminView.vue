@@ -24,7 +24,7 @@ import { watchPlacementScene } from './placementSceneLoader.js'
 import { onboardScene, onboardSceneVehicles, resolveOnboardPositions } from './onboardScene.js'
 import { isOperationalRampOpen } from './operationalRamp.js'
 import { runExclusiveAction } from './placementActions.js'
-import { placementLayoutCoordinates, placementRevisionRows } from './placementRevisionCoordinates.js'
+import { mergePlacementRevisionRows, placementLayoutCoordinates } from './placementRevisionCoordinates.js'
 import { createPlacementPlayback } from './placementPlayback.js'
 import { resolveSceneDimensions, resolveScenePosition } from './vesselDeckModels.js'
 import AdminLayout from './AdminLayout.vue'
@@ -375,7 +375,7 @@ const liveVehicles = computed(() => {
       id: String(vehicle.id),
       plate: vehicle.plateNumber,
       type: vehicle.vehicleType,
-      modelKey: vehicle.displayModelKey ?? current.layout?.v74?.modelKeys?.[String(vehicle.vehicleModelId)] ?? vehicle.modelKey,
+      modelKey: vehicle.displayModelKey ?? vehicle.modelKey,
       actualWeightKg,
       status,
       scenePosition: position,
@@ -905,8 +905,8 @@ function searchPlacement() {
   })
 }
 
-function placementRows(items) {
-  return placementRevisionRows(items, dimensions.value, deckId.value)
+function placementRows(items, plan) {
+  return mergePlacementRevisionRows(items, dimensions.value, deckId.value, plan?.placements ?? [])
 }
 
 function applySavedPlan(detail) {
@@ -948,7 +948,7 @@ async function savePlacement(items) {
   placementNotice.value = ''
   try {
     const plan = liveScene.value?.plan
-    const rows = placementRows(items)
+    const rows = placementRows(items, plan)
     const canEditApprovedClosed = plan?.status === 'APPROVED'
       && liveScene.value?.rampState === 'CLOSED'
       && !liveScene.value?.rampFinalized
@@ -1081,6 +1081,15 @@ function prepareUnload(id) {
   return {
     complete: () => preview.playConfirmedUnloading(id),
     cancel: () => preview.cancelHeldUnloading(id),
+  }
+}
+
+function prepareBoarding(id) {
+  const preview = deckPreview.value
+  if (!preview?.holdForBoarding(id)) return null
+  return {
+    complete: () => preview.playConfirmedBoarding(id),
+    cancel: () => preview.cancelHeldBoarding(id),
   }
 }
 
@@ -1271,6 +1280,7 @@ function openDemoScene() {
           :on-vehicle-updated="refreshVehicleState"
           :on-replan="replanCurrentStop"
           :on-revise="reviseForReview"
+          :prepare-boarding="prepareBoarding"
           :prepare-unload="prepareUnload"
           :close-for-departure="closeForDeparture"
           :resume-after-departure-failure="resumeAfterDepartureFailure"
