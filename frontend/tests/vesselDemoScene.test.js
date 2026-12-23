@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPlacementPlayback } from '../src/views/admin/placementPlayback.js'
+import { adaptPlacementCandidate } from '../src/views/admin/placementPreviewAdapter.js'
 
 const vehicle = (id, type, lengthMm, widthMm, heightMm, xMm, zMm) => ({
   id, type, lengthMm, widthMm, heightMm, loadingOrder: id, unloadingOrder: 3-id,
@@ -25,4 +26,41 @@ test('배치안 또는 차량 정보가 없으면 임의 데이터로 대체하�
   data.vehicles[0].widthMm = 2500
   data.vehicles[0].loadingOrder = null
   assert.ok(createPlacementPlayback(data).error)
+})
+
+test('시연용 소형·중형 DB 모델은 ID가 달라도 실제 배치 결과에 표시한다', () => {
+  const input = {
+    vessel: { id: 1, lengthMm: 56470, widthMm: 13500 },
+    decks: [{ id: 1, vesselId: 1, lengthMm: 50200, widthMm: 12800, heightMm: 4500,
+      layoutData: { v74: { coordinateContract: 'X_FROM_PORT_6400_Y_FROM_BOW' } } }],
+    vehicles: [{ id: 88, vehicleModelId: 1001, plateNumber: '98시2901', vehicleType: 'PASSENGER_CAR' }],
+  }
+  const models = [{ id: 1001, manufacturer: 'RAMPWAY DEMO', modelName: '시연 소형 승용차',
+    vehicleType: 'PASSENGER_CAR', lengthMm: 3595, widthMm: 1595, heightMm: 1460 }]
+  const candidate = { placements: [{ reservationVehicleId: 88, vesselDeckId: 1,
+    xMm: 3000, yMm: 10000, rotationDeg: 0, loadingOrder: 1,
+    lengthMm: 3595, widthMm: 1595, heightMm: 1460, weightKg: 1300 }] }
+
+  const result = adaptPlacementCandidate(candidate, input, models, 1)
+  assert.equal(result.placements.length, 1)
+  assert.equal(result.placements[0].modelKey, 'compact_car')
+  assert.deepEqual(result.excluded, [])
+})
+
+test('차종과 제원이 일치하지 않는 신규 DB 모델은 추정해 렌더링하지 않는다', () => {
+  const input = {
+    vessel: { id: 1, lengthMm: 56470, widthMm: 13500 },
+    decks: [{ id: 1, vesselId: 1, lengthMm: 50200, widthMm: 12800, heightMm: 4500,
+      layoutData: { v74: { coordinateContract: 'X_FROM_PORT_6400_Y_FROM_BOW' } } }],
+    vehicles: [{ id: 88, vehicleModelId: 1001, plateNumber: '98시2901', vehicleType: 'PASSENGER_CAR' }],
+  }
+  const models = [{ id: 1001, manufacturer: 'RAMPWAY DEMO', modelName: '기타 차량',
+    vehicleType: 'PASSENGER_CAR', lengthMm: 4000, widthMm: 1700, heightMm: 1500 }]
+  const candidate = { placements: [{ reservationVehicleId: 88, vesselDeckId: 1,
+    xMm: 3000, yMm: 10000, rotationDeg: 0, loadingOrder: 1,
+    lengthMm: 4000, widthMm: 1700, heightMm: 1500, weightKg: 1300 }] }
+
+  const result = adaptPlacementCandidate(candidate, input, models, 1)
+  assert.equal(result.placements.length, 0)
+  assert.match(result.excluded[0].reason, /기존 차량 모델 그래픽 매핑 없음/)
 })

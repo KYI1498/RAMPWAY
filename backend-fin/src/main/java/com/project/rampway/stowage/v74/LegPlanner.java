@@ -142,7 +142,9 @@ public final class LegPlanner {
   return lanes(name,start,end,Collections.nCopies(count,w),centers);
  }
  static Grid grid(int b,int s,int cut,int delta){
-  int bw=b==3?2490:2350,sw=s==5?1840:s==4?1900:2490;
+  // STERN_40 예약 차량 모델에는 폭 2,500mm 버스가 포함된다.
+  // 2,500mm 차로와 600mm 차로 간격을 유지하면서 선체 폭 안에 배치한다.
+  int bw=b==3?2500:2350,sw=s==5?1840:s==4?1900:2490;
   return new Grid(cut,group("B",6600,cut,b,bw,bw+600+delta),
    s==4?lanes("S",cut,49600,Collections.nCopies(4,sw),List.of(-4850.,-2350.,2350.,4850.)):group("S",cut,49600,s,sw,sw+600));
  }

@@ -839,6 +839,10 @@ async function followPlacementJob(id, stop) {
 
 function executePlacementJob(modeOverride) {
   if (!stopId.value || historicalStop.value) return
+  if (Array.isArray(liveScene.value?.vehicles) && liveScene.value.vehicles.length === 0) {
+    placementRunError.value = '이 항차에 확정된 차량 예약이 없어 배치안을 생성할 수 없습니다. 운항일·항차와 차량 예약 상태를 확인해 주세요.'
+    return
+  }
   return runExclusiveAction(creatingPlacement, async () => {
     placementNotice.value = ''
     placementRunError.value = ''
@@ -859,6 +863,8 @@ function executePlacementJob(modeOverride) {
       const code = error.response?.data?.code
       placementRunError.value = code === 'NO_VALID_PLAN_FOUND'
         ? (error.response?.data?.detail ?? '현재 조건에서 배치 가능한 해를 찾지 못했습니다. 차량과 갑판 조건을 확인해 주세요.')
+        : code === 'INCOMPLETE_MANIFEST'
+          ? '백엔드에서 완전한 확정 차량 목록을 받지 못해 배치 생성을 중단했습니다. 운항일·항차의 예약 및 차량 상태를 확인해 주세요.'
         : (code?.includes('STERN40') || code === 'SYNTHETIC_VESSEL_MARKER_REQUIRED')
           ? `선박·갑판 제원을 배치 계약과 대조해 주세요. 오류 코드: ${code}`
           : (

@@ -38,4 +38,28 @@ class RootLayoutSearchTest {
         assertEquals(16,result.schedule().frames().getFirst().cars().size());
         assertEquals(16,result.proof().events().stream().filter(e->e.entering()).count());
     }
+
+    @Test void stern40BowLaneFitsTheRegistered2500MillimeterBus() {
+        var grid = LegPlanner.grid(3, 4, 24000, 0);
+        var bus = new Vehicle(9001, VehicleType.BUS, PriorityType.GENERAL,
+                11395, 2500, 3780, 11000, 0, 1);
+
+        assertTrue(grid.bow().stream().anyMatch(lane -> lane.width() >= bus.width()),
+                "시연 버스 폭 2,500mm를 수용하는 선수 차로가 있어야 합니다.");
+        assertFalse(LegPlanner.choices(grid, bus, List.of(), null, 28100).isEmpty(),
+                "시연 버스의 정적 배치 후보가 생성되어야 합니다.");
+    }
+
+    @Test void rootSearchReportsNoCandidateAboveItsSupportedSize() {
+        var vehicles = new ArrayList<Vehicle>();
+        for (int i = 0; i < 34; i++) {
+            vehicles.add(new Vehicle(i + 1, VehicleType.SMALL, PriorityType.GENERAL,
+                    3595, 1595, 1460, 1300, 0, 1));
+        }
+        var fixture = fixture(vehicles);
+        var result = RootLayoutSearch.search(fixture, LegPlanner.grid(3, 4, 24000, 0), vehicles);
+
+        assertNull(result.schedule());
+        assertEquals(0, result.expanded());
+    }
 }

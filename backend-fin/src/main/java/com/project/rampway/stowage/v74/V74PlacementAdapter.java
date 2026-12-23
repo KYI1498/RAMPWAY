@@ -24,12 +24,47 @@ public final class V74PlacementAdapter {
     }
 
     public JsonNode request(String operation, JsonNode source) {
-        if (isNativeCentered(source)) {
-            verifyNativeCentered(source);
-            return engine.request(operation, normalizeForEngine(source));
+        JsonNode mapped = mapDemoPassengerTypes(source);
+        if (isNativeCentered(mapped)) {
+            verifyNativeCentered(mapped);
+            return engine.request(operation, normalizeForEngine(mapped));
         }
-        verify(source);
-        return engine.request(operation, source);
+        verify(mapped);
+        return engine.request(operation, mapped);
+    }
+
+    // 시연 모델은 DB별 ID가 다르므로 V7.4 계약에 제원 기반 타입을 추가한다.
+    JsonNode mapDemoPassengerTypes(JsonNode source) {
+        if (!(source instanceof ObjectNode input)) return source;
+        ObjectNode copy = input.deepCopy();
+        JsonNode decks = copy.path("decks");
+        if (!decks.isArray()) return copy;
+        for (JsonNode deckNode : decks) {
+            if (!(deckNode instanceof ObjectNode deck)) continue;
+            ObjectNode layout = object(deck.path("layoutData"));
+            if (layout == null || !"STERN_40".equals(layout.path("profile").asString(""))) continue;
+            ObjectNode contract = object(layout.path("v74"));
+            if (contract == null) continue;
+            ObjectNode types = object(contract.path("vehicleTypes"));
+            if (types == null) types = contract.putObject("vehicleTypes");
+            addMappedVehicleTypes(types, copy.path("vehicles"));
+            addMappedVehicleTypes(types, copy.path("fullManifest"));
+        }
+        return copy;
+    }
+
+    private static void addMappedVehicleTypes(ObjectNode types, JsonNode vehicles) {
+        if (!vehicles.isArray()) return;
+        for (JsonNode vehicle : vehicles) {
+            int id = (int) vehicle.path("vehicleModelId").asLong(-1);
+            if (types.has(Integer.toString(id))) continue;
+            NativeModel spec = nativeModel(id, vehicle);
+            if (spec != null) types.put(Integer.toString(id), spec.type());
+        }
+    }
+
+    private static ObjectNode object(JsonNode node) {
+        return node instanceof ObjectNode value ? value : null;
     }
 
     private boolean isNativeCentered(JsonNode input) {
@@ -89,7 +124,7 @@ public final class V74PlacementAdapter {
                 "STERN40_AREA_MISMATCH");
         for(JsonNode vehicle:input.path("vehicles")) {
             int model=(int)integer(vehicle,"vehicleModelId");
-            var spec = nativeModel(model);
+            var spec = nativeModel(model, vehicle);
             require(spec != null, "UNMAPPED_VEHICLE_TYPE");
             require(integer(vehicle,"lengthMm")==spec.length() && integer(vehicle,"widthMm")==spec.width()
                     && integer(vehicle,"heightMm")==spec.height(),"VEHICLE_MODEL_DIMENSIONS_MISMATCH");
@@ -99,15 +134,30 @@ public final class V74PlacementAdapter {
     private record NativeModel(String type, int length, int width, int height) {}
 
     // DB 차량 모델과 V7.4 유형의 명시적 계약. 제원도 함께 확인한다.
-    private static NativeModel nativeModel(int id) {
-        return switch (id) {
+    private static NativeModel nativeModel(int id, JsonNode vehicle) {
+        NativeModel registered = switch (id) {
             case 1 -> new NativeModel("MEDIUM", 5460, 1900, 1495);
             case 2 -> new NativeModel("TRUCK_5T", 8660, 2420, 2660);
             case 3 -> new NativeModel("TRUCK_1T", 5135, 1740, 1970);
+            case 5 -> new NativeModel("BUS", 11395, 2500, 3780);
             case 6 -> new NativeModel("TRUCK_18T", 12610, 2490, 2870);
             case 7 -> new NativeModel("TRUCK_25T", 12630, 2495, 2980);
             default -> null;
         };
+        if (registered != null) return registered;
+
+        // 시연용 모델은 DB마다 ID가 달라 정확한 승용차 제원으로만 식별한다.
+        if (!"PASSENGER_CAR".equals(text(vehicle, "vehicleType"))) return null;
+        int length = (int) integer(vehicle, "lengthMm");
+        int width = (int) integer(vehicle, "widthMm");
+        int height = (int) integer(vehicle, "heightMm");
+        if (length == 3595 && width == 1595 && height == 1460) {
+            return new NativeModel("SMALL", length, width, height);
+        }
+        if (length == 4845 && width == 1835 && height == 1455) {
+            return new NativeModel("MEDIUM", length, width, height);
+        }
+        return null;
     }
 
     private void verifyPolygon(JsonNode polygon,int[][] expected,String code){
@@ -130,7 +180,8 @@ public final class V74PlacementAdapter {
         v74.put("profileId","STERN_40").put("geometryFingerprint",HeightZoneProfile.STERN_40.geometryFingerprint)
                 .put("coordinateContract",COORDINATE_CONTRACT).put("capRatio",1.0).put("areaBasis","V74_FIXED_GRID");
         ObjectNode types=v74.putObject("vehicleTypes");
-        for (int id : new int[]{1, 2, 3, 6, 7}) types.put(Integer.toString(id), nativeModel(id).type());
+        addMappedVehicleTypes(types, source.path("vehicles"));
+        addMappedVehicleTypes(types, source.path("fullManifest"));
         layout.set("boundary",json.readTree("[[0,0],[12800,0],[12800,50200],[0,50200]]"));
         layout.set("height_zones",json.readTree("[{\"id\":\"STERN_RESTRICTED\",\"z_min_mm\":30120,\"z_max_mm\":50200,\"max_height_mm\":3000}]"));
         layout.set("obstacles",json.readTree("[{\"id\":\"ENGINE_CASING\",\"type\":\"CASING\",\"x_min_mm\":5600,\"x_max_mm\":7200,\"z_min_mm\":42900,\"z_max_mm\":49900,\"exclusion_zone\":{\"x_min_mm\":5000,\"x_max_mm\":7800,\"z_min_mm\":41900,\"z_max_mm\":50200}}]"));

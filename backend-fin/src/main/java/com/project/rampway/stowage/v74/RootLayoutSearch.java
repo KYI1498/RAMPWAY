@@ -179,7 +179,7 @@ public final class RootLayoutSearch {
         if(!fixture.initial().cars().isEmpty()) throw new IllegalArgumentException("ROOT_ONLY");
         // Database query order must not affect the reproducible recommendation or validation.
         input=input.stream().sorted(Comparator.comparingLong(Vehicle::id)).toList();
-        if(input.size()>24) return new Result(null,null,0,0); // Existing planner remains available.
+        if(input.size()>24) return new Result(null,null,0,0); // Root search supports up to 24 vehicles.
         var options=new HashMap<Long,List<Car>>();
         for(var v:input) options.put(v.id(),poses(grid,v));
         var orders=List.of(

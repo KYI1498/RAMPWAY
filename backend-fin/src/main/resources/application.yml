@@ -55,6 +55,18 @@ spring:
       mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:true}
       mail.smtp.starttls.required: ${MAIL_SMTP_STARTTLS:true}
 rampway:
+  booking:
+    vehicle-lookup:
+      approved-vehicles:
+        - plate-number: TEST001
+          vehicle-model-id: 1
+  reservations:
+    load:
+      passenger-weight-kg: ${RAMPWAY_PASSENGER_WEIGHT_KG:70}
+      vessels:
+        1:
+          max-combined-vehicle-weight-kg: ${RAMPWAY_V1_MAX_VEHICLE_WEIGHT_KG:140221.6}
+          other-load-kg: ${RAMPWAY_V1_OTHER_LOAD_KG:2000}
   placement:
     engine-mode: ${RAMPWAY_PLACEMENT_ENGINE_MODE:v74}
     engine-url: ${RAMPWAY_PLACEMENT_ENGINE_URL:}
