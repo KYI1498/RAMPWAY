@@ -95,11 +95,10 @@ class CameraService:
         with self.control_lock, trial_module.GPU_INFERENCE_LOCK:
             if self.trial.worker and self.trial.worker.is_alive():
                 raise HTTPException(409, '영상 판독이 실행 중입니다. 단건 시험 전에 인식을 중지하세요.')
-            import sys
             import torch
-            sys.path.insert(0, str(self.trial.project / 'plate_quality_review'))
-            from run_quality_review import TrOCRReader, detections_for
-            from plate_quality_review import analyze_candidates
+            TrOCRReader = trial_module.TrOCRReader
+            detections_for = trial_module.detections_for
+            analyze_candidates = trial_module.analyze_candidates
             if self.trial.device.startswith('cuda') and not torch.cuda.is_available():
                 raise HTTPException(503, 'CUDA를 사용할 수 없습니다.')
             try:
