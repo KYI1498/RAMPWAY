@@ -156,6 +156,16 @@ public class PlacementController {
         return ResponseEntity.status(201).body(placement.recommend(actorId(actor), id, mode));
     }
 
+    // 같은 입력을 로컬 파일로 남기고 메모리에서만 재현한다.
+    @PostMapping("/api/voyage-stops/{id}/placement-diagnostics")
+    public ResponseEntity<JsonNode> diagnose(
+            @PathVariable @Positive long id,
+            @RequestParam(defaultValue = "FINAL") PlacementService.Mode mode,
+            Principal actor) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(placement.diagnose(actorId(actor), id, mode));
+    }
+
     // 담당 QUEUED·RUNNING 작업만 취소한다.
     // 취소 작업의 결과는 승인할 수 없다.
     @PostMapping("/api/placement-jobs/{id}/cancel")

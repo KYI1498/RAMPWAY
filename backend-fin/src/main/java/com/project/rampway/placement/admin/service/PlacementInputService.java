@@ -260,6 +260,15 @@ public class PlacementInputService {
                         && model.getLengthMm() == 8660 && model.getWidthMm() == 2420 ? "TRUCK_5T" : null;
                 case "포터2 초장축" -> "TRUCK".equals(model.getVehicleType())
                         && model.getLengthMm() == 5135 && model.getWidthMm() == 1740 ? "TRUCK_1T" : null;
+                case "S40-DEMO-20261229-SMALL" -> "PASSENGER_CAR".equals(model.getVehicleType())
+                        && model.getLengthMm() == 3595 && model.getWidthMm() == 1595
+                        && model.getHeightMm() == 1460 ? "SMALL" : null;
+                case "S40-DEMO-20261229-MEDIUM" -> "PASSENGER_CAR".equals(model.getVehicleType())
+                        && model.getLengthMm() == 4845 && model.getWidthMm() == 1835
+                        && model.getHeightMm() == 1455 ? "MEDIUM" : null;
+                case "유니버스 11.4m급" -> "BUS".equals(model.getVehicleType())
+                        && model.getLengthMm() == 11395 && model.getWidthMm() == 2500
+                        && model.getHeightMm() == 3780 ? "BUS" : null;
                 default -> null;
             };
             if (type != null) types.put(model.getId().toString(), type);

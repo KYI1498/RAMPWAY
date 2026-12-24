@@ -34,6 +34,11 @@ export async function createVesselPlacementJob(id, signal, mode = 'FINAL') {
     signal, timeout: 180000, params: { mode, async: false }, headers: headers(),
   })).data
 }
+export async function diagnoseVesselPlacement(id, mode = 'FINAL') {
+  return (await http.post(`/voyage-stops/${id}/placement-diagnostics`, null, {
+    timeout: 300000, params: { mode }, headers: headers(),
+  })).data
+}
 export const createPlacementPlan = body => mutate('/placement-plans', 'POST', body)
 export const updatePlacementPlan = (id, body) => mutate(`/placement-plans/${id}/placements`, 'PATCH', body)
 export const createPlacementRevision = (id, body) => mutate(`/placement-plans/${id}/validated-revisions`, 'POST', body)

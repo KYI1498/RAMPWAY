@@ -79,8 +79,8 @@ class V74PlacementAdapterTest {
         layout.set("boundary", json.readTree("[[-6400,0],[6400,0],[6400,50200],[-6400,50200]]"));
         layout.set("parking_boundary", json.readTree("[[-5800,6600],[5800,6600],[5800,49600],[-5800,49600]]"));
         layout.set("height_zones", json.readTree("""
-                [{"id":"BOW_OPEN","z_min_mm":6600,"z_max_mm":32400,"max_height_mm":4500},
-                 {"id":"STERN_RESTRICTED","z_min_mm":32400,"z_max_mm":49600,"max_height_mm":3000}]
+                [{"id":"BOW_OPEN","z_min_mm":6600,"z_max_mm":30120,"max_height_mm":4500},
+                 {"id":"STERN_RESTRICTED","z_min_mm":30120,"z_max_mm":50200,"max_height_mm":3000}]
                 """));
         layout.set("obstacles", json.readTree("""
                 [{"id":"CENTER_CASING","type":"CASING","x_min_mm":-800,"x_max_mm":800,
@@ -102,7 +102,10 @@ class V74PlacementAdapterTest {
         deck.set("protectedVehicleZones", json.readTree("{\"WHITELIST\":[],\"ISLAND_RESIDENT\":[]}"));
         ((tools.jackson.databind.node.ArrayNode) input.path("vehicles"))
                 .addObject().put("vehicleModelId", 5).put("vehicleType", "BUS")
-                .put("lengthMm", 11395).put("widthMm", 2500).put("heightMm", 3780);
+                .put("lengthMm", 11395).put("widthMm", 2500).put("heightMm", 3780)
+                .put("weightKg", 3000).put("actualWeightKg", 3000)
+                .put("boardingStopOrder", 1).put("alightingStopOrder", 2);
+        input.put("currentStopOrder", 1);
         input.set("route", json.readTree("[{\"stopOrder\":1},{\"stopOrder\":2}]"));
         try {
             adapter.verify(input);
@@ -143,6 +146,18 @@ class V74PlacementAdapterTest {
         assertDoesNotThrow(() -> adapter.verifyNativeCentered(input));
         vehicles.remove(vehicles.size() - 1);
         vehicles.remove(vehicles.size() - 1);
+        var contract = ((tools.jackson.databind.node.ObjectNode) layout.path("v74"))
+                .put("sourceContract", "RAMPWAY_SIGNED_VIRTUAL_V1");
+        ((tools.jackson.databind.node.ObjectNode) contract.path("vehicleTypes"))
+                .put("14", "SMALL").put("15", "MEDIUM").put("5", "BUS");
+        var small = vehicles.addObject().put("vehicleModelId", 14).put("lengthMm", 3595).put("widthMm", 1595).put("heightMm", 1460);
+        vehicles.addObject().put("vehicleModelId", 15).put("lengthMm", 4845).put("widthMm", 1835).put("heightMm", 1455);
+        vehicles.addObject().put("vehicleModelId", 5).put("lengthMm", 11395).put("widthMm", 2500).put("heightMm", 3780);
+        assertDoesNotThrow(() -> adapter.verifyNativeCentered(input));
+        small.put("widthMm", 1596);
+        assertEquals("VEHICLE_MODEL_DIMENSIONS_MISMATCH",
+                assertThrows(AdminRequestException.class, () -> adapter.verifyNativeCentered(input)).code());
+        small.put("widthMm", 1595);
         truck.put("heightMm", 2981);
         assertEquals("VEHICLE_MODEL_DIMENSIONS_MISMATCH",
                 assertThrows(AdminRequestException.class, () -> adapter.verifyNativeCentered(input)).code());

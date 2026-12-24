@@ -72,6 +72,7 @@ public class SecurityConfig {
                         paths.matcher("/api/voyage-stops/{id}/placement-input"),
                         paths.matcher("/api/voyage-stops/{id}/placement-scene"),
                         paths.matcher("/api/voyage-stops/{id}/placement-plans"),
+                        paths.matcher("/api/voyage-stops/{id}/placement-diagnostics"),
                         paths.matcher("/api/voyage-stops/{id}/placement-jobs")))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -498,6 +499,7 @@ public class SecurityConfig {
                                 "/api/placement-plans/{id}/reject",
                                 "/api/reservation-vehicles/{id}/actual-positions",
                                 "/api/voyage-stops/{id}/placement-jobs",
+                                "/api/voyage-stops/{id}/placement-diagnostics",
                                 "/api/placement-plans/{id}/validate",
                                 "/api/placement-jobs/{id}/cancel")
                         .hasRole("VESSEL_MANAGER")

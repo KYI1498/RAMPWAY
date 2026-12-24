@@ -6,6 +6,7 @@ import {
   approvePlacementPlan,
   createPlacementRevision,
   createVesselPlacementJob,
+  diagnoseVesselPlacement,
   getPlacementPlan,
   getVesselAdminSummary,
   getVesselPlacementInput,
@@ -183,6 +184,7 @@ const plansLoadedStopId = ref(null)
 const placementJob = ref(null)
 const placementRunCounts = ref(null)
 const placementRunError = ref('')
+const placementDiagnostic = ref(null)
 const placementRunNotice = ref('')
 const selectedPlanInputComparison = ref(null)
 const creatingPlacement = ref(false)
@@ -880,6 +882,22 @@ function executePlacementJob(modeOverride) {
 const runPlacement = () => executePlacementJob()
 const runRearrangementPlacement = () => executePlacementJob('REARRANGEMENT')
 
+function runPlacementDiagnostic() {
+  if (!stopId.value || historicalStop.value) return
+  return runExclusiveAction(creatingPlacement, async () => {
+    placementDiagnostic.value = null
+    placementRunError.value = ''
+    const order = liveStops.value.find(stop => String(stop.id) === String(stopId.value))?.stopOrder
+    try {
+      placementDiagnostic.value = await diagnoseVesselPlacement(
+        stopId.value, Number(order) > 1 ? 'REARRANGEMENT' : 'FINAL',
+      )
+    } catch (error) {
+      placementRunError.value = error.response?.data?.detail ?? error.message ?? '배치 진단 실패'
+    }
+  })
+}
+
 async function replanCurrentStop(id) {
   await nextTick()
   if (String(stopId.value) !== String(id) || historicalStop.value || liveScene.value?.rampFinalized) return
@@ -1249,6 +1267,15 @@ function openDemoScene() {
               {{ searchingPlacement ? '조회 중' : '검색하기' }}
             </button>
             <button
+              v-if="stopId && !historicalStop"
+              type="button"
+              class="admin-outline"
+              :disabled="creatingPlacement || searchingPlacement || deckEditing || liveScene?.rampFinalized"
+              @click="runPlacementDiagnostic"
+            >
+              배치 실패 진단
+            </button>
+            <button
               v-if="stopId && !historicalStop && Number(currentSceneStop?.stopOrder) > 1"
               type="button"
               class="admin-action placement-task-button"
@@ -1259,6 +1286,11 @@ function openDemoScene() {
             </button>
           </div>
         </div>
+
+        <details v-if="placementDiagnostic" class="admin-panel" open>
+          <summary>배치 진단 결과 · 계획 저장 없음</summary>
+          <pre style="overflow: auto; max-height: 28rem">{{ JSON.stringify(placementDiagnostic, null, 2) }}</pre>
+        </details>
 
         <PlacementAreaSummary
           v-if="!showDemoScene && signedIn && stopId"

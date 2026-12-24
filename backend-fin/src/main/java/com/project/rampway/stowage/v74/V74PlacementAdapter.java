@@ -33,6 +33,27 @@ public final class V74PlacementAdapter {
         return engine.request(operation, mapped);
     }
 
+    public JsonNode diagnose(JsonNode source) {
+        JsonNode mapped = mapDemoPassengerTypes(source);
+        if (isNativeCentered(mapped)) {
+            verifyNativeCentered(mapped);
+            return engine.diagnose(normalizeForEngine(mapped));
+        }
+        verify(mapped);
+        return engine.diagnose(mapped);
+    }
+
+    /** The same contract checks and normalization used by request(), for offline replay. */
+    JsonNode engineInputForReplay(JsonNode source) {
+        JsonNode mapped = mapDemoPassengerTypes(source);
+        if (isNativeCentered(mapped)) {
+            verifyNativeCentered(mapped);
+            return normalizeForEngine(mapped);
+        }
+        verify(mapped);
+        return mapped;
+    }
+
     // 시연 모델은 DB별 ID가 다르므로 V7.4 계약에 제원 기반 타입을 추가한다.
     JsonNode mapDemoPassengerTypes(JsonNode source) {
         if (!(source instanceof ObjectNode input)) return source;
@@ -54,11 +75,15 @@ public final class V74PlacementAdapter {
     }
 
     private static void addMappedVehicleTypes(ObjectNode types, JsonNode vehicles) {
+        addMappedVehicleTypes(types, vehicles, null);
+    }
+
+    private static void addMappedVehicleTypes(ObjectNode types, JsonNode vehicles, JsonNode contract) {
         if (!vehicles.isArray()) return;
         for (JsonNode vehicle : vehicles) {
             int id = (int) vehicle.path("vehicleModelId").asLong(-1);
             if (types.has(Integer.toString(id))) continue;
-            NativeModel spec = nativeModel(id, vehicle);
+            NativeModel spec = contract == null ? nativeModel(id, vehicle) : nativeModel(id, vehicle, contract);
             if (spec != null) types.put(Integer.toString(id), spec.type());
         }
     }
@@ -124,7 +149,7 @@ public final class V74PlacementAdapter {
                 "STERN40_AREA_MISMATCH");
         for(JsonNode vehicle:input.path("vehicles")) {
             int model=(int)integer(vehicle,"vehicleModelId");
-            var spec = nativeModel(model, vehicle);
+            var spec = nativeModel(model, vehicle, layout.path("v74"));
             require(spec != null, "UNMAPPED_VEHICLE_TYPE");
             require(integer(vehicle,"lengthMm")==spec.length() && integer(vehicle,"widthMm")==spec.width()
                     && integer(vehicle,"heightMm")==spec.height(),"VEHICLE_MODEL_DIMENSIONS_MISMATCH");
@@ -147,7 +172,7 @@ public final class V74PlacementAdapter {
         if (registered != null) return registered;
 
         // 시연용 모델은 DB마다 ID가 달라 정확한 승용차 제원으로만 식별한다.
-        if (!"PASSENGER_CAR".equals(text(vehicle, "vehicleType"))) return null;
+        if (!"PASSENGER_CAR".equals(vehicle.path("vehicleType").asString(""))) return null;
         int length = (int) integer(vehicle, "lengthMm");
         int width = (int) integer(vehicle, "widthMm");
         int height = (int) integer(vehicle, "heightMm");
@@ -158,6 +183,20 @@ public final class V74PlacementAdapter {
             return new NativeModel("MEDIUM", length, width, height);
         }
         return null;
+    }
+
+    // Seeded model IDs can differ between databases. Resolve them through the
+    // server-built model contract, then verify dimensions at the call site.
+    private static NativeModel nativeModel(int id, JsonNode vehicle, JsonNode contract) {
+        NativeModel existing = nativeModel(id, vehicle);
+        if (existing != null) return existing;
+        if (!"RAMPWAY_SIGNED_VIRTUAL_V1".equals(contract.path("sourceContract").asString())) return null;
+        return switch (contract.path("vehicleTypes").path(Integer.toString(id)).asString("")) {
+            case "SMALL" -> new NativeModel("SMALL", 3595, 1595, 1460);
+            case "MEDIUM" -> new NativeModel("MEDIUM", 4845, 1835, 1455);
+            case "BUS" -> new NativeModel("BUS", 11395, 2500, 3780);
+            default -> null;
+        };
     }
 
     private void verifyPolygon(JsonNode polygon,int[][] expected,String code){
@@ -180,8 +219,9 @@ public final class V74PlacementAdapter {
         v74.put("profileId","STERN_40").put("geometryFingerprint",HeightZoneProfile.STERN_40.geometryFingerprint)
                 .put("coordinateContract",COORDINATE_CONTRACT).put("capRatio",1.0).put("areaBasis","V74_FIXED_GRID");
         ObjectNode types=v74.putObject("vehicleTypes");
-        addMappedVehicleTypes(types, source.path("vehicles"));
-        addMappedVehicleTypes(types, source.path("fullManifest"));
+        JsonNode sourceContract = source.path("decks").get(0).path("layoutData").path("v74");
+        addMappedVehicleTypes(types, source.path("vehicles"), sourceContract);
+        addMappedVehicleTypes(types, source.path("fullManifest"), sourceContract);
         layout.set("boundary",json.readTree("[[0,0],[12800,0],[12800,50200],[0,50200]]"));
         layout.set("height_zones",json.readTree("[{\"id\":\"STERN_RESTRICTED\",\"z_min_mm\":30120,\"z_max_mm\":50200,\"max_height_mm\":3000}]"));
         layout.set("obstacles",json.readTree("[{\"id\":\"ENGINE_CASING\",\"type\":\"CASING\",\"x_min_mm\":5600,\"x_max_mm\":7200,\"z_min_mm\":42900,\"z_max_mm\":49900,\"exclusion_zone\":{\"x_min_mm\":5000,\"x_max_mm\":7800,\"z_min_mm\":41900,\"z_max_mm\":50200}}]"));
@@ -305,9 +345,11 @@ public final class V74PlacementAdapter {
         require(zones.isArray() && zones.size() == 2, "STERN40_HEIGHT_ZONE_MISMATCH");
         JsonNode bow = zones.get(0), stern = zones.get(1);
         require("BOW_OPEN".equals(text(bow, "id")) && integer(bow, "z_min_mm") == 6600
-                        && integer(bow, "z_max_mm") == 32400 && integer(bow, "max_height_mm") == 4500
+                        && integer(bow, "z_max_mm") == HeightZoneProfile.STERN_40.heightBoundaryMm
+                        && integer(bow, "max_height_mm") == 4500
                         && "STERN_RESTRICTED".equals(text(stern, "id"))
-                        && integer(stern, "z_min_mm") == 32400 && integer(stern, "z_max_mm") == 49600
+                        && integer(stern, "z_min_mm") == HeightZoneProfile.STERN_40.heightBoundaryMm
+                        && integer(stern, "z_max_mm") == 50200
                         && integer(stern, "max_height_mm") == 3000, "STERN40_HEIGHT_ZONE_MISMATCH");
         JsonNode obstacles = layout.path("obstacles");
         require(obstacles.isArray() && obstacles.size() == 1, "STERN40_OBSTACLE_MISMATCH");

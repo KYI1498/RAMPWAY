@@ -31,11 +31,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.math.BigDecimal;
+import java.io.IOException;
+import java.nio.file.Files;
+import com.project.rampway.stowage.v74.PlacementDiagnosticFiles;
 
 // 배치 초안·추천·수정·검증·승인을 처리하고 저장 직전에 권한·입력·수정 버전을 재확인한다.
 @Service
 @Transactional(readOnly = true)
 public class PlacementService {
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(PlacementService.class);
     private final ObjectMapper json;
     private final MemberRepository members;
     private final PlacementPlanService placementPlans;
@@ -370,7 +374,19 @@ public class PlacementService {
                 transaction.execute(
                         status ->
                                 recommendationInput(writable(scopeForUpdate(actor, stopId)), mode));
-        var result = engine.request("recommend", input).path("candidates");
+        JsonNode result;
+        try {
+            result = engine.request("recommend", input).path("candidates");
+        } catch (AdminRequestException failure) {
+            if ("NO_VALID_PLAN_FOUND".equals(failure.code())) {
+                try {
+                    LOGGER.info("Placement failure diagnostic saved to {}", PlacementDiagnosticFiles.write(json, input, mode.name()));
+                } catch (IOException writeFailure) {
+                    LOGGER.warn("Could not write placement failure diagnostic", writeFailure);
+                }
+            }
+            throw failure;
+        }
         return transaction.execute(
                 status -> {
                     var stop = writable(scopeForUpdate(actor, stopId));
@@ -383,6 +399,27 @@ public class PlacementService {
                     refreshSavedRevisions(stop.voyage, job, input, segment);
                     return jobResult(job);
                 });
+    }
+
+    /** Capture and replay the current request without inserting a job or plan. */
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public JsonNode diagnose(long actor, long stopId, Mode mode) {
+        var stop = writable(scope(actor, stopId));
+        var input = recommendationInput(stop, mode, false);
+        try {
+            var file = PlacementDiagnosticFiles.write(json, input, mode.name());
+            // Replay the exact serialized, privacy-filtered input that is retained on disk.
+            var saved = json.readTree(Files.readString(file));
+            var report = engine.diagnose(saved.path("input"));
+            var response = json.createObjectNode();
+            for (String key : Set.of("schemaVersion", "capturedAt", "requestedMode", "executionMode", "voyageId", "stopId"))
+                response.set(key, saved.path(key));
+            response.put("file", file.toString());
+            response.set("comparison", report);
+            return response;
+        } catch (IOException failure) {
+            throw new IllegalStateException("배치 진단 파일을 저장하거나 읽을 수 없습니다.", failure);
+        }
     }
 
     // 요청 관리자와 배치 입력 스냅샷을 QUEUED 작업에 저장한다.
@@ -756,7 +793,10 @@ public class PlacementService {
 
     // 실제 배치에는 계속 선적되는 차량과 현재 기항지의 접수·계근 완료 차량을 사용합니다.
     private ObjectNode recommendationInput(Stop stop, Mode mode) {
-        inputs.lockLayout(stop.vessel);
+        return recommendationInput(stop, mode, true);
+    }
+    private ObjectNode recommendationInput(Stop stop, Mode mode, boolean lockLayout) {
+        if (lockLayout) inputs.lockLayout(stop.vessel);
         // 재배치는 저장 유형을 유지하고 엔진에는 실제 배치 계약으로 전달한다.
         var snapshot = snapshot(stop).put("executionMode", mode == Mode.REARRANGEMENT ? Mode.FINAL.name() : mode.name());
         if (mode == Mode.VIRTUAL) return snapshot;

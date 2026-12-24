@@ -42,7 +42,15 @@ class RetainedPlacementPlannerTest {
                  {"reservationVehicleId":2,"deckId":3,"xMm":4050,"yMm":28100,
                   "rotationDeg":0,"loadingOrder":2}]
                 """);
-        assertEquals("BOARDING_PATH_OR_GEOMETRY", planner().validate(collision));
+        // A still-onboard fixed vehicle remains an obstacle. A verified current discharge
+        // may free its position, so use a later alighting stop for this collision case.
+        var retainedInput = json.readTree("""
+                {"currentStopOrder":1,"vehicles":[{"id":1,"alightingStopOrder":2},
+                  {"id":2,"alightingStopOrder":3}],"retainedPositions":{
+                  "1":{"deckId":3,"xMm":4050,"yMm":28100,"rotationDeg":0}}}
+                """);
+        var retained = new RetainedPlacementPlanner(3, 1, 175277, vehicles, retainedInput, json);
+        assertEquals("BOARDING_PATH_OR_GEOMETRY", retained.validate(collision));
     }
     @Test void searchPreservesConfirmedPose() {
         var planner = planner();
@@ -53,6 +61,31 @@ class RetainedPlacementPlannerTest {
         assertEquals(4050, rows.get(0).path("xMm").asInt());
         assertEquals(28100, rows.get(0).path("yMm").asInt());
         assertTrue(rows.get(0).path("isFixed").asBoolean());
+    }
+
+    @Test void constrainedVehicle11937IsTriedBeforeTheLegacyOrderOnTheSameSyntheticInput() {
+        var constrained = new StowageEngine.Vehicle(11937, VehicleType.BUS, PriorityType.GENERAL,
+                11395, 2500, 3780, 8000, 1, 2);
+        var ordinary = new StowageEngine.Vehicle(11938, VehicleType.SMALL, PriorityType.GENERAL,
+                4000, 1800, 1500, 10000, 1, 2);
+        var manifest = List.of(constrained, ordinary);
+        var input = json.readTree("""
+                {"currentStopOrder":1,"vehicles":[
+                  {"id":11937,"alightingStopOrder":2},{"id":11938,"alightingStopOrder":2}],
+                 "retainedPositions":{}}
+                """);
+
+        var legacy = new RetainedPlacementPlanner(3, 1, 175277, manifest, input, json);
+        var constrainedFirst = new RetainedPlacementPlanner(3, 1, 175277, manifest, input, json);
+        var legacySolution = legacy.solveWithOriginalOrderForComparison();
+        var newSolution = constrainedFirst.solve();
+
+        assertNotNull(legacySolution);
+        assertNotNull(newSolution);
+        assertEquals(List.of(11938L,11937L), legacy.plannedSearchOrder());
+        assertEquals(11937L, constrainedFirst.plannedSearchOrder().getFirst());
+        assertNull(legacy.validate(legacy.placements(legacySolution)));
+        assertNull(constrainedFirst.validate(constrainedFirst.placements(newSolution)));
     }
 
     @Test void checksOnlyVehiclesDueToUnloadAndKeepsLaterAlightersOnDeck() {

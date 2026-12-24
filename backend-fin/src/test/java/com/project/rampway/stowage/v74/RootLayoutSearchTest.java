@@ -50,16 +50,49 @@ class RootLayoutSearchTest {
                 "시연 버스의 정적 배치 후보가 생성되어야 합니다.");
     }
 
-    @Test void rootSearchReportsNoCandidateAboveItsSupportedSize() {
+    @Test void rootSearchUsesValidatedBoundedMultistartAbove24Vehicles() {
         var vehicles = new ArrayList<Vehicle>();
-        for (int i = 0; i < 34; i++) {
+        for (int i = 0; i < 30; i++) {
             vehicles.add(new Vehicle(i + 1, VehicleType.SMALL, PriorityType.GENERAL,
                     3595, 1595, 1460, 1300, 0, 1));
         }
         var fixture = fixture(vehicles);
-        var result = RootLayoutSearch.search(fixture, LegPlanner.grid(3, 4, 24000, 0), vehicles);
+        var result = RootLayoutSearch.search(fixture, LegPlanner.gridForVehicles(vehicles), vehicles);
 
-        assertNull(result.schedule());
-        assertEquals(0, result.expanded());
+        assertNotNull(result.schedule());
+        assertEquals("BOUNDED_MULTISTART", result.searchPhase());
+        assertEquals(result.trials(), result.trialDiagnostics().size());
+        System.out.println("ROOT_30_SYNTHETIC_TRIALS=" + result.trials() + "; summary="
+                + RootLayoutSearch.summarizeTrials(result.trialDiagnostics()));
+        assertTrue(result.trialDiagnostics().stream().anyMatch(t -> t.stopReason().equals("VALIDATED")));
+        FreeSpaceVoyage.verifyReplay(fixture, result.schedule(), result.proof());
+        assertEquals(30, result.schedule().frames().getFirst().cars().size());
+    }
+
+    @Test void rootMultiStartCanCompareLegacyAndVehicle11937FirstOnIdenticalInput() {
+        var constrained = new Vehicle(11937,VehicleType.BUS,PriorityType.GENERAL,
+                11395,2500,3780,8000,0,1);
+        var ordinary = new Vehicle(11938,VehicleType.TRUCK_5T,PriorityType.GENERAL,
+                8660,2600,2660,10000,0,1);
+        var input=List.of(constrained,ordinary);
+        var fixture=fixture(input);
+        var grid=LegPlanner.gridForVehicles(input);
+
+        var legacy=RootLayoutSearch.searchMultiStart(fixture,grid,input);
+        var first=RootLayoutSearch.searchPrioritizingVehicle(fixture,grid,input,11937);
+
+        assertEquals(11938L,legacy.trialDiagnostics().getFirst().vehicleOrder().getFirst());
+        assertEquals(11937L,first.trialDiagnostics().getFirst().vehicleOrder().getFirst());
+        assertNotNull(legacy.schedule());
+        assertNotNull(first.schedule());
+        System.out.println("ROOT_ORDER_COMPARE_SYNTHETIC legacyFirst="
+                +legacy.trialDiagnostics().getFirst().vehicleOrder().getFirst()+", legacyTrials="+legacy.trials()
+                +", legacyExpanded="+legacy.expanded()+", legacyFailed="
+                +RootLayoutSearch.summarizeFailedVehicles(legacy.trialDiagnostics())+", priorityFirst="
+                +first.trialDiagnostics().getFirst().vehicleOrder().getFirst()+", priorityTrials="+first.trials()
+                +", priorityExpanded="+first.expanded()+", priorityFailed="
+                +RootLayoutSearch.summarizeFailedVehicles(first.trialDiagnostics()));
+        FreeSpaceVoyage.verifyReplay(fixture,legacy.schedule(),legacy.proof());
+        FreeSpaceVoyage.verifyReplay(fixture,first.schedule(),first.proof());
     }
 }

@@ -21,6 +21,7 @@ import java.util.stream.IntStream;
 /** Explicitly gated bridge: geometry and vehicle classes must be certified by the operator. */
 @Service
 public final class StowageEngineService {
+    private static final System.Logger LOGGER=System.getLogger(StowageEngineService.class.getName());
     private final ObjectMapper json;
 
     public StowageEngineService(ObjectMapper json) { this.json = json; }
@@ -42,11 +43,11 @@ public final class StowageEngineService {
         return (int)value;
     }
 
-    private record Context(long deckId, List<StowageEngine.Vehicle> vehicles,
+    record Context(long deckId, List<StowageEngine.Vehicle> vehicles,
                            ReservationWitness.Fixture fixture, ZonePlan.Grid grid,
                            int order, String mode) {}
 
-    private Context prepare(JsonNode input) {
+    Context prepare(JsonNode input) {
         require(HeightZoneProfile.JOB == HeightZoneProfile.STERN_40,
                 "PROFILE_NOT_CONFIGURED", "Start with -Drampway.height=STERN_40.");
         String mode = input.path("executionMode").asString();
@@ -121,7 +122,7 @@ public final class StowageEngineService {
                         vehicles.stream().filter(v -> v.board() == i).toList())).toList();
         var fixture = new ReservationWitness.Fixture("BACKEND", 0, "V7.4", "STERN_40",
                 stops, MultiStopPlanner.State.empty());
-        var grid = LegPlanner.grid(3, 4, 24000, 0);
+        var grid = LegPlanner.gridForVehicles(vehicles);
         return new Context(integer(deck,"id"), List.copyOf(vehicles), fixture, grid, current, mode);
     }
 
@@ -131,7 +132,7 @@ public final class StowageEngineService {
             choices.put(vehicle.id(), LegPlanner.choices(context.grid(), vehicle, List.of(), null, 28100));
         var sorted = context.vehicles().stream()
                 .sorted(Comparator.comparingDouble(StowageEngine.Vehicle::kg).reversed()).toList();
-        var seed = PartialPlacementSearch.search(context.fixture(), context.grid(), sorted,
+        var seed = PartialPlacementSearch.searchWithGapCandidates(context.fixture(), context.grid(), sorted,
                 choices, 8, 5000, 500, 1500, 30000);
         IncrementalPlanner.Candidate candidate = null;
         if (seed.schedule() != null && seed.replay() != null && seed.replay().status().equals("VALID_PLAN")) {
@@ -152,14 +153,25 @@ public final class StowageEngineService {
                     .filter(vehicle -> choices.getOrDefault(vehicle.id(), List.of()).isEmpty())
                     .map(StowageEngine.Vehicle::id)
                     .toList();
-            var rootStatus = context.vehicles().size() > 24
-                    ? "SKIPPED_INPUT_LIMIT_24"
-                    : "expanded=" + root.expanded() + ", checked=" + root.checked();
+            var rootStatus = "phase=" + root.searchPhase() + ", trials=" + root.trials()
+                    + ", expanded=" + root.expanded() + ", checked=" + root.checked()
+                    + ", failedVehicleCounts=" + RootLayoutSearch.summarizeFailedVehicles(root.trialDiagnostics())
+                    + ", trialSummary=" + RootLayoutSearch.summarizeTrials(root.trialDiagnostics());
             var detail = "현재 탐색에서 해를 찾지 못함"
                     + "; partial=" + seed.status()
                     + "(expanded=" + seed.expanded() + ", staticPruned=" + seed.staticPruned()
                     + ", complete=" + seed.complete() + ", checked=" + seed.checked()
                     + ", failedVehicleId=" + seed.failureVehicleId() + ", failureReason=" + seed.failureReason()
+                    + ", failureBeamSize=" + seed.failureBeamSize()
+                    + ", failureBeamDiversity=" + seed.failureBeamDiversity()
+                    + ", backtrackExpanded=" + seed.backtrackExpanded()
+                    + ", backtrackStatus=" + seed.backtrackStatus()
+                    + ", reallocatedVehicleIds=" + seed.reallocatedVehicleIds()
+                    + ", lastVehicleEntered=" + seed.lastVehicleEntered()
+                    + ", comparablePeakCenterScoreBefore=" + seed.beforePeakCenterScore()
+                    + ", comparablePeakCenterScoreAfter=" + seed.afterPeakCenterScore()
+                    + ", failureCandidateCount=" + seed.failureCandidateCount()
+                    + ", failureCandidates=" + seed.failureCandidates()
                     + ", invalidPosePruned=" + seed.invalidPosePruned()
                     + ", collisionPruned=" + seed.collisionPruned()
                     + ", groupOrWeightPruned=" + seed.groupOrWeightPruned() + ")"
@@ -235,9 +247,28 @@ public final class StowageEngineService {
         }
         var planner = new RetainedPlacementPlanner(integer(deck,"id"),current,
                 deck.path("maxWeightKg").asDouble(),vehicles,input,json);
+        if (operation.equals("diagnose")) {
+            var original = planner.solveWithOriginalOrderForComparison();
+            var originalSummary = planner.searchSummary();
+            var revised = new RetainedPlacementPlanner(integer(deck,"id"),current,
+                    deck.path("maxWeightKg").asDouble(),vehicles,input,json);
+            var solution = revised.solve();
+            var result = json.createObjectNode();
+            result.put("scope", "RETAINED");
+            result.put("legacyValid", original != null && planner.validate(planner.placements(original)) == null);
+            result.put("legacySearch", originalSummary);
+            boolean valid=solution != null && revised.validate(revised.placements(solution)) == null;
+            result.put("revisedValid", valid);
+            if(valid) try {
+                result.set("passageSteps",json.readTree(json.writeValueAsString(revised.passageSteps(solution))));
+            } catch (RuntimeException ex) { result.put("passageTraceStatus","TRACE_UNAVAILABLE"); }
+            result.put("revisedSearch", revised.searchSummary());
+            return result;
+        }
         if (operation.equals("recommend")) {
             var solution = planner.solve();
             require(solution != null, "NO_VALID_PLAN_FOUND", planner.failureReason());
+            LOGGER.log(System.Logger.Level.INFO,"V7.4 retained search: {0}",planner.searchSummary());
             var rows = planner.placements(solution);
             require(planner.validate(rows) == null, "ENGINE_WITNESS_FAILED", "Retained plan failed validation.");
             var response = json.createObjectNode();
@@ -251,6 +282,59 @@ public final class StowageEngineService {
                 .put("algorithmVersion", "V7.4").put("validationScope", "RETAINED_AND_ORDERED_PATHS");
         if (failure != null) verdict.put("reason", failure);
         return verdict;
+    }
+
+    private JsonNode partialSummary(PartialPlacementSearch.Result result,
+                                    PartialPlacementSearch.BacktrackMetrics metrics) {
+        var summary=json.createObjectNode();
+        summary.put("status",result.status()).put("expanded",result.expanded())
+                .put("backtrackExpanded",result.backtrackExpanded()).put("backtrackStatus",result.backtrackStatus())
+                .put("backtrackLimitReason",metrics.limitReason())
+                .put("failureVehicleId",result.failureVehicleId()).put("failureReason",result.failureReason())
+                .put("centerBefore",result.beforePeakCenterScore()).put("centerAfter",result.afterPeakCenterScore())
+                .put("validated",result.schedule()!=null && result.replay()!=null
+                        && result.replay().status().equals("VALID_PLAN"));
+        var depths=summary.putArray("backtrackByDepth");
+        for(var row:metrics.snapshot()) depths.addObject().put("depth",row.depth())
+                .put("vehicleId",row.vehicleId()).put("expansions",row.expansions())
+                .put("rejected",row.rejected()).put("deadEnds",row.deadEnds());
+        return summary;
+    }
+    private JsonNode rootSummary(RootLayoutSearch.Result result) {
+        var summary=json.createObjectNode().put("validated",result.schedule()!=null && result.proof()!=null)
+                .put("trials",result.trials()).put("expanded",result.expanded()).put("checked",result.checked());
+        var failures=summary.putObject("failedVehicleCounts");
+        RootLayoutSearch.summarizeFailedVehicles(result.trialDiagnostics())
+                .forEach((id,count)->failures.put(id.toString(),count));
+        if(result.schedule()==null) summary.put("centerAfter","N/A");
+        else summary.put("centerAfter",ZonePlan.value(result.schedule()).score().peak());
+        return summary;
+    }
+    /** Runs both searches in memory. No plan, job, or approval is written. */
+    public JsonNode diagnose(JsonNode input) {
+        if (input.path("executionMode").asString().equals("FINAL")
+                && (!input.path("retainedPositions").isEmpty()
+                    || input.path("route").size()>0 && input.path("currentStopOrder").asInt()
+                       !=input.path("route").get(0).path("stopOrder").asInt()))
+            return retainedRequest("diagnose",input);
+        var context=prepare(input);
+        var choices=new HashMap<Long,List<ZonePlan.Car>>();
+        for(var vehicle:context.vehicles())
+            choices.put(vehicle.id(),LegPlanner.choices(context.grid(),vehicle,List.of(),null,28100));
+        var order=context.vehicles().stream()
+                .sorted(Comparator.comparingDouble(StowageEngine.Vehicle::kg).reversed()).toList();
+        var legacyMetrics=new PartialPlacementSearch.BacktrackMetrics();
+        var revisedMetrics=new PartialPlacementSearch.BacktrackMetrics();
+        var legacy=PartialPlacementSearch.measuredSearch(context.fixture(),context.grid(),order,choices,legacyMetrics,false);
+        var revised=PartialPlacementSearch.measuredSearch(context.fixture(),context.grid(),order,choices,revisedMetrics,true);
+        var rootLegacy=RootLayoutSearch.searchLegacyMultiStart(context.fixture(),context.grid(),context.vehicles());
+        var rootRevised=RootLayoutSearch.searchMultiStart(context.fixture(),context.grid(),context.vehicles());
+        var result=json.createObjectNode().put("scope","ROOT");
+        result.set("legacyPartial",partialSummary(legacy,legacyMetrics));
+        result.set("revisedPartial",partialSummary(revised,revisedMetrics));
+        result.set("legacyRoot",rootSummary(rootLegacy));
+        result.set("revisedRoot",rootSummary(rootRevised));
+        return result;
     }
 
     public JsonNode request(String operation, JsonNode input) {

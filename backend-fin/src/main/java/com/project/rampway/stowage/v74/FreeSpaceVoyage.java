@@ -12,19 +12,42 @@ public final class FreeSpaceVoyage {
     public record OrderResult(List<FreeSpaceAccess.Proof> events,String status,int attempts,int pathEdges,Set<Long> remainingIds) {
         public OrderResult {events=List.copyOf(events);remainingIds=Set.copyOf(remainingIds);}
     }
-    static final class Budget {int attempts,edges;final int maxEvents,maxNodes,maxEdges;
-        Budget(int e,int n,int x){maxEvents=e;maxNodes=n;maxEdges=x;}}
+    public record PassageStep(int stop,int sequence,boolean entering,long vehicleId,List<Long> beforeIds,
+                              List<Long> afterIds,String beforeStopStatus,String pathStatus,
+                              List<ZonePlan.Point> waypoints) {}
+    static final class Budget {int attempts,edges;final int maxEvents,maxNodes,maxEdges;final PathMemo memo;
+        Budget(int e,int n,int x){this(e,n,x,new PathMemo(true,false,2048));}
+        Budget(int e,int n,int x,PathMemo memo){maxEvents=e;maxNodes=n;maxEdges=x;this.memo=memo;}}
     record Failure(int stop,long id,boolean entering,String reason){}
     private static final ThreadLocal<Failure> failure=new ThreadLocal<>();
     static Failure lastFailure(){return failure.get();}
     private FreeSpaceVoyage() { }
+    /** Reconstruct the virtual corridor state from independently checked event proofs. */
+    static List<PassageStep> describePassage(Collection<Car> initial,List<FreeSpaceAccess.Proof> events,
+                                             FreeSpaceAccess.Gate gate) {
+        var live=new TreeMap<Long,Car>();initial.forEach(c->live.put(c.v().id(),c));
+        var atStop=new TreeMap<Long,Car>();int stop=-1;
+        var steps=new ArrayList<PassageStep>();
+        for(var event:events) {
+            if(stop!=event.stop()){stop=event.stop();atStop=new TreeMap<>(live);}
+            var car=event.vehicle();
+            String beforeStop=event.entering()?"N/A":FreeSpaceAccess.plan(stop,event.sequence(),false,car,gate,
+                    atStop.values(),5000,30000).status();
+            var before=List.copyOf(live.keySet());
+            FreeSpaceVerifier.verify(event,stop,event.sequence(),event.entering(),car,gate,live.values());
+            if(event.entering())live.put(car.v().id(),car);else check(live.remove(car.v().id())!=null,"NOT_ON_DECK");
+            steps.add(new PassageStep(stop,event.sequence(),event.entering(),car.v().id(),before,
+                    List.copyOf(live.keySet()),beforeStop,"VALID_PLAN",event.waypoints()));
+        }
+        return List.copyOf(steps);
+    }
     static boolean order(int stop,boolean entering,List<Car> pending,TreeMap<Long,Car> live,
                                  List<FreeSpaceAccess.Proof> proof,FreeSpaceAccess.Gate gate,Budget budget,boolean backtrack) {
         if(pending.isEmpty())return true;
         var sorted=new ArrayList<>(pending);sorted.sort(entering?Comparator.comparingDouble(Car::z).reversed().thenComparingLong(x->x.v().id()):Comparator.comparingDouble(Car::z).thenComparingLong(x->x.v().id()));
         for(var car:sorted) {
             if(budget.attempts>=budget.maxEvents)return false;
-            budget.attempts++;var path=FreeSpaceAccess.plan(stop,proof.size(),entering,car,gate,live.values(),budget.maxNodes,budget.maxEdges);budget.edges+=path.edges();
+            budget.attempts++;var path=budget.memo.plan(stop,proof.size(),entering,car,gate,live.values(),budget.maxNodes,budget.maxEdges,proof);budget.edges+=path.edges();
             if(path.proof()==null){failure.set(new Failure(stop,car.v().id(),entering,path.status()));if(!backtrack)return false;continue;}
             FreeSpaceVerifier.verify(path.proof(),stop,proof.size(),entering,car,gate,live.values());
             if(entering)live.put(car.v().id(),car);else live.remove(car.v().id());proof.add(path.proof());
@@ -49,9 +72,13 @@ public final class FreeSpaceVoyage {
     }
     public static Replay replay(Fixture fixture,Schedule schedule,FreeSpaceAccess.Gate gate,
                                 boolean backtracking,int eventBudget,int nodeBudget,int edgeBudget) {
+        return replay(fixture,schedule,gate,backtracking,eventBudget,nodeBudget,edgeBudget,new PathMemo(true,false,2048));
+    }
+    static Replay replay(Fixture fixture,Schedule schedule,FreeSpaceAccess.Gate gate,
+                         boolean backtracking,int eventBudget,int nodeBudget,int edgeBudget,PathMemo memo) {
         failure.remove();long start=System.nanoTime();check(fixture.initial().cars().isEmpty()&&schedule.frames().size()==fixture.visits().size(),"INITIAL_OR_HORIZON");
         var manifest=new TreeMap<Long,com.project.rampway.stowage.v74.StowageEngine.Vehicle>();for(var v:fixture.requests())check(manifest.put(v.id(),v)==null,"DUPLICATE");
-        var live=new TreeMap<Long,Car>();var loaded=new HashSet<Long>();var discharged=new HashSet<Long>();var proofs=new ArrayList<FreeSpaceAccess.Proof>();var budget=new Budget(eventBudget,nodeBudget,edgeBudget);
+        var live=new TreeMap<Long,Car>();var loaded=new HashSet<Long>();var discharged=new HashSet<Long>();var proofs=new ArrayList<FreeSpaceAccess.Proof>();var budget=new Budget(eventBudget,nodeBudget,edgeBudget,memo);
         for(var stop:fixture.visits()){
             int i=stop.order();var frame=schedule.frames().get(i);var expected=new TreeMap<Long,Car>();
             for(var c:frame.cars()){
