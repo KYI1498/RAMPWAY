@@ -727,7 +727,10 @@ export function getVehicleModelKeyById(vehicleModelId) {
 // 검증된 우대 자격이 있는 화물차에만 화면용 택배 차체를 선택한다.
 export function isWhitelistCargoDisplay(vehicle = {}) {
   const type = String(vehicle.vehicleType ?? vehicle.vehicle_type ?? vehicle.type ?? '').toUpperCase()
-  return vehicle.displayWhitelistEligible === true && /^(TRUCK|CARGO|FREIGHT)(_|$)/.test(type)
+  if (vehicle.displayWhitelistEligible !== true || !/^(TRUCK|CARGO|FREIGHT)(_|$)/.test(type)) return false
+  const selected = resolveVehicleModel({ modelKey: vehicle.modelKey, vehicleModelId: vehicle.vehicleModelId })
+  // A conflicting passenger or bus model must keep its identified geometry.
+  return selected.geometryType !== VEHICLE_GEOMETRY_TYPES.CAR && selected.geometryType !== VEHICLE_GEOMETRY_TYPES.BUS
 }
 
 export function resolveVehicleModel({

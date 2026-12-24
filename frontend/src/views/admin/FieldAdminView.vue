@@ -11,6 +11,7 @@ import { VIcon } from 'vuetify/components'
 import AdminLayout from './AdminLayout.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import FieldBoardingPanel from './FieldBoardingPanel.vue'
+import BoardingCallWorkspace from './BoardingCallWorkspace.vue'
 
 import CameraDetectionPreview from './CameraDetectionPreview.vue'
 
@@ -160,6 +161,7 @@ function pending(label) {
     <AdminLiveDashboard v-if="isDashboard" kind="field" :destination="destination" />
     <template v-else>
     <FieldBoardingPanel v-if="active.id === 'boarding'" :preferred-stop="route.query.stopId" />
+    <BoardingCallWorkspace v-if="active.id === 'boarding'" />
     <template v-if="active.id !== 'boarding'">
 
     <div v-if="isDashboard" class="admin-metrics">

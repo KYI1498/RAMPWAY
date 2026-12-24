@@ -1,65 +1,85 @@
 <script setup>
-import { ref, watch } from 'vue'
-import { listVoyagePassengers } from '../../services/passengerOperations'
-import PaginationBar from '../../components/ui/PaginationBar.vue'
+import { computed, ref, watch } from 'vue'
+import { listVoyagePassengers, changePassenger, runOperationBatch } from '../../services/passengerOperations'
+import { executeOperationBatch } from './operationBatch'
 
 const props = defineProps({ voyageId: Number, stopId: Number })
-const rows = ref([])
-const page = ref(0)
-const totalPages = ref(0)
-const total = ref(0)
-const busy = ref(false)
-const error = ref('')
-const size = 10
+const rows = ref([]), busy = ref(false), message = ref(''), error = ref(''), pending = ref(null)
 let generation = 0
-
-async function reload(target = page.value) {
+async function reload() {
   const ticket = ++generation
   if (!props.voyageId || !props.stopId) { rows.value = []; busy.value = false; return }
   busy.value = true
-  error.value = ''
   try {
-    const result = await listVoyagePassengers(props.voyageId, props.stopId, target, size)
-    if (ticket !== generation) return
-    rows.value = result.content ?? []
-    page.value = target
-    totalPages.value = result.totalPages ?? 0
-    total.value = result.totalElements ?? 0
-  } catch (failure) {
-    if (ticket === generation) error.value = failure.response?.data?.detail ?? '여객 상태를 조회하지 못했습니다.'
-  } finally {
-    if (ticket === generation) busy.value = false
-  }
+    const all = []
+    let page = 0, pages = 1
+    do {
+      const result = await listVoyagePassengers(props.voyageId, props.stopId, page++)
+      all.push(...(result.content ?? []))
+      pages = result.totalPages ?? 1
+    } while (page < pages && ticket === generation)
+    if (ticket === generation) rows.value = all
+  } catch (e) {
+    if (ticket === generation) error.value = [error.value, e.response?.data?.detail ?? '여객 재조회 실패'].filter(Boolean).join(' · ')
+  } finally { if (ticket === generation) busy.value = false }
 }
-
 watch(() => [props.voyageId, props.stopId], () => {
-  rows.value = []; page.value = 0; totalPages.value = 0; total.value = 0
-  void reload(0)
+  rows.value = []; message.value = ''; error.value = ''; pending.value = null; void reload()
 }, { immediate: true })
-
-const statusLabel = status => ({ RESERVED: '승선 대기', BOARDED: '승선 완료', ALIGHTED: '하선 완료' })[status] ?? status
+const board = computed(() => rows.value.filter(p => p.status === 'RESERVED' && String(p.boardingStopId) === String(props.stopId)))
+const alight = computed(() => rows.value.filter(p => p.status === 'BOARDED' && String(p.alightingStopId) === String(props.stopId)))
+const actionLabel = action => action === 'boarding' ? '승선' : '하선'
+function askAll(action) {
+  const list = action === 'boarding' ? board.value : alight.value
+  if (busy.value || !list.length) return
+  pending.value = { action, ids: list.map(p => p.passengerId), stop: props.stopId }
+  message.value = ''; error.value = ''
+}
+async function process(action, id = null) {
+  const list = action === 'boarding' ? board.value : alight.value
+  const confirmation = pending.value
+  if (busy.value || (id == null && (!confirmation || confirmation.action !== action || confirmation.stop !== props.stopId))) return
+  const ids = id == null ? confirmation.ids : [id]
+  if (!ids.length) return
+  if (id != null && !window.confirm('여객 1명 ' + actionLabel(action) + ' 처리할까요?')) return
+  const stop = props.stopId
+  pending.value = null; busy.value = true; error.value = ''; message.value = ''
+  try {
+    if (id != null) {
+      await changePassenger(id, stop, action)
+      message.value = '여객 처리 완료'
+    } else {
+      const results = await executeOperationBatch(ids,
+        chunk => runOperationBatch('passenger', action, stop, chunk, crypto.randomUUID()),
+        progress => { message.value = progress.filter(r => r.status === 'DONE').length + ' / ' + ids.length + '명 처리 완료' })
+      const done = results.filter(r => r.status === 'DONE').length
+      const failed = results.filter(r => r.status !== 'DONE')
+      message.value = done + ' / ' + ids.length + '명 처리 완료'
+      if (failed.length) error.value = failed.map(r => '여객 ' + r.id + ' · ' + (r.message || r.status)).join(' / ')
+    }
+  } catch (e) { error.value = e.response?.data?.detail ?? '여객 처리 실패 · 상태를 다시 조회해 주세요.' }
+  finally { if (stop === props.stopId) await reload() }
+}
 </script>
-
 <template>
   <section class="admin-panel">
-    <div class="admin-panel-heading">
-      <h2>여객 승하선 현황</h2>
-      <button type="button" class="admin-outline" :disabled="busy" @click="reload(page)">상태 새로고침</button>
+    <h2>여객 승하선</h2>
+    <div class="admin-row-actions">
+      <button type="button" class="admin-action" :disabled="busy || !board.length" @click="askAll('boarding')">전체 승선 ({{ board.length }})</button>
+      <button type="button" class="admin-outline" :disabled="busy || !alight.length" @click="askAll('alighting')">전체 하선 ({{ alight.length }})</button>
     </div>
-    <p>기항지 운영에 따라 유효한 예약 여객을 자동 처리합니다. · 총 {{ total }}명</p>
+    <div v-if="pending" class="admin-row-actions" role="group" aria-label="전체 승하선 확인">
+      <span>{{ pending.ids.length }}명 {{ actionLabel(pending.action) }} 처리할까요?</span>
+      <button type="button" class="admin-action" :disabled="busy" @click="process(pending.action)">처리 확인</button>
+      <button type="button" class="admin-outline" :disabled="busy" @click="pending = null">취소</button>
+    </div>
+    <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
-    <div class="admin-table-scroll">
-      <table>
-        <thead><tr><th scope="col">예약번호</th><th scope="col">이름</th><th scope="col">상태</th></tr></thead>
-        <tbody>
-          <tr v-for="person in rows" :key="person.passengerId">
-            <td>{{ person.reservationNumber }}</td><td>{{ person.name }}</td><td>{{ statusLabel(person.status) }}</td>
-          </tr>
-          <tr v-if="!rows.length"><td colspan="3">{{ busy ? '조회 중입니다.' : '조회된 여객이 없습니다.' }}</td></tr>
-        </tbody>
-      </table>
+    <div v-for="p in [...board, ...alight]" :key="p.passengerId" class="admin-row-actions">
+      <span>{{ p.name }} · {{ p.reservationNumber }} · {{ p.status }}</span>
+      <button type="button" class="admin-outline" :disabled="busy" @click="process(p.status === 'RESERVED' ? 'boarding' : 'alighting', p.passengerId)">
+        {{ p.status === 'RESERVED' ? '승선' : '하선' }}
+      </button>
     </div>
-    <PaginationBar v-if="totalPages > 1 && !busy" :page="page" :total-pages="totalPages"
-      :first="page === 0" :last="page + 1 >= totalPages" @change-page="reload" />
   </section>
 </template>

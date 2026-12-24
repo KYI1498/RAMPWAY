@@ -19,8 +19,9 @@ class RampwayReview:
         return self.state(track).get('finalized', False)
 
     def ready(self, track):
-        # 최대 10장이 모이면 즉시 최종 판정(확정 또는 수동 검토)으로 넘긴다.
-        return not self.is_finalized(track) and len(self.state(track)['images']) >= 10
+        # 기준을 충족하지 못한 경우 번호판이 사라질 때까지 더 좋은 프레임을 기다린다.
+        images = self.state(track)['images']
+        return not self.is_finalized(track) and len(images) >= 10 and self._review_reason(images) is None
 
     def _review_reason(self, images):
         if len(images) < 2:

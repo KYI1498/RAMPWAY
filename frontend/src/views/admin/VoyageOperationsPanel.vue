@@ -21,6 +21,7 @@ import { stepNavigation } from './operationStepNavigation.js'
 import BoardingCallPanel from './BoardingCallPanel.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import { runOperationBatch } from '../../services/passengerOperations'
+import PassengerOperationsPanel from './PassengerOperationsPanel.vue'
 
 // ---------------------------------------------------------------------------
 // Props & Emits
@@ -1023,6 +1024,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </section>
+  <PassengerOperationsPanel v-if="currentAtStop && voyageId && stopId" :voyage-id="Number(voyageId)" :stop-id="Number(stopId)" />
 </template>
 
 <style scoped>
@@ -1296,4 +1298,5 @@ onBeforeUnmount(() => {
 @media (max-width: 480px) {
   .vehicle-counts { grid-template-columns: 1fr; }
 }
+
 </style>

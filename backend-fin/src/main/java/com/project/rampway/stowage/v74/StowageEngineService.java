@@ -346,7 +346,8 @@ public final class StowageEngineService {
                     "UNSUPPORTED_OPERATION", operation);
             return retainedRequest(operation, input);
         }
-        if (operation.equals("validate-manual")) {
+        // Validate the saved coordinates for both automatic and manual plans.
+        if (operation.equals("validate") || operation.equals("validate-manual")) {
             Context context = prepare(input);
             String failure = ManualPlacementValidation.validate(context.deckId(),
                     input.path("decks").get(0).path("maxWeightKg").asDouble(), context.vehicles(),
@@ -356,7 +357,7 @@ public final class StowageEngineService {
             boolean complete = input.path("plan").path("placements").size() == expected;
             verdict.put("safe", failure == null).put("valid", failure == null && complete)
                     .put("algorithmVersion", "V7.4")
-                    .put("validationScope", "MANUAL_GEOMETRY_AND_ORDERED_PATHS");
+                    .put("validationScope", "SAVED_GEOMETRY_AND_ORDERED_PATHS");
             if (failure != null) verdict.put("reason", failure);
             else if (!complete) verdict.put("reason", "INCOMPLETE_VEHICLE_SET");
             return verdict;

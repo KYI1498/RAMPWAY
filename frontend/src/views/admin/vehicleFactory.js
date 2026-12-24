@@ -17,6 +17,7 @@ import {
   resolveVehicleModel,
   resolveVehicleDimensions,
   normalizeVehicleSpec,
+  isWhitelistCargoDisplay,
 } from './vehicleModelDefinitions.js';
 
 import {
@@ -1466,7 +1467,7 @@ export function createVehicleModel(vehicle = {}, options = {}) {
   }
 
   const definition = resolveVehicleModel({
-    modelKey: vehicle.modelKey,
+    modelKey: isWhitelistCargoDisplay(vehicle) ? 'parcel_truck' : vehicle.modelKey,
     vehicleModelId: vehicle.vehicleModelId,
   });
 
