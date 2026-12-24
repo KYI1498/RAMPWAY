@@ -1,4 +1,4 @@
-// Read-only onboard state is independent of the selected placement plan.
+// Three.js에 전달할 승선 차량만 서버 상태로 고른다. 이 파일은 D3 갑판 렌더러가 아니다.
 export function onboardScene(vehicles, stopOrder) {
   const loaded = vehicles.filter(v => v.status === 'LOADED')
   return {

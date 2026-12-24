@@ -95,6 +95,7 @@ watch(() => props.tripId, () => {
   setFeedback('')
 })
 const heldUnloads = new Map()
+const heldBoardings = new Map()
 let departureClosing = false
 const demoHistory = ref([])
 const demoSpeed = ref(1)
@@ -212,8 +213,6 @@ let completedTimer = 0
 let autoPlayTimer = 0
 let activeVehicleResolve = null
 let componentUnmounted = false
-let lastSyncedStatuses = new Map()
-let initialVehicleSync = true
 
 const isVisibleVehicle = item => {
   if (['UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(item.status)) return false
@@ -328,6 +327,7 @@ function updateBoardingOpacity(mesh, item) {
 }
 
 function vehicleOpacity(item) {
+  if (heldBoardings.has(String(item.id))) return 0.45
   return demoMode.value
     ? (demoFlow.value === 'BOARDING' && !demoBoardedIds.value.has(item.id) ? 0.45 : 1)
     : (item.status && item.status !== 'LOADED' && item.status !== 'UNLOADED_PENDING' ? 0.45 : 1)
@@ -1126,14 +1126,6 @@ function paintAnimatedVehicle(id, item) {
   render()
 }
 
-function checkSelectedTransit(flow) {
-  if (!current.value) return
-  const route = buildTransitRoute(current.value, flow)
-  setFeedback(route
-    ? '현재 배치 기준으로 이동 경로를 확인했습니다. DB 상태는 변경하지 않았습니다.'
-    : transitFailure || '이동 경로를 확인할 수 없습니다.')
-}
-
 function animateVehicleAlongRoute(vehicle, route, flow) {
   if (!route?.length || vehicleAnimationActive.value || rampState.value !== 'OPEN') return Promise.resolve(false)
   const distances = [0]
@@ -1377,11 +1369,12 @@ function setDemoMode(enabled) {
 
 async function playConfirmedBoarding(vehicleId) {
   const id = String(vehicleId)
-  const vehicle = placements.value.find(item => item.id === id)
+  const vehicle = heldBoardings.get(id) ?? placements.value.find(item => String(item.id) === id)
   if (!vehicle) return false
   if (attemptedBoardingIds.has(id)) return false
   if (rampState.value !== 'OPEN') {
     attemptedBoardingIds.add(id)
+    heldBoardings.delete(id)
     setFeedback('백엔드 승선 상태는 반영됐지만 램프가 열려 있지 않아 애니메이션을 생략했어요.')
     updateVehicles()
     return false
@@ -1389,12 +1382,28 @@ async function playConfirmedBoarding(vehicleId) {
   const route = buildTransitRoute(vehicle, 'BOARDING')
   if (!route) {
     attemptedBoardingIds.add(id)
+    heldBoardings.delete(id)
     setFeedback(`백엔드 승선 상태는 반영됐지만 안전한 이동 경로가 없어 애니메이션을 생략했어요.${transitFailure ? ` (${transitFailure})` : ''}`)
     updateVehicles()
     return false
   }
   attemptedBoardingIds.add(id)
-  return animateVehicleAlongRoute(vehicle, route, 'BOARDING')
+  return animateVehicleAlongRoute(vehicle, route, 'BOARDING').finally(() => {
+    heldBoardings.delete(id)
+  })
+}
+
+function holdForBoarding(vehicleId) {
+  const id = String(vehicleId)
+  const vehicle = placements.value.find(item => String(item.id) === id)
+  if (!vehicle || vehicle.status !== 'CHECKED_IN' || heldBoardings.has(id)
+    || vehicleAnimationActive.value || !resolvePlacementPosition(vehicle)) return false
+  heldBoardings.set(id, { ...vehicle })
+  return true
+}
+
+function cancelHeldBoarding(vehicleId) {
+  heldBoardings.delete(String(vehicleId))
 }
 
 function holdForUnloading(vehicleId) {
@@ -1452,22 +1461,7 @@ function syncVehicleList(list) {
     else nextPlacements.push(item)
   }
 
-  const newlyBoarded = list.filter(item =>
-    item.status === 'LOADED'
-    && lastSyncedStatuses.get(item.id) !== 'LOADED'
-    && !attemptedBoardingIds.has(String(item.id)),
-  )
-  lastSyncedStatuses = new Map(list.map(item => [item.id, item.status]))
   placements.value = nextPlacements
-
-  if (initialVehicleSync) {
-    initialVehicleSync = false
-    return
-  }
-  if (demoMode.value) return
-  queueMicrotask(async () => {
-    for (const item of newlyBoarded) await playConfirmedBoarding(item.id)
-  })
 }
 
 function initialPlacements() {
@@ -1716,7 +1710,8 @@ onBeforeUnmount(() => {
   renderer?.domElement.remove()
 })
 
-defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, cancelHeldUnloading,
+defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
+  playConfirmedUnloading, holdForUnloading, cancelHeldUnloading,
   closeRampForDeparture, resumeOperationalRamp })
 </script>
 
@@ -1957,18 +1952,6 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
       <div class="rw-selected-left">
         <div class="rw-selected-title">선택 차량 정보</div>
         <div class="rw-selected-content">
-          <div class="rw-truck-badge" aria-hidden="true">
-            <svg viewBox="0 0 64 40" width="54" height="34" fill="none">
-              <rect x="4" y="8" width="36" height="20" rx="2" fill="#F97316" />
-              <path d="M40 14H52L58 21V28H40V14Z" fill="#FB923C" />
-              <path d="M43 16H50.5L54.5 21H43V16Z" fill="#E0F2FE" />
-              <circle cx="15" cy="29" r="5" fill="#1E293B" />
-              <circle cx="15" cy="29" r="2" fill="#94A3B8" />
-              <circle cx="49" cy="29" r="5" fill="#1E293B" />
-              <circle cx="49" cy="29" r="2" fill="#94A3B8" />
-            </svg>
-          </div>
-
           <div class="rw-info-item">
             <span class="rw-info-label">차량번호</span>
             <strong class="rw-info-value">{{ selectedVehicle.plate || '—' }}</strong>
@@ -2016,11 +1999,6 @@ defineExpose({ playConfirmedBoarding, playConfirmedUnloading, holdForUnloading, 
             </div>
           </div>
         </div>
-      </div>
-
-      <div v-if="!demoMode" class="rw-selected-actions">
-        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy" @click="checkSelectedTransit('BOARDING')">승선 경로 확인</button>
-        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy" @click="checkSelectedTransit('UNLOADING')">하선 경로 확인</button>
       </div>
 
       <div v-if="editing" class="rw-selected-actions">

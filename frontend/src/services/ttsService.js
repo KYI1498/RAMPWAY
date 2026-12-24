@@ -1,6 +1,16 @@
 // 음성 서버를 별도로 지정하지 않으면 카메라와 같은 AI 서버를 사용한다.
+const KOREAN_DIGITS = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구']
+
+export function spokenVehiclePlate(plate) {
+  return String(plate ?? '')
+    .trim()
+    .replace(/\d+/g, digits => ` ${[...digits].map(digit => KOREAN_DIGITS[Number(digit)]).join(' ')} `)
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function boardingAnnouncementText(plate, reminder = false) {
-  return `차량번호 ${plate}님, ${reminder ? '다시 ' : ''}승선해 주세요.`
+  return `차량번호 ${spokenVehiclePlate(plate)}번 차량은 ${reminder ? '다시 ' : ''}승선해 주세요.`
 }
 
 export function ttsApiBase(env = import.meta.env ?? {}) {

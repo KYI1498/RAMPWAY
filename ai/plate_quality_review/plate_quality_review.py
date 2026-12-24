@@ -155,8 +155,11 @@ def iou(a,b):
 class FrameTracker:
     """최근 움직임을 이용한 영상별 추적. 차량 연결이 틀릴 가능성은 남는다."""
     # 추적 유지 시간, 박스 일치 기준과 OCR 간격을 설정합니다.
-    def __init__(self, max_age=1.0, min_iou=.2, ocr_interval=.5, max_history=10):
+    def __init__(self, max_age=1.0, min_iou=.2, ocr_interval=.5, max_history=10, reconnect_min_gap=.20,
+                 appearance_match=False):
         self.max_age=max_age;self.min_iou=min_iou;self.ocr_interval=ocr_interval;self.max_history=max_history
+        self.reconnect_min_gap=reconnect_min_gap
+        self.appearance_match=appearance_match
         self.tracks={};self.next_id=1;self.expired=[]
 
     # 이전 박스의 움직임으로 다음 위치를 제한적으로 예측합니다.
@@ -179,9 +182,9 @@ class FrameTracker:
         return predicted
 
     # 현재 박스를 기존 추적에 연결하고 오래 사라진 추적을 만료합니다.
-    def update(self, boxes, timestamp):
+    def update(self, boxes, timestamp, appearances=None):
         # 설정된 유예 시간 동안 박스가 나타나지 않은 추적을 종료합니다. 연결이 항상 정확한 것은 아닙니다.
-        expired=[i for i,t in self.tracks.items() if timestamp-t['seen'] > self.max_age]
+        expired=[i for i,t in self.tracks.items() if timestamp-t['seen'] >= self.max_age]
         for i in expired: self.expired.append((i,self.tracks.pop(i)))
         pairs=sorted(((max(iou(t['box'],box),iou(self.predicted_box(t,timestamp),box)),i,j) for i,t in self.tracks.items() for j,box in enumerate(boxes)),reverse=True)
         used_tracks=set();used_boxes=set();matches={}
@@ -193,7 +196,7 @@ class FrameTracker:
         # 후보가 양쪽에서 유일할 때만 연결해 여러 차량을 임의로 합치지 않는다.
         reconnect=[]
         for i,t in self.tracks.items():
-            if i in used_tracks or not .20 <= timestamp-t['seen'] <= self.max_age:
+            if i in used_tracks or not self.reconnect_min_gap <= timestamp-t['seen'] < self.max_age:
                 continue
             current=t['box'];previous=t.get('previous_box');prev_time=t.get('previous_seen')
             width=current[2]-current[0];height=current[3]-current[1]
@@ -216,6 +219,20 @@ class FrameTracker:
         for i,j in reconnect:
             if track_count[i]==1 and box_count[j]==1:
                 matches[j]=i;used_tracks.add(i);used_boxes.add(j)
+        # 위치가 크게 달라져도 번호판 이미지의 글자·윤곽 패턴이 충분히 유사한 경우
+        # 기존 추적에 연결한다. 다중 차량에서 애매한 후보는 연결하지 않는다.
+        if self.appearance_match and appearances is not None:
+            similar=[]
+            for i,track in self.tracks.items():
+                if i in used_tracks:continue
+                references=track.get('appearances', [])
+                for j,feature in enumerate(appearances):
+                    if j in used_boxes or feature is None or not references:continue
+                    score=max(float(np.dot(feature, ref)) for ref in references)
+                    if score >= .91:similar.append((i,j))
+            for i,j in similar:
+                if sum(a==i for a,b in similar)==1 and sum(b==j for a,b in similar)==1:
+                    matches[j]=i;used_tracks.add(i);used_boxes.add(j)
         found=[]
         for j,box in enumerate(boxes):
             tid=matches.get(j)
@@ -226,8 +243,23 @@ class FrameTracker:
             if j in matches:
                 track['previous_box']=track['box'];track['previous_seen']=track['seen']
             track['box']=box;track['seen']=timestamp
+            if self.appearance_match and appearances is not None and appearances[j] is not None:
+                references=track.setdefault('appearances', [])
+                references.append(appearances[j]);del references[:-3]
             found.append((tid,track))
         return found
+
+    @staticmethod
+    def appearance(crop):
+        """작은 정규화 영상의 문자 윤곽을 비교하며 OCR 문자열을 사용하지 않는다."""
+        if crop is None or crop.size == 0 or crop.shape[0] < 12 or crop.shape[1] < 40:
+            return None
+        gray=cv2.cvtColor(crop,cv2.COLOR_BGR2GRAY)
+        gray=cv2.resize(gray,(96,32),interpolation=cv2.INTER_AREA).astype(np.float32)
+        detail=gray-cv2.GaussianBlur(gray,(0,0),2.0)
+        norm=float(np.linalg.norm(detail))
+        if norm < 3.0*math.sqrt(detail.size):return None
+        return (detail/norm).reshape(-1)
 
     # 유예 시간이 끝난 추적을 꺼내 반환합니다.
     def pop_expired(self):

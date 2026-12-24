@@ -1,0 +1,15 @@
+.admin-members-page { display: grid; gap: 16px; min-width: 0; }
+.admin-members-filters { align-items: end; }
+.admin-members-filters label { min-width: 150px; }
+.admin-members-message { margin: 0; }
+.admin-members-message.is-error { color: var(--admin-danger); }
+.admin-members-grid { align-items: start; }
+.admin-members-grid > .admin-panel { min-width: 0; }
+.admin-members-loading { color: rgb(var(--v-theme-muted)); font-size: 14px; }
+.admin-members-pagination { margin-top: 18px; }
+.admin-members-grid .admin-detail > button { justify-self: start; }
+.admin-members-protected { margin: 12px 0 0; color: rgb(var(--v-theme-muted)); font-size: 14px; }
+
+@media (max-width: 900px) {
+  .admin-members-grid { grid-template-columns: minmax(0, 1fr); }
+}

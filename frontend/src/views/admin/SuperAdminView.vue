@@ -13,6 +13,7 @@ import AdminSectionView from './AdminSectionView.vue'
 import AdminReports from './AdminReports.vue'
 import ResidentReviewPanel from './ResidentReviewPanel.vue'
 import AdminVessels from './AdminVessels.vue'
+import AdminMembers from './AdminMembers.vue'
 import { useAdminReservations } from './adminReservations'
 import { presentPendingRefunds } from './notificationPresentation.js'
 
@@ -25,6 +26,7 @@ const menu = [
   { id: 'vessels', label: '선박 관리', icon: 'mdi-ferry' },
   { id: 'reservations', label: '예약 관리', icon: 'mdi-calendar-blank-outline' },
   { id: 'payments', label: '결제·환불', icon: 'mdi-credit-card-outline' },
+  { id: 'members', label: '회원 관리', icon: 'mdi-account-multiple-outline' },
   { id: 'residents', label: '도서민 인증 심사', icon: 'mdi-account-check-outline' },
   { id: 'inquiries', label: '1:1 문의', icon: 'mdi-message-text-outline' },
   { id: 'accounts', label: '관리자·권한', icon: 'mdi-account-group-outline' },
@@ -312,6 +314,7 @@ function exportCsv() {
     </template>
 
     <AdminVessels v-else-if="active.id === 'vessels'" />
+    <AdminMembers v-else-if="active.id === 'members'" />
     <AdminReports v-else-if="active.id === 'reports'" />
     <ResidentReviewPanel v-else-if="active.id === 'residents'" />
     <AdminSectionView v-else-if="active.id === 'inquiries'" section="inquiries" />

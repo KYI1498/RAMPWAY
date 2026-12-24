@@ -18,7 +18,7 @@ const menu = [
   { id: 'resources', label: '자료실', icon: 'mdi-folder-outline' },
 ]
 const active = computed(() => menu.find(item => item.id === route.query.section) ?? menu[0])
-const restricted = computed(() => ['reservations', 'members'].includes(active.value.id))
+const restricted = computed(() => active.value.id === 'members')
 const cards = ref([])
 const notices = ref([])
 const error = ref('')
@@ -88,6 +88,6 @@ function exportDashboard() {
     <section v-else-if="restricted" class="admin-panel" role="status">
       이 기능은 현재 백엔드에서 최고 관리자 권한으로 제한되어 있습니다.
     </section>
-    <AdminSectionView v-else :key="active.id" :section="active.id" />
+    <AdminSectionView v-else :key="active.id" :section="active.id" site-admin />
   </AdminLayout>
 </template>

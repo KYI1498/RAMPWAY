@@ -136,6 +136,10 @@ public class SecurityConfig {
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         .requestMatchers(HttpMethod.PATCH, "/api/admin/inquiries/{id}/answer")
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        // 사이트 관리자도 예약 목록과 상세 정보를 조회한다.
+                                        .requestMatchers(HttpMethod.GET,
+                                                "/api/admin/reservations", "/api/admin/reservations/{id}")
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         // 도서민 심사와 환불은 최고관리자 정책을 유지한다.
                                         .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/resident-applications", "/api/admin/resident-applications/**",

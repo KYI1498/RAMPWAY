@@ -44,6 +44,23 @@ function featurePolygons(features, deck, kind, warnings) {
   })
 }
 
+function resolvePlacementModelKey(modelId, model) {
+  const normalizedId = String(modelId ?? '').trim()
+  const registeredKey = getVehicleModelKeyById(modelId)
+  if (normalizedId && Object.hasOwn(DB_VEHICLE_MODEL_MAP, normalizedId)
+    && hasVehicleModel(registeredKey)) return registeredKey
+
+  // 시연 SQL의 신규 모델 ID는 DB마다 달라 차량 종류와 제원으로 그래픽을 선택한다.
+  const length = Number(model?.lengthMm)
+  const width = Number(model?.widthMm)
+  const height = Number(model?.heightMm)
+  if (model?.vehicleType === 'PASSENGER_CAR') {
+    if (length === 3595 && width === 1595 && height === 1460) return 'compact_car'
+    if (length === 4845 && width === 1835 && height === 1455) return 'sedan'
+  }
+  return null
+}
+
 /** Convert the job's deck-corner coordinates and master data to VesselDeckPreview's local frame. */
 export function adaptPlacementCandidate(candidate, input, vehicleModels = [], selectedDeckId = null) {
   const source = Array.isArray(candidate?.placements) ? candidate.placements : []
@@ -104,12 +121,12 @@ export function adaptPlacementCandidate(candidate, input, vehicleModels = [], se
     }
     const modelId = reservation.vehicleModelId ?? reservation.vehicle_model_id
     const model = byModelId.get(String(modelId))
-    const modelKey = getVehicleModelKeyById(modelId)
+    const modelKey = resolvePlacementModelKey(modelId, model)
     if (!model) {
       excluded.push({ id, reason: `차량 마스터 API 응답 없음 (vehicleModelId=${modelId ?? '없음'})` })
       continue
     }
-    if (!Object.hasOwn(DB_VEHICLE_MODEL_MAP, String(modelId)) || !hasVehicleModel(modelKey)) {
+    if (!hasVehicleModel(modelKey)) {
       excluded.push({ id, reason: `기존 차량 모델 그래픽 매핑 없음 (vehicleModelId=${modelId})` })
       continue
     }

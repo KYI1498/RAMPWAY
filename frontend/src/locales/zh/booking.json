@@ -1,6 +1,18 @@
 {
   "booking": {
     "createReservation": "预订并支付",
+    "payNow": "付款",
+    "representative": "设为预订联系人",
+    "addPassenger": "添加乘客",
+    "removePassenger": "移除乘客",
+    "addVehicle": "登记车辆",
+    "removeVehicle": "移除车辆",
+    "vehicleLimit": "此预订最多可登记 {count} 辆车。",
+    "availability": "预订可用性",
+    "capacityChecking": "正在检查容量",
+    "capacityUnknown": "无法确认容量 · 不可选择",
+    "capacitySelectionUnavailable": "容量不足 · 不可选择",
+    "capacityAvailable": "可以预订",
     "paymentOpening": "正在打开支付窗口…",
     "paymentSetupMissing": "请检查支付配置。",
     "paymentInvalidOrder": "无法核实支付订单。",

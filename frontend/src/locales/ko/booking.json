@@ -1,6 +1,18 @@
 {
   "booking": {
     "createReservation": "예약 후 결제",
+    "payNow": "결제하기",
+    "representative": "예약 대표자로 지정",
+    "addPassenger": "여객 추가 등록",
+    "removePassenger": "여객 삭제",
+    "addVehicle": "차량 등록",
+    "removeVehicle": "차량 삭제",
+    "vehicleLimit": "현재 예약은 차량 {count}대까지 등록할 수 있어요.",
+    "availability": "예약 가능 여부",
+    "capacityChecking": "수용량 확인 중",
+    "capacityUnknown": "수용량 확인 불가 · 선택할 수 없음",
+    "capacitySelectionUnavailable": "수용량 부족 · 선택할 수 없음",
+    "capacityAvailable": "예약 가능",
     "paymentOpening": "결제창을 여는 중이에요…",
     "paymentSetupMissing": "결제창 설정을 확인해 주세요.",
     "paymentInvalidOrder": "결제 주문 정보를 확인할 수 없어요.",

@@ -18,10 +18,25 @@ class TrOCRReader:
     # 모델 폴더 또는 지원하는 단일 PT에서 추론 환경을 불러옵니다.
     def __init__(self,path,device):
         import torch
-        from transformers import (AutoTokenizer,TrOCRProcessor,ViTImageProcessor,
-                                  VisionEncoderDecoderConfig,VisionEncoderDecoderModel,GenerationConfig)
         self.torch=torch;self.device=torch.device(device);path=Path(path)
         self.light_reader=None
+        self.crop_margin=.03
+        bundle=None
+        if path.is_file() and path.suffix.lower() in ('.pt','.pth'):
+            bundle=torch.load(path,map_location='cpu',weights_only=True)
+            # 경량 OCR은 Hugging Face TrOCR 라이브러리를 사용하지 않는다.
+            if isinstance(bundle,dict) and {'state_dict','chars','dim','layers'} <= bundle.keys() and 'format' not in bundle:
+                from plate_transformer_engine import PlateTransformerOCR
+                self.light_reader=PlateTransformerOCR(path,self.device,checkpoint=bundle)
+                self.model=self.light_reader.model
+                self.crop_margin=self.light_reader.margin
+                return
+            if not isinstance(bundle,dict) or bundle.get('format')!='ko-trocr-v1':
+                raise ValueError('지원하지 않는 OCR PT 형식입니다. TrOCR 또는 경량 Transformer 모델을 지정하세요.')
+        elif not path.is_dir():
+            raise FileNotFoundError(f'TrOCR 모델을 찾을 수 없습니다: {path}')
+        from transformers import (AutoTokenizer,TrOCRProcessor,ViTImageProcessor,
+                                  VisionEncoderDecoderConfig,VisionEncoderDecoderModel,GenerationConfig)
         # 모델 폴더의 이미지 전처리기와 토크나이저를 오프라인으로 복원합니다.
         def processors(folder):
             cfg=folder/'processor_config.json'
@@ -34,16 +49,7 @@ class TrOCRReader:
             if not (path/'config.json').exists() and (path/'best'/'config.json').is_file(): path=path/'best'
             self.processor,self.tokenizer=processors(path)
             self.model=VisionEncoderDecoderModel.from_pretrained(path,local_files_only=True).float().to(self.device).eval()
-        elif path.is_file() and path.suffix.lower() in ('.pt','.pth'):
-            bundle=torch.load(path,map_location='cpu',weights_only=True)
-            # 학습 코드가 저장한 CNN+Transformer+CTC 체크포인트인지 확인한다.
-            if isinstance(bundle,dict) and {'state_dict','chars','dim','layers'} <= bundle.keys() and 'format' not in bundle:
-                from plate_transformer_engine import PlateTransformerOCR
-                self.light_reader=PlateTransformerOCR(path,self.device,checkpoint=bundle)
-                self.model=self.light_reader.model
-                return
-            if not isinstance(bundle,dict) or bundle.get('format')!='ko-trocr-v1':
-                raise ValueError('지원하지 않는 OCR PT 형식입니다. TrOCR 또는 경량 Transformer 모델을 지정하세요.')
+        else:
             files=bundle.get('files');required={'config.json','generation_config.json','tokenizer_config.json','tokenizer.json'}
             allowed=required|{'processor_config.json','preprocessor_config.json','special_tokens_map.json','added_tokens.json',
                               'vocab.txt','vocab.json','merges.txt','tokenizer.model','sentencepiece.bpe.model','spiece.model','chat_template.jinja'}
@@ -62,7 +68,6 @@ class TrOCRReader:
                 if info.get(key):raise ValueError(f'모델 가중치 복원 실패: {key}: {info[key]}')
             self.model.generation_config=generation
             self.model=self.model.to(self.device).eval()
-        else:raise FileNotFoundError(f'TrOCR 모델을 찾을 수 없습니다: {path}')
 
     # 번호판 크롭을 인식하고 생성 문자와 평균 토큰 신뢰도를 반환합니다.
     def recognize(self,crop):
@@ -108,13 +113,17 @@ def detections_for(detector,frame,imgsz,conf,device):
 # 한 프레임의 탐지·추적·품질 측정·일반 OCR과 후보 이미지 보관을 수행합니다.
 def handle_frame(frame,source,frame_id,timestamp,detector,reader,tracker,store,args,run_id,deferred=None):
     detections=detections_for(detector,frame,args.imgsz,args.conf,args.yolo_device)
-    tracks=tracker.update([d['bbox'] for d in detections],timestamp)
+    appearances=None
+    if tracker.appearance_match:
+        appearances=[tracker.appearance(frame[y1:y2,x1:x2]) for x1,y1,x2,y2 in (d['bbox'] for d in detections)]
+    tracks=tracker.update([d['bbox'] for d in detections],timestamp,appearances)
     events=[]
     for detection,(track_id,track) in zip(detections,tracks):
         x1,y1,x2,y2=detection['bbox']; crop=frame[y1:y2,x1:x2]
         quality=assess_quality(crop,detection['bbox'],frame.shape,detection['polygon'],args.quality_config)
-        # 기존 main_trocr.py처럼 원본 프레임에서 번호판 주변 3%를 포함한다.
-        px,py=round((x2-x1)*.03),round((y2-y1)*.03)
+        # 체크포인트의 학습용 crop 여백을 적용한다.
+        margin=getattr(reader,'crop_margin',.03)
+        px,py=round((x2-x1)*margin),round((y2-y1)*margin)
         height,width=frame.shape[:2]
         ocr_crop=frame[max(0,y1-py):min(height,y2+py),max(0,x1-px):min(width,x2+px)]
         finalized = deferred is not None and getattr(deferred,'is_finalized',lambda _track: False)(track)
@@ -188,8 +197,8 @@ def main():
     sub=parser.add_subparsers(dest='command',required=True)
     run=sub.add_parser('run',help='이미지·영상 분석')
     run.add_argument('--source',type=Path,required=True,help='이미지, 이미지 폴더 또는 영상 파일')
-    run.add_argument('--yolo',type=Path,default=Path('models/test2.pt'))
-    run.add_argument('--ocr',type=Path,default=Path(__file__).resolve().parents[1] / 'models' / 'bestV2.pt',help='일반 OCR 모델')
+    run.add_argument('--yolo',type=Path,default=Path(__file__).resolve().parents[1] / 'models' / 'Rwdetect.pt')
+    run.add_argument('--ocr',type=Path,default=Path(__file__).resolve().parents[1] / 'models' / 'RwOCR.pt',help='일반 OCR 모델')
     run.add_argument('--output',type=Path,required=True,help='새 결과 폴더 (기존 폴더는 덮어쓰지 않음)')
     run.add_argument('--device',default='auto',help='auto, cpu, cuda:0')
     run.add_argument('--imgsz',type=int,default=640);run.add_argument('--conf',type=float,default=.25)

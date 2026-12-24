@@ -24,7 +24,7 @@ import { watchPlacementScene } from './placementSceneLoader.js'
 import { onboardScene, onboardSceneVehicles, resolveOnboardPositions } from './onboardScene.js'
 import { isOperationalRampOpen } from './operationalRamp.js'
 import { runExclusiveAction } from './placementActions.js'
-import { placementLayoutCoordinates, placementRevisionRows } from './placementRevisionCoordinates.js'
+import { mergePlacementRevisionRows, placementLayoutCoordinates } from './placementRevisionCoordinates.js'
 import { createPlacementPlayback } from './placementPlayback.js'
 import { resolveSceneDimensions, resolveScenePosition } from './vesselDeckModels.js'
 import AdminLayout from './AdminLayout.vue'
@@ -375,7 +375,7 @@ const liveVehicles = computed(() => {
       id: String(vehicle.id),
       plate: vehicle.plateNumber,
       type: vehicle.vehicleType,
-      modelKey: vehicle.displayModelKey ?? current.layout?.v74?.modelKeys?.[String(vehicle.vehicleModelId)] ?? vehicle.modelKey,
+      modelKey: vehicle.displayModelKey ?? vehicle.modelKey,
       actualWeightKg,
       status,
       scenePosition: position,
@@ -839,6 +839,10 @@ async function followPlacementJob(id, stop) {
 
 function executePlacementJob(modeOverride) {
   if (!stopId.value || historicalStop.value) return
+  if (Array.isArray(liveScene.value?.vehicles) && liveScene.value.vehicles.length === 0) {
+    placementRunError.value = '이 항차에 확정된 차량 예약이 없어 배치안을 생성할 수 없습니다. 운항일·항차와 차량 예약 상태를 확인해 주세요.'
+    return
+  }
   return runExclusiveAction(creatingPlacement, async () => {
     placementNotice.value = ''
     placementRunError.value = ''
@@ -859,6 +863,8 @@ function executePlacementJob(modeOverride) {
       const code = error.response?.data?.code
       placementRunError.value = code === 'NO_VALID_PLAN_FOUND'
         ? (error.response?.data?.detail ?? '현재 조건에서 배치 가능한 해를 찾지 못했습니다. 차량과 갑판 조건을 확인해 주세요.')
+        : code === 'INCOMPLETE_MANIFEST'
+          ? '백엔드에서 완전한 확정 차량 목록을 받지 못해 배치 생성을 중단했습니다. 운항일·항차의 예약 및 차량 상태를 확인해 주세요.'
         : (code?.includes('STERN40') || code === 'SYNTHETIC_VESSEL_MARKER_REQUIRED')
           ? `선박·갑판 제원을 배치 계약과 대조해 주세요. 오류 코드: ${code}`
           : (
@@ -905,8 +911,8 @@ function searchPlacement() {
   })
 }
 
-function placementRows(items) {
-  return placementRevisionRows(items, dimensions.value, deckId.value)
+function placementRows(items, plan) {
+  return mergePlacementRevisionRows(items, dimensions.value, deckId.value, plan?.placements ?? [])
 }
 
 function applySavedPlan(detail) {
@@ -948,7 +954,7 @@ async function savePlacement(items) {
   placementNotice.value = ''
   try {
     const plan = liveScene.value?.plan
-    const rows = placementRows(items)
+    const rows = placementRows(items, plan)
     const canEditApprovedClosed = plan?.status === 'APPROVED'
       && liveScene.value?.rampState === 'CLOSED'
       && !liveScene.value?.rampFinalized
@@ -1081,6 +1087,15 @@ function prepareUnload(id) {
   return {
     complete: () => preview.playConfirmedUnloading(id),
     cancel: () => preview.cancelHeldUnloading(id),
+  }
+}
+
+function prepareBoarding(id) {
+  const preview = deckPreview.value
+  if (!preview?.holdForBoarding(id)) return null
+  return {
+    complete: () => preview.playConfirmedBoarding(id),
+    cancel: () => preview.cancelHeldBoarding(id),
   }
 }
 
@@ -1271,6 +1286,7 @@ function openDemoScene() {
           :on-vehicle-updated="refreshVehicleState"
           :on-replan="replanCurrentStop"
           :on-revise="reviseForReview"
+          :prepare-boarding="prepareBoarding"
           :prepare-unload="prepareUnload"
           :close-for-departure="closeForDeparture"
           :resume-after-departure-failure="resumeAfterDepartureFailure"

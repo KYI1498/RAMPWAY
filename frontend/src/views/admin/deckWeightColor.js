@@ -35,7 +35,7 @@ export const UNKNOWN_DECK_WEIGHT = Object.freeze({
   label: '실측 중량 미확인',
 });
 
-// D3 실측 중량 색상 스케일
+// d3-scale은 실측 중량 색상 구간만 계산한다. 갑판과 차량 렌더링은 Three.js가 담당한다.
 const deckWeightScale = scaleThreshold()
   .domain([5000, 10000, 17000])
   .range(DECK_WEIGHT_STYLES);

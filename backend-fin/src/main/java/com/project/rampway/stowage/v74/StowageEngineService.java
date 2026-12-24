@@ -101,7 +101,8 @@ public final class StowageEngineService {
             VehicleType type;
             try { type = VehicleType.valueOf(kind); }
             catch (IllegalArgumentException error) {
-                throw rejected("UNMAPPED_VEHICLE_TYPE", "Vehicle model needs an explicit V7.4 type.");
+                throw rejected("UNMAPPED_VEHICLE_TYPE", "Vehicle model needs an explicit V7.4 type: vehicleModelId="
+                        + model + ", reservationVehicleId=" + id + ".");
             }
             PriorityType priority = switch (row.path("allocatedSpacePool").asString()) {
                 case "WHITELIST" -> PriorityType.WHITELIST;
@@ -146,7 +147,26 @@ public final class StowageEngineService {
             candidate = new IncrementalPlanner.Candidate(root.schedule(), root.proof().events(),
                     ZonePlan.value(root.schedule()).legs().getFirst(), "ROOT_BALANCED");
         }
-        require(candidate != null, "NO_VALID_PLAN_FOUND", "현재 탐색에서 해를 찾지 못함");
+        if (candidate == null) {
+            var noPoseIds = context.vehicles().stream()
+                    .filter(vehicle -> choices.getOrDefault(vehicle.id(), List.of()).isEmpty())
+                    .map(StowageEngine.Vehicle::id)
+                    .toList();
+            var rootStatus = context.vehicles().size() > 24
+                    ? "SKIPPED_INPUT_LIMIT_24"
+                    : "expanded=" + root.expanded() + ", checked=" + root.checked();
+            var detail = "현재 탐색에서 해를 찾지 못함"
+                    + "; partial=" + seed.status()
+                    + "(expanded=" + seed.expanded() + ", staticPruned=" + seed.staticPruned()
+                    + ", complete=" + seed.complete() + ", checked=" + seed.checked()
+                    + ", failedVehicleId=" + seed.failureVehicleId() + ", failureReason=" + seed.failureReason()
+                    + ", invalidPosePruned=" + seed.invalidPosePruned()
+                    + ", collisionPruned=" + seed.collisionPruned()
+                    + ", groupOrWeightPruned=" + seed.groupOrWeightPruned() + ")"
+                    + "; root=" + rootStatus
+                    + (noPoseIds.isEmpty() ? "" : "; noStaticPoseVehicleIds=" + noPoseIds);
+            throw rejected("NO_VALID_PLAN_FOUND", detail);
+        }
         return candidate;
     }
 

@@ -5,7 +5,6 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
-import VoyageAvailability from '../../components/domain/voyage/VoyageAvailability.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import { DESTINATIONS } from '../../constants/destinations'
 import { VEHICLE_CLASSES } from '../../constants/fares'
@@ -13,6 +12,7 @@ import {
   BookingSubmissionError, lookupBookingVehicle, quoteBooking, requestBookingEmailCode, searchBookingTrips,
   submitBookingReservation, submitRoundTripReservation, verifyBookingEmailCode,
 } from '../../services/booking'
+import { getVoyageAvailability } from '../../services/catalogs'
 import { bookingLookupRoute } from '../../constants/booking'
 import {
   CheckoutError, checkoutReturnUrl, openTossCheckout, saveCheckout, startBookingPayment,
@@ -26,6 +26,9 @@ const auth = useAuthStore()
 const demo = ref(false)
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' }).format()
 const portKeys = DESTINATIONS.map(({ key }) => key)
+const portCodeKeys = {
+  ic: 'incheon', jw: 'jawol', sb: 'seungbong', dj: 'daeijak', sj: 'soijak',
+}
 const prefilledRoute = portKeys.includes(route.query.from)
   && portKeys.includes(route.query.to)
   && route.query.from !== route.query.to
@@ -48,11 +51,13 @@ const filters = reactive({
 const booker = reactive({ name: '', phone: '', email: '' })
 const guestEmail = reactive({ challenge: null, code: '', token: null, busy: false, status: '', error: null })
 const results = ref([])
+const capacityByTrip = ref({})
 const legRequests = ref([])
 const legPages = ref([])
 const selections = ref([])
 const passengers = ref([])
 const vehicles = ref([])
+const representativePassengerIndex = ref(0)
 const lookupTimers = new Map()
 const quote = ref(null)
 const created = ref(null)
@@ -83,10 +88,69 @@ const vehicleRates = computed(() => ['generalEmpty', 'generalLoaded', 'residentE
 const trips = computed(() => results.value.map((leg, index) =>
   leg.find(trip => trip.id === selections.value[index]),
 ))
-const canContinue = computed(() => trips.value.length > 0 && trips.value.every(Boolean))
+const canContinue = computed(() => trips.value.length > 0 && trips.value.every(trip => trip && isTripAvailable(trip)))
 
 function portName(port) {
-  return t(`island.${port.toLowerCase()}`)
+  const value = String(port ?? '').trim().toLowerCase()
+  const key = portKeys.includes(value) ? value : portCodeKeys[value.split('.').at(-1)]
+  return key ? t(`island.${key}`) : String(port ?? '—')
+}
+
+function formatPhoneNumber(value) {
+  const digits = String(value ?? '').replace(/\D/g, '').slice(0, 11)
+  if (digits.startsWith('02')) {
+    if (digits.length <= 2) return digits
+    if (digits.length <= 6) return `02-${digits.slice(2)}`
+    return `02-${digits.slice(2, -4)}-${digits.slice(-4)}`
+  }
+  if (digits.length <= 3) return digits
+  if (digits.length <= 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`
+  return `${digits.slice(0, 3)}-${digits.slice(3, -4)}-${digits.slice(-4)}`
+}
+
+function updateBookerPhone(event) {
+  booker.phone = formatPhoneNumber(event.target.value)
+}
+
+function tripKey(trip) {
+  return `${trip.id}:${trip.boardingStopId}:${trip.alightingStopId}`
+}
+
+function tripCapacity(trip) {
+  return capacityByTrip.value[tripKey(trip)]
+}
+
+function isTripAvailable(trip) {
+  return tripCapacity(trip)?.state === 'available'
+}
+
+function tripAvailabilityText(trip) {
+  const capacity = tripCapacity(trip)
+  if (!capacity || capacity.state === 'loading') return t('booking.capacityChecking')
+  if (capacity.state === 'error') return t('booking.capacityUnknown')
+  if (capacity.state === 'unavailable') return t('booking.capacitySelectionUnavailable')
+  return t('booking.capacityAvailable')
+}
+
+async function refreshTripCapacities(legs, current) {
+  const tripsToCheck = legs.flatMap(leg => leg.content ?? [])
+  capacityByTrip.value = Object.fromEntries(tripsToCheck.map(trip => [tripKey(trip), { state: 'loading' }]))
+  const results = await Promise.all(tripsToCheck.map(async trip => {
+    try {
+      const capacity = await getVoyageAvailability(trip.id, trip.boardingStopId, trip.alightingStopId)
+      const enoughPassengers = Number(capacity.remainingPassengers) >= Number(filters.passengerCount)
+      const enoughVehicles = Number(capacity.remainingVehicles) >= Number(filters.vehicleCount)
+      return [tripKey(trip), {
+        state: capacity.available === true && enoughPassengers && enoughVehicles ? 'available' : 'unavailable',
+        remainingPassengers: capacity.remainingPassengers,
+        remainingVehicles: capacity.remainingVehicles,
+      }]
+    } catch {
+      return [tripKey(trip), { state: 'error' }]
+    }
+  }))
+  if (legRequests.value !== current) return
+  capacityByTrip.value = Object.fromEntries(results)
 }
 
 function currency(amount) {
@@ -107,6 +171,7 @@ function fareClassLabel(match) {
 
 function invalidateTrips() {
   results.value = []
+  capacityByTrip.value = {}
   legRequests.value = []
   legPages.value = []
   selections.value = []
@@ -144,6 +209,7 @@ async function searchTrips() {
     } else {
       legPages.value = legs
       results.value = legs.map(leg => leg.content)
+      await refreshTripCapacities(legs, current)
     }
   } catch (reason) {
     if (legRequests.value !== current) return
@@ -171,6 +237,7 @@ async function changeTripPage(index, page) {
     legPages.value[index] = result
     results.value[index] = result.content
     selections.value[index] = undefined
+    await refreshTripCapacities(legPages.value, current)
   } catch (error) {
     if (legRequests.value !== current) return
     requestError.value = error
@@ -213,6 +280,46 @@ function openDetails() {
   for (const vehicle of vehicles.value) void lookupVehicle(vehicle)
 }
 
+function addPassenger() {
+  if (passengers.value.length >= 10) return
+  passengers.value.push({ name: '', birthDate: '', type: 0 })
+  filters.passengerCount = passengers.value.length
+  quote.value = null
+  status.value = ''
+}
+
+function removePassenger(index) {
+  if (passengers.value.length <= 1) return
+  passengers.value.splice(index, 1)
+  if (representativePassengerIndex.value === index) representativePassengerIndex.value = 0
+  else if (representativePassengerIndex.value > index) representativePassengerIndex.value -= 1
+  for (const vehicle of vehicles.value) {
+    if (vehicle.driver === index) vehicle.driver = representativePassengerIndex.value
+    else if (vehicle.driver > index) vehicle.driver -= 1
+  }
+  filters.passengerCount = passengers.value.length
+  quote.value = null
+  status.value = ''
+}
+
+function addVehicle() {
+  const maxVehicles = demo.value ? 4 : 1
+  if (vehicles.value.length >= maxVehicles) return
+  vehicles.value.push({ plate: '', driver: representativePassengerIndex.value, rate: 0, match: null, fare: null, status: '' })
+  filters.vehicleCount = vehicles.value.length
+  quote.value = null
+  status.value = ''
+}
+
+function removeVehicle(index) {
+  if (!vehicles.value[index]) return
+  clearVehicle(vehicles.value[index])
+  vehicles.value.splice(index, 1)
+  filters.vehicleCount = vehicles.value.length
+  quote.value = null
+  status.value = ''
+}
+
 function clearVehicle(vehicle) {
   clearTimeout(lookupTimers.get(vehicle))
   lookupTimers.delete(vehicle)
@@ -228,6 +335,10 @@ function clearVehicle(vehicle) {
 watch([() => booker.email, () => auth.loginId], () => {
   Object.assign(guestEmail, { challenge: null, code: '', token: null, status: '', error: null })
   for (const vehicle of vehicles.value) clearVehicle(vehicle)
+}, { flush: 'sync' })
+watch(() => booker.phone, value => {
+  const formatted = formatPhoneNumber(value)
+  if (formatted !== value) booker.phone = formatted
 }, { flush: 'sync' })
 
 async function sendGuestCode() {
@@ -277,8 +388,6 @@ async function verifyGuestCode() {
       throw new Error('Unexpected booking verification response')
     }
     guestEmail.token = token
-    guestEmail.challenge = null
-    guestEmail.code = ''
     guestEmail.status = 'verified'
     // 인증 전에 번호판을 입력했다면 같은 번호판을 새 CREATE 토큰으로 다시 확인한다.
     for (const vehicle of vehicles.value) {
@@ -437,7 +546,11 @@ async function createReservation() {
   }
   const request = trip => ({
     leg: { voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId },
-    booker: { name: booker.name, phoneNumber: booker.phone, email: booker.email || null },
+    booker: {
+      name: passengers.value[representativePassengerIndex.value]?.name.trim() || booker.name,
+      phoneNumber: booker.phone,
+      email: booker.email || null,
+    },
     passengers: passengers.value.map(passenger => ({
       name: passenger.name, birthDate: passenger.birthDate, passengerType: passenger.type,
     })),
@@ -547,7 +660,7 @@ const buttonText = useButtonText()
               {{ t(`booking.${mode}`) }}
             </button>
           </div>
-          <fieldset class="booking-fields" :disabled="pending">
+          <fieldset class="booking-fields booking-search-fields" :disabled="pending">
             <label class="auth-field">
               {{ t('booking.from') }}
               <select v-model="filters.from" @change="invalidateTrips">
@@ -591,16 +704,19 @@ const buttonText = useButtonText()
                   <th scope="col">{{ t('booking.select') }}</th>
                   <th scope="col">{{ t('booking.departure') }}</th>
                   <th scope="col">{{ t('booking.arrival') }}</th>
+                  <th scope="col">{{ t('booking.availability') }}</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="trip in leg" :key="trip.id" :class="{ 'booking-selected': selections[index] === trip.id }">
+                <tr v-for="trip in leg" :key="trip.id"
+                  :class="{ 'booking-selected': selections[index] === trip.id, 'booking-unavailable': !isTripAvailable(trip) }">
                   <td>
                     <input
                       v-model="selections[index]"
                       type="radio"
                       :value="trip.id"
                       :name="`trip-${index}`"
+                      :disabled="pending || !isTripAvailable(trip)"
                       :aria-label="`${trip.departure} → ${trip.arrival}`"
                     />
                   </td>
@@ -611,11 +727,15 @@ const buttonText = useButtonText()
                     </RouterLink>
                   </td>
                   <td>{{ tripTime(trip.arrival) }}</td>
+                  <td>
+                    <span class="booking-capacity-state" :class="`is-${tripCapacity(trip)?.state ?? 'loading'}`">
+                      {{ tripAvailabilityText(trip) }}
+                    </span>
+                  </td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <VoyageAvailability v-if="!demo && trips[index]" :trip="trips[index]" />
           <PaginationBar v-if="legPages[index]?.totalPages > 1"
             :page="legPages[index].page" :total-pages="legPages[index].totalPages"
             :first="legPages[index].first" :last="legPages[index].last"
@@ -649,44 +769,48 @@ const buttonText = useButtonText()
               </label>
               <label class="auth-field">
                 {{ t('auth.phone') }}
-                <input v-model.trim="booker.phone" type="tel" autocomplete="tel" maxlength="20" required />
+                <input v-model.trim="booker.phone" type="tel" autocomplete="tel" maxlength="13" required
+                  @input="updateBookerPhone" />
               </label>
             </div>
-            <div v-if="!auth.loginId" class="booking-fields">
+            <div v-if="!auth.loginId && !demo" class="booking-fields booking-email-fields">
               <label class="auth-field">
                 {{ t('auth.email') }}
-                <input v-model.trim="booker.email" type="email" autocomplete="email" required />
+                <input v-model.trim="booker.email" type="email" autocomplete="email" required
+                  :readonly="Boolean(guestEmail.token)" />
               </label>
-              <template v-if="!demo">
-                <div class="booking-actions">
-                  <button v-if="!guestEmail.token" type="button" class="auth-outline"
-                    :disabled="guestEmail.busy || !booker.email" @click="sendGuestCode">
-                    {{ buttonText('sendCode', 'booking.sendCode') }}
-                  </button>
-                  <RouterLink :to="{
-                    name: 'login', query: { returnTo: 'booking', from: filters.from, to: filters.to, date: filters.date },
-                  }">{{ buttonText('login', 'nav.login') }}</RouterLink>
-                </div>
-                <template v-if="guestEmail.challenge">
-                  <label class="auth-field">
-                    {{ t('booking.code') }}
-                    <input v-model.trim="guestEmail.code" inputmode="numeric" autocomplete="one-time-code"
-                      maxlength="6" @keydown.enter.prevent="verifyGuestCode" />
-                  </label>
-                  <div>
-                    <button type="button" class="auth-outline" :disabled="guestEmail.busy" @click="verifyGuestCode">
-                      {{ t('booking.verifyCode') }}
-                    </button>
-                  </div>
-                </template>
-                <p v-if="guestEmail.status" role="status">
-                  {{ apiErrorMessage(guestEmail.error, t(`booking.${guestEmail.status}`)) }}
-                </p>
-              </template>
+              <label class="auth-field">
+                {{ t('booking.code') }}
+                <input v-model.trim="guestEmail.code" inputmode="numeric" autocomplete="one-time-code"
+                  maxlength="6" :readonly="Boolean(guestEmail.token)" @input="guestEmail.code = guestEmail.code.replace(/\D/g, '').slice(0, 6)"
+                  @keydown.enter.prevent="verifyGuestCode" />
+              </label>
+              <div class="booking-email-actions">
+                <button type="button" class="auth-outline" :disabled="guestEmail.busy || !booker.email || Boolean(guestEmail.token)"
+                  @click="sendGuestCode">
+                  {{ buttonText('sendCode', 'booking.sendCode') }}
+                </button>
+                <button v-if="guestEmail.challenge && !guestEmail.token" type="button" class="auth-primary"
+                  :disabled="guestEmail.busy || guestEmail.code.length !== 6" @click="verifyGuestCode">
+                  {{ t('booking.verifyCode') }}
+                </button>
+              </div>
+              <p v-if="guestEmail.status && guestEmail.status !== 'verified'" class="booking-email-feedback" role="status">
+                {{ apiErrorMessage(guestEmail.error, t(`booking.${guestEmail.status}`)) }}
+              </p>
             </div>
           </section>
-          <section v-for="(passenger, index) in passengers" :key="index" class="booking-card">
-            <h2>{{ t('booking.passenger', { number: index + 1 }) }}</h2>
+          <section v-for="(passenger, index) in passengers" :key="index" class="booking-card booking-person-card">
+            <div class="booking-card-heading">
+              <h2>{{ t('booking.passenger', { number: index + 1 }) }}</h2>
+              <button v-if="passengers.length > 1" class="auth-outline" type="button" @click="removePassenger(index)">
+                {{ t('booking.removePassenger') }}
+              </button>
+            </div>
+            <label class="booking-representative">
+              <input v-model.number="representativePassengerIndex" type="radio" name="booking-representative" :value="index" />
+              {{ t('booking.representative') }}
+            </label>
             <div class="booking-fields">
               <label class="auth-field">
                 {{ t('auth.name') }}
@@ -706,8 +830,18 @@ const buttonText = useButtonText()
               </div>
             </div>
           </section>
-          <section v-for="(vehicle, index) in vehicles" :key="index" class="booking-card">
-            <h2>{{ t('booking.vehicle', { number: index + 1 }) }}</h2>
+          <div class="booking-collection-actions">
+            <button class="auth-outline" type="button" :disabled="passengers.length >= 10" @click="addPassenger">
+              {{ t('booking.addPassenger') }}
+            </button>
+          </div>
+          <section v-for="(vehicle, index) in vehicles" :key="index" class="booking-card booking-person-card">
+            <div class="booking-card-heading">
+              <h2>{{ t('booking.vehicle', { number: index + 1 }) }}</h2>
+              <button class="auth-outline" type="button" @click="removeVehicle(index)">
+                {{ t('booking.removeVehicle') }}
+              </button>
+            </div>
             <p v-if="demo" class="notices-muted">{{ t('booking.demoPlates') }}</p>
             <div class="booking-fields">
               <label class="auth-field">
@@ -747,6 +881,12 @@ const buttonText = useButtonText()
               <strong v-if="vehicle.fare !== null">{{ currency(vehicle.fare) }}</strong>
             </p>
           </section>
+          <div class="booking-collection-actions">
+            <button class="auth-outline" type="button" :disabled="vehicles.length >= (demo ? 4 : 1)" @click="addVehicle">
+              {{ t('booking.addVehicle') }}
+            </button>
+            <small>{{ t('booking.vehicleLimit', { count: demo ? 4 : 1 }) }}</small>
+          </div>
           <div class="booking-actions">
             <button class="auth-outline" type="button" @click="moveTo(0)">{{ buttonText('back', 'auth.back') }}</button>
             <button class="auth-primary booking-button" type="submit">
@@ -798,12 +938,8 @@ const buttonText = useButtonText()
             </button>
             <button v-if="!demo" class="auth-primary booking-button" type="button"
               :disabled="pending || reservationUncertain" @click="createReservation">
-              {{ t(pending ? 'booking.reserving' : 'booking.createReservation') }}
+              {{ t(pending ? 'booking.reserving' : 'booking.payNow') }}
             </button>
-            <RouterLink class="auth-outline mypage-action" :to="bookingLookupRoute">
-              {{ buttonText('lookupBooking', 'action.lookup') }}
-            </RouterLink>
-            <RouterLink class="auth-outline mypage-action" :to="{ name: 'home' }">{{ t('nav.home') }}</RouterLink>
           </div>
         </section>
       </template>

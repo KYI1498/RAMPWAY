@@ -43,6 +43,7 @@ const props = defineProps({
   onVehicleUpdated: { type: Function, required: true },
   onReplan: { type: Function, default: null },
   onRevise: { type: Function, default: null },
+  prepareBoarding: { type: Function, default: null },
   prepareUnload: { type: Function, default: null },
   closeForDeparture: { type: Function, default: null },
   resumeAfterDepartureFailure: { type: Function, default: null },
@@ -562,7 +563,9 @@ async function runVehicle(item, playback = null) {
   notice.value = ''
   const held = typeof playback === 'function'
     ? { complete: playback, cancel() {} }
-    : (item.action === 'unload' ? props.prepareUnload?.(item.id) : null)
+    : item.action === 'unload'
+      ? props.prepareUnload?.(item.id)
+      : props.prepareBoarding?.(item.id)
 
   try {
     let refreshed = false
@@ -916,9 +919,6 @@ onBeforeUnmount(() => {
             @click="showVehicleHistory(vehicles.find(v => String(v.id) === String(nextProcessingVehicle.id)))"
           >
             다음 차량 {{ nextProcessingVehicle.action === 'load' ? '승선' : '하선' }} 처리
-          </button>
-          <button type="button" class="admin-outline" :disabled="busy" @click="refresh">
-            운항 상태 다시 조회
           </button>
         </div>
 
