@@ -1550,6 +1550,8 @@ function openDemoScene() {
           :key="isBoarding ? 'boarding' : 'unloading'"
           :mode="isBoarding ? 'boarding' : 'unloading'"
           :voyage-stop-id="stopId"
+          :voyage-id="Number(voyageId) || null"
+          :port-id="Number(currentSceneStop?.portId) || null"
         />
       </template>
     </template>
