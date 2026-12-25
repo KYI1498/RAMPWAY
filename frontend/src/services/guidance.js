@@ -5,7 +5,6 @@ import {
   getVessel,
   getPort,
   listVoyageStatus,
-  listVoyageStops,
   listVoyageSegments,
   listVoyageTimetables,
 } from './catalogs'
@@ -92,6 +91,24 @@ export async function fetchLiveVoyages({
   )
 }
 
+function pageContent(response) {
+  const data = response?.data ?? response
+  if (Array.isArray(data)) return data
+  if (Array.isArray(data?.content)) return data.content
+  throw new Error('운항 목록 응답 형식이 올바르지 않습니다.')
+}
+
+async function fetchAllPages(fetchPage, signal) {
+  const first = await fetchPage(0)
+  const pages = Math.max(1, Number(first?.totalPages ?? 1))
+  const all = [...pageContent(first)]
+  for (let page = 1; page < pages; page += 1) {
+    if (signal?.aborted) throw new DOMException('요청이 취소되었습니다.', 'AbortError')
+    all.push(...pageContent(await fetchPage(page)))
+  }
+  return all
+}
+
 
 /**
  * 항차 상세 및 기항지, 운항 구간 조회
@@ -104,31 +121,59 @@ export async function fetchVoyageTracking(
     throw new Error('유효한 항차 ID가 필요합니다.')
   }
 
-  const [voyage, stops, segments] = await Promise.all([
+  const [voyage, segments] = await Promise.all([
     getVoyageDetails({
       id: voyageId,
       signal,
     }),
-
-    listVoyageStops(
-      voyageId,
-      0,
-      signal,
-    ),
-
-    listVoyageSegments(
-      voyageId,
-      0,
-      signal,
-    ),
+    fetchAllPages(page => listVoyageSegments(voyageId, page, signal), signal),
   ])
 
   return {
     voyage,
-    stops,
+    stops: voyage?.stops ?? [],
     segments,
     lastUpdatedAt: new Date().toISOString(),
   }
+}
+
+/**
+ * Public status board plus public voyage detail. Detailed stop IDs and stop
+ * statuses are required because a port may occur more than once in a route.
+ */
+export async function fetchGuidanceVoyages(date = getOperationDate(), signal, { portId = null, vesselId = null } = {}) {
+  const allSummaries = await fetchAllPages(
+    page => fetchLiveVoyages({ date, page, signal }),
+    signal,
+  )
+  const summaries = allSummaries.filter(row =>
+    (vesselId == null || String(row.vesselId) === String(vesselId))
+      && (portId == null || (row.stops ?? []).some(stop => String(stop.portId) === String(portId))))
+  const voyages = []
+  for (let offset = 0; offset < summaries.length; offset += 4) {
+    if (signal?.aborted) throw new DOMException('요청이 취소되었습니다.', 'AbortError')
+    const batch = summaries.slice(offset, offset + 4)
+    const details = await Promise.all(batch.map(row => fetchVoyageTracking(row.voyageId, signal)))
+    voyages.push(...details.map(({ voyage, stops, segments }, index) => ({
+      ...batch[index],
+      ...voyage,
+      voyageId: batch[index].voyageId,
+      operationDate: batch[index].operationDate,
+      departureAt: voyage?.scheduledDepartureAt ?? batch[index].departureAt,
+      arrivalAt: voyage?.scheduledArrivalAt ?? batch[index].arrivalAt,
+      departurePortId: batch[index].departurePortId,
+      departurePortName: batch[index].departurePortName,
+      arrivalPortId: batch[index].arrivalPortId,
+      arrivalPortName: batch[index].arrivalPortName,
+      stops,
+      segments,
+    })))
+  }
+  return voyages
+}
+
+export async function fetchGuidanceBoardVoyages({ date = getOperationDate(), portId = null, vesselId = null, signal } = {}) {
+  return fetchGuidanceVoyages(date, signal, { portId, vesselId })
 }
 
 

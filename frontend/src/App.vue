@@ -11,11 +11,11 @@ const { isDark } = storeToRefs(uiStore)
 
 <template>
   <v-app :theme="isDark ? 'rampwayDark' : 'rampwayLight'">
-    <AppHeader v-if="!$route.meta.adminLayout" />
+    <AppHeader v-if="!$route.meta.adminLayout && !$route.meta.displayBoard" />
     <v-main>
       <router-view />
     </v-main>
-    <AppFooter v-if="!$route.meta.adminLayout" />
-    <ErrorDialog />
+    <AppFooter v-if="!$route.meta.adminLayout && !$route.meta.displayBoard" />
+    <ErrorDialog v-if="!$route.meta.displayBoard" />
   </v-app>
 </template>

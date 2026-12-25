@@ -12,6 +12,7 @@ import {
   useGuidanceStore,
   formatGuidanceTime,
 } from '../../stores/guidance'
+import { voyageStatusKey } from '../../utils/voyageProgress.js'
 
 const guidance = useGuidanceStore()
 const { t } = useI18n()
@@ -80,7 +81,7 @@ const filteredVoyages = computed(() =>
 
 
 function getStatusClass(status) {
-  return String(status ?? 'UNKNOWN').toLowerCase()
+  return voyageStatusKey(status).toLowerCase()
 }
 
 async function changeDate(event) {
@@ -314,7 +315,9 @@ onUnmounted(() => {
             {{
               guidance.connected
                 ? t('guidance.connected')
-                : t('guidance.connecting')
+                : guidance.loading || refreshing
+                  ? t('guidance.connecting')
+                  : t('guidance.unavailable')
             }}
           </span>
 
@@ -334,7 +337,7 @@ onUnmounted(() => {
       </header>
 
       <section
-        v-if="!guidance.connected"
+        v-if="!guidance.connected && !guidance.voyages.length"
         class="empty-state"
       >
         <v-icon
@@ -352,7 +355,7 @@ onUnmounted(() => {
       </section>
 
       <section
-        v-else-if="!filteredVoyages.length"
+        v-else-if="guidance.connected && !filteredVoyages.length"
         class="empty-state"
       >
         <v-icon
@@ -373,6 +376,10 @@ onUnmounted(() => {
         v-else
         class="voyage-list"
       >
+        <p v-if="!guidance.connected" class="error-notice" role="status">
+          {{ t('guidance.stale', { time: guidance.lastUpdatedAt ? formatGuidanceTime(guidance.lastUpdatedAt) : '--:--' }) }}
+        </p>
+        <p v-if="!filteredVoyages.length" class="empty-state">{{ t('guidance.empty') }}</p>
         <article
           v-for="voyage in filteredVoyages"
           :key="voyage.voyageId"
@@ -397,7 +404,7 @@ onUnmounted(() => {
               class="guidance-status"
               :class="getStatusClass(voyage.status)"
             >
-              {{ t('homeVoyageBoard.statuses.' + (['scheduled', 'boarding', 'sailing', 'delayed', 'completed', 'cancelled'].includes(getStatusClass(voyage.status)) ? getStatusClass(voyage.status) : 'unknown')) }}
+              {{ t('portDisplay.status.' + voyageStatusKey(voyage.status)) }}
             </span>
           </header>
 
@@ -416,6 +423,7 @@ onUnmounted(() => {
 
             <VoyageTimeline
               :stops="voyage.stops ?? []"
+              :segments="voyage.segments ?? []"
               :status="voyage.status"
             />
 
@@ -431,6 +439,22 @@ onUnmounted(() => {
               <b>{{ voyage.arrivalPortName }}</b>
             </section>
           </section>
+          <RouterLink
+            class="voyage-detail-link"
+            :to="{ name: 'voyage-tracking', params: { voyageId: voyage.voyageId } }"
+          >
+            {{ t('guidance.detail') }}
+          </RouterLink>
+          <nav class="voyage-board-links" :aria-label="t('guidance.boardLinks')">
+            <RouterLink
+              v-if="voyage.departurePortId"
+              :to="{ name: 'display-port', params: { portId: voyage.departurePortId }, query: { date: voyage.operationDate } }"
+            >{{ t('guidance.portBoard') }}</RouterLink>
+            <RouterLink
+              v-if="voyage.vesselId"
+              :to="{ name: 'display-vessel', params: { vesselId: voyage.vesselId }, query: { date: voyage.operationDate } }"
+            >{{ t('guidance.vesselBoard') }}</RouterLink>
+          </nav>
         </article>
       </section>
 
@@ -724,6 +748,19 @@ onUnmounted(() => {
 .voyage-card .guidance-status::after {
   content: none;
 }
+
+.voyage-detail-link,
+.voyage-board-links a {
+  color: var(--guidance-blue);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.voyage-detail-link { display: inline-block; margin-top: 16px; }
+.voyage-board-links { display: inline-flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 0 20px; }
+.voyage-detail-link:hover,
+.voyage-board-links a:hover { text-decoration: underline; }
 
 .voyage-route {
   display: grid;

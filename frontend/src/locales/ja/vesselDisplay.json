@@ -1,0 +1,9 @@
+{
+  "vesselDisplay": {
+    "title": "船内運航案内",
+    "current": "現在の寄港地",
+    "alighting": "下船案内",
+    "instruction": "下船時は係員の案内に従ってください。",
+    "notLinked": "車両別の下船呼出情報は未連携です。"
+  }
+}

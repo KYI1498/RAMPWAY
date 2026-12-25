@@ -1,0 +1,15 @@
+{
+  "back": "航班列表",
+  "title": "实时航班详情",
+  "loading": "加载中",
+  "error": "更新失败，可能显示上次信息。",
+  "current": "当前港口",
+  "next": "下一港口",
+  "arrival": "预计到达",
+  "route": "航线",
+  "approx": "船舶位置为基于运行状态的示意位置。",
+  "port": "港口",
+  "departure": "预计出发",
+  "status": "状态",
+  "unknown": "未知"
+}

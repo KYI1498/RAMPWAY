@@ -22,6 +22,28 @@ export default createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/display',
+      name: 'display-select',
+      component: () => import('../views/display/DisplaySelectView.vue'),
+    },
+    {
+      path: '/display/port/:portId(\\d+)',
+      name: 'display-port',
+      component: () => import('../views/display/PortDisplayView.vue'),
+      meta: { displayBoard: true },
+    },
+    {
+      path: '/display/vessel/:vesselId(\\d+)',
+      name: 'display-vessel',
+      component: () => import('../views/display/VesselDisplayView.vue'),
+      meta: { displayBoard: true },
+    },
+    {
+      path: '/voyages/:voyageId(\\d+)/tracking',
+      name: 'voyage-tracking',
+      component: () => import('../views/display/VoyageTrackingView.vue'),
+    },
+    {
       path: '/admin',
       name: 'site-admin',
       component: () => import('../views/admin/SiteAdminView.vue'),

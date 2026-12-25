@@ -1,0 +1,15 @@
+{
+  "back": "Voyage list",
+  "title": "Live voyage details",
+  "loading": "Loading",
+  "error": "Update failed; information may be stale.",
+  "current": "Current port",
+  "next": "Next port",
+  "arrival": "Scheduled arrival",
+  "route": "Route",
+  "approx": "Ship position is schematic and based on operational status.",
+  "port": "Port",
+  "departure": "Scheduled departure",
+  "status": "Status",
+  "unknown": "Unknown"
+}

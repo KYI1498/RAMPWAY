@@ -1,0 +1,9 @@
+{
+  "vesselDisplay": {
+    "title": "선박 운항 안내",
+    "current": "현재 기항지",
+    "alighting": "하선 안내",
+    "instruction": "하선 시 현장 관리자의 안내에 따라 이동해 주세요.",
+    "notLinked": "차량별 하선 호출 정보 미연동"
+  }
+}

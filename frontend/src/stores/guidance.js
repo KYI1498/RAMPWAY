@@ -4,13 +4,15 @@ import { defineStore } from 'pinia'
 import {
   fetchGuidancePorts,
   fetchGuidanceVessels,
-  fetchLiveVoyages,
+  fetchGuidanceVoyages,
   getOperationDate,
 } from '../services/guidance'
 
 import {
   createMockGuidanceState,
 } from '../mocks/guidance'
+
+let activeVoyageRequest = null
 
 
 /**
@@ -284,6 +286,9 @@ export const useGuidanceStore = defineStore('guidance', {
         return
       }
 
+      activeVoyageRequest?.abort()
+      const controller = new AbortController()
+      activeVoyageRequest = controller
       const version = ++this.requestVersion
 
       this.loading = true
@@ -299,16 +304,13 @@ export const useGuidanceStore = defineStore('guidance', {
       this.operationDate = date
 
       try {
-        const response = await fetchLiveVoyages({
-          date,
-          page: 0,
-        })
+        const voyages = await fetchGuidanceVoyages(date, controller.signal)
 
         if (version !== this.requestVersion) {
           return
         }
 
-        this.voyages = getContent(response)
+        this.voyages = voyages
 
         const selectedExists = this.voyages.some(
           voyage =>
@@ -330,6 +332,7 @@ export const useGuidanceStore = defineStore('guidance', {
           return
         }
 
+        if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') return
         this.connected = false
         this.error =
           error.message ?? '운항 정보 조회 실패'
@@ -337,6 +340,7 @@ export const useGuidanceStore = defineStore('guidance', {
       } finally {
         if (version === this.requestVersion) {
           this.loading = false
+          if (activeVoyageRequest === controller) activeVoyageRequest = null
         }
       }
     },

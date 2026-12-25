@@ -15,6 +15,7 @@ import {
 import {
   formatGuidanceTime,
 } from '../stores/guidance'
+import { getVoyageProgress } from '../utils/voyageProgress.js'
 
 
 /**
@@ -49,7 +50,7 @@ function extractList(response) {
 export function useLiveVoyage(
   voyageId,
   {
-    interval = 5000,
+    interval = 10000,
   } = {},
 ) {
   const voyage = ref(null)
@@ -84,6 +85,10 @@ export function useLiveVoyage(
     [...segments.value].sort(
       (a, b) => a.segmentOrder - b.segmentOrder,
     ),
+  )
+
+  const progress = computed(() =>
+    getVoyageProgress(voyage.value, orderedStops.value, orderedSegments.value),
   )
 
 
@@ -156,10 +161,8 @@ export function useLiveVoyage(
         stop.departureAt,
       ),
 
-      boardingAllowed: stop.boardingAllowed,
-      alightingAllowed: stop.alightingAllowed,
-
       status: stop.status,
+      progress: progress.value.stopState(stop),
     })),
   )
 
@@ -191,29 +194,9 @@ export function useLiveVoyage(
   /**
    * 현재 확인된 운항 상태만 표시
    */
-  const statusLabel = computed(() => {
-    const labels = {
-      SCHEDULED: '출항 예정',
-    }
+  const statusLabel = computed(() => voyage.value?.status ?? 'UNKNOWN')
 
-    return labels[voyage.value?.status]
-      ?? '운항 상태 확인 중'
-  })
-
-
-  /**
-   * 출항 예정 항차의 첫 도착 기항지
-   *
-   * 실제 운항 중 다음 기항지는
-   * 운영 상태 API 확인 후 구현한다.
-   */
-  const nextStop = computed(() => {
-    if (voyage.value?.status !== 'SCHEDULED') {
-      return null
-    }
-
-    return orderedStops.value[1] ?? null
-  })
+  const nextStop = computed(() => progress.value.nextStop)
 
 
   const nextArrivalTime = computed(() =>
@@ -411,6 +394,7 @@ export function useLiveVoyage(
     routeName,
     routeStops,
     routeSegments,
+    progress,
 
     departureTime,
     arrivalTime,
