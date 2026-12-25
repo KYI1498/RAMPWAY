@@ -65,6 +65,53 @@ class V74PlacementAdapterTest {
     }
 
     @Test
+    void mapsTheRegisteredTractorModelToTrackOnlyForItsExactDimensions() throws Exception {
+        var adapter = new V74PlacementAdapter(json, new StowageEngineService(json));
+        var input = (tools.jackson.databind.node.ObjectNode) fixture();
+        input.put("executionMode", "VIRTUAL");
+        ((tools.jackson.databind.node.ObjectNode) input.path("vessel")).put("maxVehicleWeightKg", 7000);
+        var vehicle = ((tools.jackson.databind.node.ArrayNode) input.path("vehicles"))
+                .addObject().put("id", 12062).put("vehicleModelId", 4).put("vehicleType", "OTHER")
+                .put("lengthMm", 4855).put("widthMm", 2310).put("heightMm", 2915)
+                .put("weightKg", 6520);
+        input.set("fullManifest", json.createArrayNode().add(vehicle.deepCopy()));
+        var mapped = adapter.mapDemoPassengerTypes(input);
+        assertEquals("TRACK", mapped.path("decks").get(0).path("layoutData")
+                .path("v74").path("vehicleTypes").path("4").asString());
+        assertDoesNotThrow(() -> adapter.verify(mapped));
+        ((tools.jackson.databind.node.ObjectNode) mapped.path("decks").get(0).path("layoutData")
+                .path("v74").path("vehicleTypes")).put("4", "SMALL");
+        assertEquals("VEHICLE_TYPE_CONTRACT_MISMATCH",
+                assertThrows(AdminRequestException.class, () -> adapter.verify(mapped)).code());
+        ((tools.jackson.databind.node.ObjectNode) mapped.path("decks").get(0).path("layoutData")
+                .path("v74").path("vehicleTypes")).put("4", "TRACK");
+        ((tools.jackson.databind.node.ObjectNode) mapped.path("vehicles").get(0)).put("widthMm", 2311);
+        assertEquals("VEHICLE_MODEL_DIMENSIONS_MISMATCH",
+                assertThrows(AdminRequestException.class, () -> adapter.verify(mapped)).code());
+    }
+
+    @Test
+    void tractorReachesPlacementSearchAndIndependentSafetyReplay() throws Exception {
+        var adapter = new V74PlacementAdapter(json, new StowageEngineService(json));
+        var input = (tools.jackson.databind.node.ObjectNode) fixture();
+        input.put("executionMode", "VIRTUAL").put("currentStopOrder", 1);
+        ((tools.jackson.databind.node.ObjectNode) input.path("vessel")).put("maxVehicleWeightKg", 7000);
+        input.set("route", json.readTree("[{\"id\":6263,\"stopOrder\":1},{\"id\":6264,\"stopOrder\":2}]"));
+        var row = ((tools.jackson.databind.node.ArrayNode) input.path("vehicles"))
+                .addObject().put("id", 12062).put("vehicleModelId", 4).put("vehicleType", "OTHER")
+                .put("lengthMm", 4855).put("widthMm", 2310).put("heightMm", 2915)
+                .put("weightKg", 6520).put("status", "RESERVED")
+                .put("boardingStopOrder", 1).put("alightingStopOrder", 2)
+                .put("allocatedSpacePool", "GENERAL");
+        input.set("fullManifest", json.createArrayNode().add(row.deepCopy()));
+
+        JsonNode result = adapter.request("recommend", input);
+        JsonNode placements = result.path("candidates").get(0).path("placements");
+        assertEquals(1, placements.size());
+        assertEquals(12062, placements.get(0).path("reservationVehicleId").asLong());
+    }
+
+    @Test
     void acceptsSignedVirtualDeckAndRejectsChangedGeometry() throws Exception {
         var adapter = new V74PlacementAdapter(json, new StowageEngineService(json));
         var input = (tools.jackson.databind.node.ObjectNode) fixture();

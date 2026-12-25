@@ -1467,7 +1467,8 @@ export function createVehicleModel(vehicle = {}, options = {}) {
   }
 
   const definition = resolveVehicleModel({
-    modelKey: isWhitelistCargoDisplay(vehicle) ? 'parcel_truck' : vehicle.modelKey,
+    modelKey: Object.hasOwn(vehicle, 'visualModelKey') ? (typeof vehicle.visualModelKey === 'string' ? vehicle.visualModelKey.trim() : null)
+      : isWhitelistCargoDisplay(vehicle) ? 'parcel_truck' : vehicle.modelKey,
     vehicleModelId: vehicle.vehicleModelId,
   });
 

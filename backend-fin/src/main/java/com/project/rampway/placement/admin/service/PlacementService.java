@@ -144,6 +144,7 @@ public class PlacementService {
     public JsonNode scene(long actor, long stopId, Long planId) {
         var stop = scope(actor, stopId);
         var scene = snapshot(stop);
+        inputs.attachVisualModelKeys(scene.path("vehicles"));
         inputs.attachServiceDisplayModels(scene.path("vehicles"));
         scene.put("rampState", inputs.rampState(stopId));
         scene.put("rampFinalized", inputs.rampFinalized(stopId));
@@ -179,6 +180,22 @@ public class PlacementService {
                     .put("status", plan.status())
                     .put("revision", plan.revision())
                     .put("executionMode", plan.mode());
+            var stored = placementPlans.findDetailRow(selected);
+            var validation = stored.path("validationResult");
+            var proof = validation.path("routeProof");
+            if (proof.isObject()) {
+                boolean currentProof = stored.path("inputSnapshot").isObject()
+                        && inputFingerprint(stored.path("inputSnapshot"))
+                                .equals(inputFingerprint(recommendationInput(stop, Mode.valueOf(plan.mode()), false)))
+                        && proof.path("planId").asLong(-1) == selected
+                        && proof.path("planRevision").asInt(-1) == plan.revision();
+                var scenePlan = (ObjectNode) scene.path("plan");
+                scenePlan.set("routeProof", proof.deepCopy());
+                scenePlan.put("routeProofCurrent", currentProof);
+                scenePlan.put("routeProofStaleReason", currentProof ? "" : "PLACEMENT_INPUT_CHANGED");
+                scenePlan.put("physicalRampStatus", proof.path("physicalRampStatus").asString("UNVERIFIED"));
+                scenePlan.put("animationEligible", currentProof && proof.path("animationEligible").asBoolean(false));
+            }
             for (var placement : camelRows(placementPlans.findPlacements(selected))) {
                 var position = json.createObjectNode();
                 position.set("deckId", placement.get("vesselDeckId"));
@@ -315,7 +332,7 @@ public class PlacementService {
             row.put("loadingOrder", move.loadingOrder);
         }
         JsonNode verdict = engine.request("validate-manual", input);
-        if (!verdict.path("safe").asBoolean(false))
+        if (!verdict.path("valid").asBoolean(false))
             throw conflict("PLACEMENT_INVALID", "Manual placement failed safety validation: "
                     + verdict.path("reason").asString("UNKNOWN"));
         if (newVersion) {
@@ -328,13 +345,13 @@ public class PlacementService {
                             null,
                             request.placements,
                             snapshot(stop));
-            placementPlans.saveValidation(revision, verdict);
+            placementPlans.saveValidation(revision, unverifiedPlanValidation(verdict, revision));
             return detail(revision);
         }
         placementPlans.deletePlacements(id);
         saveMoves(stop, id, request.placements, true);
         placementPlans.advanceRevision(id);
-        placementPlans.saveValidation(id, verdict);
+        placementPlans.saveValidation(id, unverifiedPlanValidation(verdict, id));
         return detail(id);
     }
 
@@ -538,6 +555,17 @@ public class PlacementService {
                         "The engine returned out-of-range or missing placement fields.");
             }
             long planId = insert(actor, stop, mode, null, job, index + 1, moves, input);
+            JsonNode proof = result.get(index).path("routeProof");
+            if (proof.isObject()) {
+                ObjectNode envelope = json.createObjectNode();
+                envelope.put("valid", false).put("safe", false)
+                        .put("algorithmVersion", "V7.4")
+                        .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE")
+                        .put("physicalRampStatus", "UNVERIFIED")
+                        .put("animationEligible", false);
+                envelope.set("routeProof", bindRouteProof(proof, planId, plan(planId).revision(), input));
+                placementPlans.saveValidation(planId, envelope);
+            }
             storeUnplacedReasons(planId, result.get(index).path("unplacedVehicles"));
         }
     }
@@ -699,6 +727,64 @@ public class PlacementService {
         return id;
     }
 
+    private ObjectNode bindRouteProof(JsonNode proof, long planId, int revision, JsonNode input) {
+        ObjectNode bound = (ObjectNode) proof.deepCopy();
+        bound.put("planId", planId).put("planRevision", revision)
+                .put("inputSnapshotHash", inputFingerprint(input))
+                .put("proofCurrent", true)
+                .put("physicalRampStatus", "UNVERIFIED")
+                .put("animationEligible", false);
+        return bound;
+    }
+
+    private ObjectNode unverifiedPlanValidation(JsonNode result, long planId) {
+        ObjectNode current = (ObjectNode) result.deepCopy();
+        var stored = placementPlans.findDetailRow(planId);
+        if (current.path("routeProof").isObject()) {
+            current.set("routeProof", bindRouteProof(current.path("routeProof"), planId,
+                    plan(planId).revision(), stored.path("inputSnapshot")));
+        }
+        current.put("valid", false).put("safe", false)
+                .put("physicalRampStatus", "UNVERIFIED")
+                .put("animationEligible", false)
+                .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
+        return current;
+    }
+
+    private String inputFingerprint(JsonNode input) {
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(canonicalJson(input).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
+    }
+
+    private String canonicalJson(JsonNode node) {
+        if (node == null || node.isNull() || node.isMissingNode()) return "null";
+        if (node.isObject()) {
+            var fields = new java.util.TreeMap<String, JsonNode>();
+            node.properties().forEach(field -> fields.put(field.getKey(), field.getValue()));
+            return fields.entrySet().stream()
+                    .map(entry -> quoteJson(entry.getKey()) + ":" + canonicalJson(entry.getValue()))
+                    .collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        }
+        if (node.isArray()) {
+            var values = new java.util.ArrayList<String>();
+            node.forEach(value -> values.add(canonicalJson(value)));
+            return String.join(",", values).transform(value -> "[" + value + "]");
+        }
+        if (node.isNumber()) return node.decimalValue().stripTrailingZeros().toPlainString();
+        if (node.isBoolean()) return node.asBoolean() ? "true" : "false";
+        return quoteJson(node.asString());
+    }
+
+    private String quoteJson(String value) {
+        String encoded = json.createArrayNode().add(value).toString();
+        return encoded.substring(1, encoded.length() - 1);
+    }
+
     // 중복 차량을 검사하고 변경된 위치를 기준으로 합계와 미배치 차량을 계산합니다.
     private void saveMoves(Stop stop, long id, List<Move> moves, boolean manual) {
         Set<Long> seen = new HashSet<>();
@@ -752,15 +838,30 @@ public class PlacementService {
                     "INVALID_PLACEMENT_ENGINE_RESPONSE",
                     "배치 검증 결과에 valid 값이 없습니다.");
         }
+        var currentValidation = validation.deepCopy();
+        if (currentValidation instanceof ObjectNode object && validation.path("routeProof").isObject()) {
+            object.set("routeProof", bindRouteProof(validation.path("routeProof"), id, revision,
+                    input.path("plan").path("inputSnapshot")));
+            object.put("physicalRampStatus", "UNVERIFIED").put("animationEligible", false);
+            if (validation.path("valid").asBoolean(false)) {
+                object.put("valid", false).put("safe", false)
+                        .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
+            }
+        }
         return transaction.execute(
                 status -> {
                     requireSameInput(input, validationInput(actor, id, revision, approve));
-                    if (approve && !validation.path("valid").asBoolean()) {
+                    boolean physicalRouteVerified = "VERIFIED".equals(
+                                    validation.path("physicalRampStatus").asString())
+                            && validation.path("animationEligible").asBoolean(false);
+                    if (approve && (!validation.path("valid").asBoolean() || !physicalRouteVerified)) {
                         throw conflict("PLACEMENT_INVALID", "배치안 검증 실패 · "
-                                + validation.path("reason").asString("검증 결과를 확인해 주세요."));
+                                + validation.path("reason").asString(
+                                        physicalRouteVerified ? "검증 결과를 확인해 주세요."
+                                                : "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE"));
                     }
-                    placementPlans.saveValidation(id, validation);
-                    if (!approve) return validation;
+                    placementPlans.saveValidation(id, currentValidation);
+                    if (!approve) return currentValidation;
                     placementPlans.supersedeApproved(plan(id).stop);
                     placementPlans.approve(id, actor);
                     return detail(id);

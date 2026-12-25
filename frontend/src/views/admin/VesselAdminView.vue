@@ -20,6 +20,7 @@ import {
   operateVesselRamp,
   validatePlacementPlan,
 } from '../../services/adminVesselScene'
+import { resolveSceneVisualModel } from './sceneVisualModel.js'
 import { comparePlacementVehicleInputs } from './placementInputComparison.js'
 import { watchPlacementScene } from './placementSceneLoader.js'
 import { onboardScene, onboardSceneVehicles, resolveOnboardPositions } from './onboardScene.js'
@@ -372,12 +373,15 @@ const liveVehicles = computed(() => {
     if (['UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(status)) return []
 
     const planPlacement = useOnboardPosition ? null : placements.get(String(vehicle.id))
+    const visual = resolveSceneVisualModel(vehicle.visualModelKey)
     return [{
       ...vehicle,
       id: String(vehicle.id),
       plate: vehicle.plateNumber,
       type: vehicle.vehicleType,
-      modelKey: vehicle.displayModelKey ?? vehicle.modelKey,
+      visualModelKey: vehicle.visualModelKey ?? null,
+      modelKey: visual.modelKey,
+      visualModelIssue: visual.issue,
       actualWeightKg,
       status,
       scenePosition: position,
@@ -394,6 +398,10 @@ const liveVehicles = computed(() => {
 })
 
 const sceneVehicleCount = computed(() => liveVehicles.value.length)
+const unmappedVisualVehicles = computed(() => (liveScene.value?.vehicles ?? [])
+  .map(vehicle => ({ id: vehicle.id, modelId: vehicle.vehicleModelId,
+    issue: resolveSceneVisualModel(vehicle.visualModelKey).issue }))
+  .filter(vehicle => vehicle.issue))
 
 const selectedPlanCounts = computed(() => {
   const plan = livePlanDetail.value
@@ -1356,6 +1364,12 @@ function openDemoScene() {
           <span v-else-if="liveScene && !dimensions">표시할 갑판 제원이나 경계 좌표가 없습니다.</span>
         </div>
 
+        <p v-if="!showDemoScene && unmappedVisualVehicles.length" class="admin-panel" role="status">
+          외형 키 미매핑 · 기타 장비로 표시
+          <span v-for="vehicle in unmappedVisualVehicles" :key="vehicle.id">
+            · 예약 차량 {{ vehicle.id }} (모델 {{ vehicle.modelId ?? '없음' }} · {{ vehicle.issue }})
+          </span>
+        </p>
         <p v-if="!showDemoScene && !coordinateContractVerified" class="admin-panel" role="alert">
           갑판 좌표 기준을 확인할 수 없어 실제 배치 표시와 편집을 중지했습니다.
         </p>
@@ -1390,6 +1404,7 @@ function openDemoScene() {
           :trip-id="String(stopId)"
           :selected-id="selectedId"
           :plan="showingOnboard ? null : liveScene?.plan"
+          :route-proof="showingOnboard ? null : liveScene?.plan?.routeProof"
           :read-only="showingOnboard"
           :unloading-stop-order="['ARRIVED', 'BOARDING'].includes(currentSceneStop?.status) ? Number(currentSceneStop.stopOrder) : null"
           :busy="placementBusy || creatingPlacement"

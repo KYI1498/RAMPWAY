@@ -37,7 +37,8 @@ public class VehicleModelService {
                 model.getCurbWeightKg(),
                 model.getMaxWeightKg(),
                 model.getSeatCount(),
-                model.getFareClassCode()
+                model.getFareClassCode(),
+                model.getVisualModelKey()
         );
     }
 

@@ -164,6 +164,7 @@ public final class V74PlacementAdapter {
             case 1 -> new NativeModel("MEDIUM", 5460, 1900, 1495);
             case 2 -> new NativeModel("TRUCK_5T", 8660, 2420, 2660);
             case 3 -> new NativeModel("TRUCK_1T", 5135, 1740, 1970);
+            case 4 -> new NativeModel("TRACK", 4855, 2310, 2915);
             case 5 -> new NativeModel("BUS", 11395, 2500, 3780);
             case 6 -> new NativeModel("TRUCK_18T", 12610, 2490, 2870);
             case 7 -> new NativeModel("TRUCK_25T", 12630, 2495, 2980);
@@ -274,6 +275,8 @@ public final class V74PlacementAdapter {
         require("STERN_40".equals(text(layout, "profile")) && "mm".equals(text(layout, "unit")),
                 "STERN40_PROFILE_OR_UNIT_MISMATCH");
         verifyAxes(layout.path("coordinate_system"));
+        verifyVehicleModelContract(input.path("vehicles"), v74);
+        verifyVehicleModelContract(input.path("fullManifest"), v74);
         if (signedVirtual) {
             verifySignedVirtualLayout(layout, deck.path("protectedVehicleZones"));
         } else {
@@ -318,6 +321,22 @@ public final class V74PlacementAdapter {
             }
         } else {
             require(total.compareTo(expectedCapacity) <= 0, "VOYAGE_WEIGHT_LIMIT_EXCEEDED");
+        }
+    }
+
+    private static void verifyVehicleModelContract(JsonNode vehicles, JsonNode v74) {
+        if (!vehicles.isArray()) return;
+        for (JsonNode vehicle : vehicles) {
+            int modelId = (int) integer(vehicle, "vehicleModelId");
+            NativeModel model = nativeModel(modelId, vehicle, v74);
+            require(model != null, "UNMAPPED_VEHICLE_TYPE");
+            String configuredType = v74.path("vehicleTypes").path(Integer.toString(modelId)).asString("");
+            require(configuredType.isEmpty() || model.type().equals(configuredType),
+                    "VEHICLE_TYPE_CONTRACT_MISMATCH");
+            require(integer(vehicle, "lengthMm") == model.length()
+                            && integer(vehicle, "widthMm") == model.width()
+                            && integer(vehicle, "heightMm") == model.height(),
+                    "VEHICLE_MODEL_DIMENSIONS_MISMATCH");
         }
     }
 

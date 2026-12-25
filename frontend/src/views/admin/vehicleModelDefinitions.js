@@ -628,22 +628,6 @@ export const VEHICLE_MODEL_DEFINITIONS = Object.freeze({
 // 현재 개발 DB의 vehicle_models.id를 Three.js 모델 식별자와 연결한다.
 // 예약 ID나 개별 등록 차량 ID가 아닌 표준 차량 모델 ID를 사용해야 한다.
 // 다른 환경에서 DB 모델 ID가 변경되면 해당 매핑도 확인해야 한다.
-export const DB_VEHICLE_MODEL_MAP = Object.freeze({
-  1: 'sedan', // 현대 에쿠스 리무진
-  2: 'truck_medium', // 현대 메가트럭 5톤
-  3: 'truck_small', // 현대 포터2 1톤 트럭
-  4: 'tractor', // 농업용 트랙터
-  5: 'bus_45', // 현대 유니버스 대형 버스
-  6: 'truck_large', // 타타대우 뉴 프리마 18톤 트럭
-  7: 'truck_large', // 현대 엑시언트 25톤 트럭
-  8: 'mixer_truck', // 콘크리트 믹서트럭
-  9: 'concrete_pump_truck', // 콘크리트 펌프카
-  10: 'dump_truck', // 덤프트럭
-  11: 'excavator', // 굴착기
-  12: 'semi_trailer', // 40ft 트랙터 + 샤시 결합체
-  13: 'tanker_truck', // 대형 탱크로리
-});
-
 // 7. 차량 모델 목록 및 전체 개수
 // 모델 미리보기 화면이나 차량 모델 선택 목록에서 사용한다.
 // Object.values()를 사용하여 별도의 모델 목록을 중복 관리하지 않는다.
@@ -674,47 +658,6 @@ export function getVehicleModelDefinition(modelKey) {
   ];
 }
 
-// 10. DB 표준 차량 모델 ID 정규화
-// PostgreSQL bigint 값은 API 응답에 따라 숫자 또는 문자열로 전달될 수 있다.
-// NULL, 빈 문자열, 음수, 소수 등은 유효한 모델 ID로 처리하지 않는다.
-function normalizeVehicleModelId(value) {
-  if (typeof value === 'number') {
-    if (!Number.isSafeInteger(value) || value <= 0) {
-      return null;
-    }
-
-    return String(value);
-  }
-
-  if (typeof value === 'string') {
-    const normalized = value.trim();
-
-    if (!/^[1-9]\d*$/.test(normalized)) {
-      return null;
-    }
-
-    return normalized;
-  }
-
-  return null;
-}
-
-// 11. DB 차량 모델 ID로 모델 식별자 조회
-// 예시: ID 1 → sedan, ID 8 → mixer_truck
-// 등록되지 않은 ID는 특정 차종으로 추정하지 않고 제원 박스로 처리한다.
-export function getVehicleModelKeyById(vehicleModelId) {
-  const normalizedId = normalizeVehicleModelId(vehicleModelId);
-
-  if (
-    normalizedId !== null
-    && Object.hasOwn(DB_VEHICLE_MODEL_MAP, normalizedId)
-  ) {
-    return DB_VEHICLE_MODEL_MAP[normalizedId];
-  }
-
-  return VEHICLE_MODEL_CONFIG.fallbackModelKey;
-}
-
 // 12. 차량 모델 최종 식별
 // 우선순위: 확인된 DB 표준 차량 모델 ID → 명시적 모델 식별자 → 제원 박스
 //
@@ -740,15 +683,6 @@ export function resolveVehicleModel({
   if (hasVehicleModel(modelKey)) {
     return getVehicleModelDefinition(modelKey);
   }
-  const normalizedId = normalizeVehicleModelId(vehicleModelId);
-  if (normalizedId !== null && Object.hasOwn(DB_VEHICLE_MODEL_MAP, normalizedId)) {
-    return getVehicleModelDefinition(DB_VEHICLE_MODEL_MAP[normalizedId]);
-  }
-
-  if (hasVehicleModel(modelKey)) {
-    return getVehicleModelDefinition(modelKey);
-  }
-
   return getVehicleModelDefinition(VEHICLE_MODEL_CONFIG.fallbackModelKey);
 }
 

@@ -16,7 +16,7 @@ public final class VehicleDtos {
     public record Model(Long id, String manufacturer, String modelName, Integer modelYear,
                         String trimName, String vehicleType, Integer lengthMm, Integer widthMm,
                         Integer heightMm, BigDecimal curbWeightKg, BigDecimal maxWeightKg,
-                        Integer seatCount, String fareClassCode) {}
+                        Integer seatCount, String fareClassCode, String visualModelKey) {}
 
     // 마이페이지 차량 응답에는 DB 소유자 식별자를 넣지 않는다.
     public record SavedVehicle(Long id, String plateNumber, Long vehicleModelId, String vehicleType,

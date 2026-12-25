@@ -48,7 +48,13 @@ class SavedPlacementRegressionTest {
         ((tools.jackson.databind.node.ObjectNode) input.path("decks").get(0).path("layoutData").path("v74"))
                 .put("geometryFingerprint", HeightZoneProfile.STERN_40.geometryFingerprint);
         var engine = new StowageEngineService(json);
-        assertEquals(true, engine.request("validate", input).path("valid").asBoolean());
+        var initial = engine.request("validate", input);
+        assertEquals(true, initial.path("valid").asBoolean(),
+                "Saved deck geometry is still validated independently of physical-ramp certification");
+        assertEquals(false, initial.path("safe").asBoolean(),
+                "Virtual full-width gate cannot be reported as physical route safety");
+        assertEquals("UNVERIFIED", initial.path("physicalRampStatus").asString());
+        assertEquals("PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE", initial.path("physicalValidationReason").asString());
         ((tools.jackson.databind.node.ObjectNode) input.path("plan").path("placements").get(0)).put("xMm",100);
         var result = engine.request("validate", input);
         assertEquals(false, result.path("valid").asBoolean());

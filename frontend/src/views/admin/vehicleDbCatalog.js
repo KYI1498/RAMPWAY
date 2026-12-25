@@ -22,3 +22,24 @@ export const DB_VEHICLE_CATALOG_SNAPSHOT = Object.freeze(Object.fromEntries(
     Object.freeze({ vehicleModelId, modelName, lengthMm, widthMm, heightMm, curbWeightKg, defaultWeightKg }),
   ]),
 ));
+
+// Development-only mapping for the static preview catalog.
+export const DEMO_VEHICLE_MODEL_KEYS = Object.freeze({
+  1: 'sedan', // 현대 에쿠스 리무진
+  2: 'truck_medium', // 현대 메가트럭 5톤
+  3: 'truck_small', // 현대 포터2 1톤 트럭
+  4: 'tractor', // 농업용 트랙터
+  5: 'bus_45', // 현대 유니버스 대형 버스
+  6: 'truck_large', // 타타대우 뉴 프리마 18톤 트럭
+  7: 'truck_large', // 현대 엑시언트 25톤 트럭
+  8: 'mixer_truck', // 콘크리트 믹서트럭
+  9: 'concrete_pump_truck', // 콘크리트 펌프카
+  10: 'dump_truck', // 덤프트럭
+  11: 'excavator', // 굴착기
+  12: 'semi_trailer', // 40ft 트랙터 + 샤시 결합체
+  13: 'tanker_truck', // 대형 탱크로리
+});
+
+export function getDemoVehicleModelKey(id) {
+  return Object.hasOwn(DEMO_VEHICLE_MODEL_KEYS, String(id)) ? DEMO_VEHICLE_MODEL_KEYS[String(id)] : 'generic_equipment'
+}
