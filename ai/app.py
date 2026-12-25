@@ -30,7 +30,7 @@ LOCAL_DEPS = ROOT / '_runtime_deps'
 if LOCAL_DEPS.is_dir():
     sys.path.insert(0, str(LOCAL_DEPS))
 
-from fastapi import FastAPI, HTTPException, Request, Header
+from fastapi import Body, FastAPI, HTTPException, Request, Header
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
@@ -59,10 +59,32 @@ class CameraService:
         # 로컬 파일 경로나 인증 정보가 포함된 주소는 브라우저에 노출하지 않는다.
         direct_url = source if parsed and parsed.scheme in ('http', 'https') and parsed.hostname and not (
             parsed.username or parsed.password or parsed.query or parsed.fragment) else None
-        return {'cameraId': self.camera_id, 'camera': status, 'cameraSourceUrl': direct_url, 'models': {
-            'detectorLoaded': self.trial.detector is not None,
-            'ocrLoaded': self.trial.reader is not None,
-        }}
+        worker = getattr(self.trial, 'db_worker', None)
+        voyage_context = None
+        if worker is not None and hasattr(worker.database, 'get_context'):
+            ctx = worker.database.get_context()
+            voyage_context = {k: ctx.get(k) for k in ('port_id', 'voyage_id', 'voyage_stop_id')}
+        return {'cameraId': self.camera_id, 'camera': status, 'cameraSourceUrl': direct_url,
+                'voyageContext': voyage_context,
+                'models': {
+                    'detectorLoaded': self.trial.detector is not None,
+                    'ocrLoaded': self.trial.reader is not None,
+                }}
+
+    def set_voyage_context(self, payload):
+        worker = getattr(self.trial, 'db_worker', None)
+        if worker is None:
+            raise HTTPException(503, 'DB가 설정되지 않았습니다.')
+        def pick(snake, camel):
+            return payload.get(snake) if snake in payload else payload.get(camel)
+        try:
+            worker.database.set_context(
+                pick('port_id', 'portId'),
+                pick('voyage_id', 'voyageId'),
+                pick('voyage_stop_id', 'voyageStopId'),
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     def on(self):
         with self.control_lock:
@@ -95,11 +117,10 @@ class CameraService:
         with self.control_lock, trial_module.GPU_INFERENCE_LOCK:
             if self.trial.worker and self.trial.worker.is_alive():
                 raise HTTPException(409, '영상 판독이 실행 중입니다. 단건 시험 전에 인식을 중지하세요.')
-            import sys
             import torch
-            sys.path.insert(0, str(self.trial.project / 'plate_quality_review'))
-            from run_quality_review import TrOCRReader, detections_for
-            from plate_quality_review import analyze_candidates
+            TrOCRReader = trial_module.TrOCRReader
+            detections_for = trial_module.detections_for
+            analyze_candidates = trial_module.analyze_candidates
             if self.trial.device.startswith('cuda') and not torch.cuda.is_available():
                 raise HTTPException(503, 'CUDA를 사용할 수 없습니다.')
             try:
@@ -221,11 +242,25 @@ def create_app(service, allowed_origins, *, exclusive_camera=False):
         with switch_lock:
             return service.off()
 
+    @app.post('/api/cameras/{camera_id}/context')
+    def update_camera_context(camera_id: str, payload: dict = Body(...)):
+        service = get_service(camera_id)
+        service.check_id(camera_id)
+        with switch_lock, service.control_lock:
+            service.set_voyage_context(payload)
+            return service.status()
+
     @app.post('/api/cameras/{camera_id}/recognition/start')
-    def recognition_start(camera_id: str):
+    def recognition_start(camera_id: str, payload: dict | None = Body(default=None)):
         service = get_service(camera_id)
         service.check_id(camera_id)
         with switch_lock:
+            if payload:
+                with service.control_lock:
+                    service.set_voyage_context(payload)
+            worker = getattr(service.trial, 'db_worker', None)
+            if worker is not None and hasattr(worker.database, 'has_context') and not worker.database.has_context():
+                raise HTTPException(400, '운항 정보가 설정되지 않았습니다. port_id, voyage_id, voyage_stop_id를 전달하세요.')
             if exclusive_camera:
                 activate(service)
             with service.control_lock:
@@ -330,6 +365,17 @@ def camera_entries(config, source, default_id):
     return sorted(entries, key=lambda entry: str(entry['camera_id']) != default_id)
 
 
+def resolve_device(requested):
+    """auto일 때 CUDA가 가능하면 GPU(cuda:0)를 우선 사용하고, 없으면 CPU로 자동 전환한다."""
+    if requested != 'auto':
+        return requested
+    try:
+        import torch
+        return 'cuda:0' if torch.cuda.is_available() else 'cpu'
+    except Exception:
+        return 'cpu'
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--source', default=os.environ.get('RAMPWAY_CAMERA_SOURCE', 'http://192.168.10.251:8000/video'))
@@ -338,7 +384,7 @@ def main():
     p.add_argument('--yolo', type=Path, default=ROOT / 'models' / 'Rwdetect.pt')
     # 일반 OCR 모델
     p.add_argument('--ocr', type=Path, default=ROOT / 'models' / 'RwOCR.pt')
-    p.add_argument('--device', default='cuda:0')
+    p.add_argument('--device', default='auto', help='추론 디바이스 (auto, cuda:0, cpu)')
     p.add_argument('--imgsz', type=int, default=960)
     p.add_argument('--conf', type=float, default=.5)
     p.add_argument('--camera-id', default='1')
@@ -354,6 +400,8 @@ def main():
         if not path.exists():
             p.error(f'{label} 모델을 찾을 수 없습니다: {path}')
     origins = args.frontend_origin or ['http://127.0.0.1:5174', 'http://localhost:5174']
+    args.device = resolve_device(args.device)
+    print(f'[AI] 추론 디바이스: {args.device}', flush=True)
     from rampway_db import PlateDatabase
     try:
         config = json.loads(args.camera_config.read_text(encoding='utf-8-sig')) if args.camera_config else None
@@ -361,10 +409,12 @@ def main():
         services = {}
         for entry in entries:
             camera_id = str(entry['camera_id'])
-            if not isinstance(entry.get('source'), str) or not entry['source'].strip():
+            entry_source = entry.get('source') or args.source
+            if not isinstance(entry_source, str) or not entry_source.strip():
                 p.error(f'카메라 {camera_id}의 source가 필요합니다.')
-            database = PlateDatabase(os.environ.get('RAMPWAY_DATABASE_URL', ''), entry) if config is not None else None
-            trial = trial_module.Trial(entry['source'], args.project, args.yolo, args.ocr,
+            db_entry = {**entry, 'source': entry_source}
+            database = PlateDatabase(os.environ.get('RAMPWAY_DATABASE_URL', ''), db_entry) if config is not None else None
+            trial = trial_module.Trial(entry_source, args.project, args.yolo, args.ocr,
                                        args.device, args.imgsz, args.conf, database=database)
             services[camera_id] = CameraService(trial, camera_id)
     except (OSError, ValueError, KeyError, TypeError) as exc:

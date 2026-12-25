@@ -65,6 +65,27 @@ public class PlacementInputService {
         this.segments = segments;
     }
 
+    // 배치 입력 계약은 유지하고 장면 응답에만 차량 마스터의 외형 키를 추가한다.
+    public void attachVisualModelKeys(JsonNode vehicles) {
+        var ids = new java.util.HashSet<Long>();
+        for (var vehicle : vehicles) {
+            var id = vehicle.path("vehicleModelId");
+            if (id.isIntegralNumber() && id.asLong() > 0) ids.add(id.asLong());
+        }
+        var keys = new java.util.HashMap<Long, String>();
+        if (!ids.isEmpty()) {
+            for (var model : vehicleModels.findAllById(ids))
+                keys.put(model.getId(), model.getVisualModelKey());
+        }
+        for (var node : vehicles) {
+            if (!(node instanceof ObjectNode vehicle)) continue;
+            var id = vehicle.path("vehicleModelId");
+            var key = id.isIntegralNumber() ? keys.get(id.asLong()) : null;
+            if (key == null || key.isBlank()) vehicle.putNull("visualModelKey");
+            else vehicle.put("visualModelKey", key.trim());
+        }
+    }
+
     // 화면 표시용 외형만 연결한다. 배치 입력과 화이트리스트 자격 판정은 변경하지 않는다.
     public void attachServiceDisplayModels(JsonNode vehicles) {
         var sceneIds = new java.util.HashSet<Long>();
@@ -260,6 +281,18 @@ public class PlacementInputService {
                         && model.getLengthMm() == 8660 && model.getWidthMm() == 2420 ? "TRUCK_5T" : null;
                 case "포터2 초장축" -> "TRUCK".equals(model.getVehicleType())
                         && model.getLengthMm() == 5135 && model.getWidthMm() == 1740 ? "TRUCK_1T" : null;
+                case "6140R/6150R" -> "OTHER".equals(model.getVehicleType())
+                        && model.getLengthMm() == 4855 && model.getWidthMm() == 2310
+                        && model.getHeightMm() == 2915 ? "TRACK" : null;
+                case "S40-DEMO-20261229-SMALL" -> "PASSENGER_CAR".equals(model.getVehicleType())
+                        && model.getLengthMm() == 3595 && model.getWidthMm() == 1595
+                        && model.getHeightMm() == 1460 ? "SMALL" : null;
+                case "S40-DEMO-20261229-MEDIUM" -> "PASSENGER_CAR".equals(model.getVehicleType())
+                        && model.getLengthMm() == 4845 && model.getWidthMm() == 1835
+                        && model.getHeightMm() == 1455 ? "MEDIUM" : null;
+                case "유니버스 11.4m급" -> "BUS".equals(model.getVehicleType())
+                        && model.getLengthMm() == 11395 && model.getWidthMm() == 2500
+                        && model.getHeightMm() == 3780 ? "BUS" : null;
                 default -> null;
             };
             if (type != null) types.put(model.getId().toString(), type);

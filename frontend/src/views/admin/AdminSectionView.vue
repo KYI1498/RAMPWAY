@@ -11,7 +11,10 @@ import { downloadAdminCsv } from '../../services/adminCsv'
 import { useAdminInquiries } from './adminInquiries'
 import { useAdminReservations } from './adminReservations'
 
-const props = defineProps({ section: { type: String, required: true } })
+const props = defineProps({
+  section: { type: String, required: true },
+  siteAdmin: { type: Boolean, default: false },
+})
 const route = useRoute()
 const router = useRouter()
 const inquiries = useAdminInquiries()
@@ -97,11 +100,13 @@ const page = computed(() => {
   if (props.section === 'members') return { ...definition, rows: liveMembers.value }
   return definition
 })
-const bookingTabs = [
+const bookingTabs = computed(() => [
   { label: '전체 예약', value: '' },
-  { label: '취소 요청', value: 'cancellations' },
-  { label: '환불 관리', value: 'refunds' },
-]
+  ...(!props.siteAdmin ? [
+    { label: '취소 요청', value: 'cancellations' },
+    { label: '환불 관리', value: 'refunds' },
+  ] : []),
+])
 const inquiryTabs = [
   { label: '전체', value: '' },
   { label: '답변 대기', value: '답변 대기' },
@@ -137,7 +142,7 @@ const answer = ref('')
 const editingAnswer = ref(false)
 const feedback = ref('')
 const tabs = computed(() => {
-  if (props.section === 'reservations') return bookingTabs
+  if (props.section === 'reservations') return bookingTabs.value
   if (props.section === 'inquiries') return inquiryTabs
   return []
 })
@@ -640,7 +645,7 @@ watch(() => route.query.item, (id) => {
             @click="openMemberStatus(selected)">
             {{ selected.status === '정지' ? '정지 해제' : '회원 정지' }}
           </button>
-          <button v-if="section === 'reservations' && selected.status === '취소 요청'"
+          <button v-if="section === 'reservations' && !siteAdmin && selected.status === '취소 요청'"
             class="admin-action" type="button" @click="approveCancellation(selected)">
             취소 승인
           </button>

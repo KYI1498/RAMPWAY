@@ -1,7 +1,6 @@
+import { resolveSceneVisualModel } from './sceneVisualModel.js'
 import {
-  DB_VEHICLE_MODEL_MAP,
   getVehicleModelDefinition,
-  getVehicleModelKeyById,
   hasVehicleModel,
 } from './vehicleModelDefinitions.js'
 
@@ -104,12 +103,12 @@ export function adaptPlacementCandidate(candidate, input, vehicleModels = [], se
     }
     const modelId = reservation.vehicleModelId ?? reservation.vehicle_model_id
     const model = byModelId.get(String(modelId))
-    const modelKey = getVehicleModelKeyById(modelId)
+    const modelKey = resolveSceneVisualModel(model?.visualModelKey).modelKey
     if (!model) {
       excluded.push({ id, reason: `차량 마스터 API 응답 없음 (vehicleModelId=${modelId ?? '없음'})` })
       continue
     }
-    if (!Object.hasOwn(DB_VEHICLE_MODEL_MAP, String(modelId)) || !hasVehicleModel(modelKey)) {
+    if (!hasVehicleModel(modelKey)) {
       excluded.push({ id, reason: `기존 차량 모델 그래픽 매핑 없음 (vehicleModelId=${modelId})` })
       continue
     }

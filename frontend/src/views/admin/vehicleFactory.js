@@ -1466,7 +1466,9 @@ export function createVehicleModel(vehicle = {}, options = {}) {
   }
 
   const definition = resolveVehicleModel({
-    modelKey: vehicle.modelKey,
+    modelKey: Object.hasOwn(vehicle, 'visualModelKey')
+      ? (typeof vehicle.visualModelKey === 'string' ? vehicle.visualModelKey.trim() : null)
+      : vehicle.modelKey,
     vehicleModelId: vehicle.vehicleModelId,
   });
 

@@ -15,6 +15,8 @@ const voyages = ref([])
 const departure = ref('')
 const voyageId = ref(null)
 const appliedStop = ref(null)
+const appliedVoyage = ref(null)
+const appliedPort = ref(null)
 const loading = ref(false)
 const error = ref('')
 let initial = true
@@ -30,6 +32,8 @@ watch(date, async (value, _, onCleanup) => {
   departure.value = ''
   voyageId.value = null
   appliedStop.value = null
+  appliedVoyage.value = null
+  appliedPort.value = null
   error.value = ''
   if (!value) return
   loading.value = true
@@ -39,7 +43,9 @@ watch(date, async (value, _, onCleanup) => {
     voyages.value = rows
     departure.value = times.value[0] ?? ''
     voyageId.value = Number(options.value[0]?.voyageId) || null
-    if (initial) appliedStop.value = Number(selected.value?.stopId) || null
+    appliedStop.value = Number(selected.value?.stopId) || null
+    appliedVoyage.value = Number(selected.value?.voyageId) || null
+    appliedPort.value = Number(selected.value?.portId) || (appliedStop.value ? 1 : null)
     initial = false
   } catch {
     if (!controller.signal.aborted) error.value = '담당 인천 항차를 조회할 수 없습니다.'
@@ -48,12 +54,20 @@ watch(date, async (value, _, onCleanup) => {
   }
 }, { immediate: true })
 
+watch(selected, row => {
+  appliedStop.value = Number(row?.stopId) || null
+  appliedVoyage.value = Number(row?.voyageId) || null
+  appliedPort.value = Number(row?.portId) || (appliedStop.value ? 1 : null)
+})
+
 function changeTime(value) {
   departure.value = value
   voyageId.value = Number(options.value[0]?.voyageId) || null
 }
 function search() {
   appliedStop.value = Number(selected.value?.stopId) || null
+  appliedVoyage.value = Number(selected.value?.voyageId) || null
+  appliedPort.value = Number(selected.value?.portId) || (appliedStop.value ? 1 : null)
 }
 </script>
 
@@ -75,5 +89,10 @@ function search() {
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!loading && !voyages.length" role="status">선택한 날짜에 담당 인천 항차가 없습니다.</p>
   </div>
-  <LivePlatePanel entry-tools :voyage-stop-id="appliedStop" />
+  <LivePlatePanel
+    entry-tools
+    :voyage-stop-id="appliedStop"
+    :voyage-id="appliedVoyage"
+    :port-id="appliedPort"
+  />
 </template>

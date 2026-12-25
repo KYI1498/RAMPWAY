@@ -576,8 +576,10 @@ async function runVehicle(item, playback = null) {
         keys.delete(operationKey)
         notice.value = `차량 ${item.id} · ${item.action === 'load' ? '승선 완료' : '하선 완료'}`
       },
-      onPlaybackError() {
-        error.value = '차량 처리는 완료됐지만 애니메이션을 재생하지 못했습니다.'
+      onPlaybackError(playbackError) {
+        error.value = playbackError?.message === 'PLAYBACK_UNAVAILABLE'
+          ? '서버 차량 처리는 완료됐지만 물리 램프 경로 proof가 없어 애니메이션을 생략했습니다.'
+          : '서버 차량 처리는 완료됐지만 검증 경로 애니메이션 재생 중 오류가 발생했습니다.'
       },
       refresh: async () => {
         refreshed = await finishUpdate(id, null, true)

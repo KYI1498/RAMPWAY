@@ -72,6 +72,7 @@ public class SecurityConfig {
                         paths.matcher("/api/voyage-stops/{id}/placement-input"),
                         paths.matcher("/api/voyage-stops/{id}/placement-scene"),
                         paths.matcher("/api/voyage-stops/{id}/placement-plans"),
+                        paths.matcher("/api/voyage-stops/{id}/placement-diagnostics"),
                         paths.matcher("/api/voyage-stops/{id}/placement-jobs")))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -135,6 +136,10 @@ public class SecurityConfig {
                                         .requestMatchers(HttpMethod.POST, "/api/admin/inquiries/{id}/answer")
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         .requestMatchers(HttpMethod.PATCH, "/api/admin/inquiries/{id}/answer")
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        // 사이트 관리자도 예약 목록과 상세 정보를 조회한다.
+                                        .requestMatchers(HttpMethod.GET,
+                                                "/api/admin/reservations", "/api/admin/reservations/{id}")
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         // 도서민 심사와 환불은 최고관리자 정책을 유지한다.
                                         .requestMatchers(HttpMethod.GET,
@@ -494,6 +499,7 @@ public class SecurityConfig {
                                 "/api/placement-plans/{id}/reject",
                                 "/api/reservation-vehicles/{id}/actual-positions",
                                 "/api/voyage-stops/{id}/placement-jobs",
+                                "/api/voyage-stops/{id}/placement-diagnostics",
                                 "/api/placement-plans/{id}/validate",
                                 "/api/placement-jobs/{id}/cancel")
                         .hasRole("VESSEL_MANAGER")

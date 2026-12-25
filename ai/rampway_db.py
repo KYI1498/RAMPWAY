@@ -4,24 +4,57 @@ import queue
 import re
 import threading
 from datetime import datetime, timezone
+from urllib.parse import urlsplit, urlunsplit
+from urllib.request import Request, urlopen
 
 CAMERA_TYPES = {'0': 'ENTRY', '1': 'LOADING', '2': 'UNLOADING'}
+VOYAGE_KEYS = ('port_id', 'voyage_id', 'voyage_stop_id')
+
+
+def _is_positive_int(value):
+    return not isinstance(value, bool) and isinstance(value, int) and value > 0
+
+
+def _validate_voyage_values(port_id, voyage_id, voyage_stop_id):
+    values = (port_id, voyage_id, voyage_stop_id)
+    if any(not _is_positive_int(v) for v in values):
+        raise ValueError('운항 식별자는 양의 정수여야 합니다.')
+    return {'port_id': port_id, 'voyage_id': voyage_id, 'voyage_stop_id': voyage_stop_id}
 
 
 class PlateDatabase:
     def __init__(self, dsn, context, connect=None):
         if not dsn:
             raise ValueError('RAMPWAY_DATABASE_URL이 필요합니다')
-        for key in ('camera_id','recognition_type','port_id','voyage_id','voyage_stop_id'):
+        for key in ('camera_id', 'recognition_type'):
             if context.get(key) in (None, ''):
                 raise ValueError(f'카메라 설정 누락: {key}')
         camera_id = str(context['camera_id'])
         if camera_id not in CAMERA_TYPES or context['recognition_type'] != CAMERA_TYPES[camera_id]:
             raise ValueError('카메라 ID와 인식 유형이 일치하지 않습니다: 0=ENTRY, 1=LOADING, 2=UNLOADING')
-        if any(isinstance(context[k], bool) or not isinstance(context[k], int) or context[k] <= 0
-               for k in ('port_id','voyage_id','voyage_stop_id')):
-            raise ValueError('운항 식별자는 양의 정수여야 합니다.')
-        self.dsn, self.context, self._connect = dsn, dict(context, camera_id=camera_id), connect
+        raw_voyage = [context.get(k) for k in VOYAGE_KEYS]
+        if all(v in (None, '') for v in raw_voyage):
+            voyage_ctx = {k: None for k in VOYAGE_KEYS}
+        elif any(v in (None, '') for v in raw_voyage):
+            missing = [k for k, v in zip(VOYAGE_KEYS, raw_voyage) if v in (None, '')]
+            raise ValueError(f'카메라 설정 누락: {", ".join(missing)}')
+        else:
+            voyage_ctx = _validate_voyage_values(*raw_voyage)
+        self.dsn = dsn
+        self.context = {**context, 'camera_id': camera_id, **voyage_ctx}
+        self._connect = connect
+
+    def has_context(self):
+        c = self.context
+        return all(c.get(k) is not None for k in VOYAGE_KEYS)
+
+    def get_context(self):
+        return dict(self.context)
+
+    def set_context(self, port_id, voyage_id, voyage_stop_id):
+        voyage_ctx = _validate_voyage_values(port_id, voyage_id, voyage_stop_id)
+        self.context = {**self.context, **voyage_ctx}
+        return dict(self.context)
 
     def connect(self):
         if self._connect:
@@ -29,8 +62,10 @@ class PlateDatabase:
         import psycopg
         return psycopg.connect(self.dsn, connect_timeout=5)
 
-    def save(self, event, crop_jpeg):
-        c = self.context
+    def save(self, event, crop_jpeg, context=None):
+        c = dict(context) if context is not None else dict(self.context)
+        if any(c.get(k) is None for k in VOYAGE_KEYS):
+            raise ValueError('운항 정보가 설정되지 않았습니다: port_id, voyage_id, voyage_stop_id')
         with self.connect() as conn:
             with conn.cursor() as cur:
                 # 동일 운항/기항지/업무의 번호판은 기존 판독 기록 한 건을 유지한다.
@@ -95,6 +130,32 @@ class PlateDatabase:
                 return (bytes(row[0]), row[1]) if row and row[0] is not None else None
 
 
+def derive_led_url(source):
+    """라즈베리파이 MJPEG 주소(http://host:port/video)에서 /led 주소를 생성한다."""
+    if not isinstance(source, str) or not source.strip():
+        return None
+    parsed = urlsplit(source.strip())
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        return None
+    return urlunsplit((parsed.scheme, parsed.netloc, '/led', '', ''))
+
+
+def trigger_entry_led_async(led_url, timeout=1.5):
+    """비동기로 라즈베리파이 /led 엔드포인트를 호출한다. 실패해도 인식 흐름을 막지 않는다."""
+    if not led_url:
+        return
+
+    def _call():
+        try:
+            req = Request(led_url, method='POST', data=b'')
+            with urlopen(req, timeout=timeout) as resp:
+                print(f'[AI] LED 호출 성공: {led_url} ({resp.status})', flush=True)
+        except Exception as exc:
+            print(f'[AI] LED 호출 실패: {led_url} ({type(exc).__name__}: {exc})', flush=True)
+
+    threading.Thread(target=_call, daemon=True, name='entry-led-trigger').start()
+
+
 class DatabaseWorker:
     def __init__(self, database, on_complete, max_pending=64):
         self.database, self.on_complete = database, on_complete
@@ -104,7 +165,8 @@ class DatabaseWorker:
 
     def submit(self, event, crop_jpeg):
         try:
-            self.items.put_nowait((event, crop_jpeg))
+            ctx = self.database.get_context() if hasattr(self.database, 'get_context') else None
+            self.items.put_nowait((event, crop_jpeg, ctx))
             return True
         except queue.Full:
             return False
@@ -113,11 +175,15 @@ class DatabaseWorker:
         while True:
             item = self.items.get()
             try:
-                event, crop = item
+                event, crop, ctx = item
                 try:
-                    result = self.database.save(event, crop)
+                    result = self.database.save(event, crop, context=ctx) if ctx is not None else self.database.save(event, crop)
                 except Exception as exc:
                     result = {'status':'DB_ERROR', 'reason':type(exc).__name__}
+                if result.get('status') == 'SUCCESS' and result.get('inserted'):
+                    active_ctx = ctx if ctx is not None else getattr(self.database, 'context', {})
+                    if active_ctx.get('recognition_type') == 'ENTRY':
+                        trigger_entry_led_async(derive_led_url(active_ctx.get('source')))
                 self.on_complete(event['session_id'], result)
             finally:
                 self.items.task_done()
