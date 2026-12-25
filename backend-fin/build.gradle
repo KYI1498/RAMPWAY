@@ -55,6 +55,7 @@ tasks.register('regressionTest', Test) {
     exclude '**/AdminCustomerCareIntegrationTest.class'
     exclude '**/FrontendContractPersistenceTest.class'
     exclude '**/MemberEmailChangePersistenceTest.class'
+    exclude '**/Voyage1259Mixed30SuccessGateTest.class'
     environment 'DB_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
     environment 'SPRING_DATASOURCE_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
     doFirst {
@@ -63,6 +64,23 @@ tasks.register('regressionTest', Test) {
         }
         if (agent == null) throw new GradleException('Mockito agent not found')
         jvmArgs "-javaagent:" + agent.absolutePath
+    }
+}
+
+// This explicit acceptance gate remains red until the captured mixed 30-car fleet has a complete safe plan.
+tasks.register('mixed30SuccessTest', Test) {
+    description = 'Requires a complete, replay-validated V7.4 plan for the captured mixed 30-car input.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/Voyage1259Mixed30SuccessGateTest.class'
+    doFirst {
+        def agent = configurations.testRuntimeClasspath.files.find {
+            it.name.startsWith('mockito-core-') && it.name.endsWith('.jar')
+        }
+        if (agent == null) throw new GradleException('Mockito agent not found')
+        jvmArgs '-javaagent:' + agent.absolutePath
     }
 }
 

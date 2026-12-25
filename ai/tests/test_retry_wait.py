@@ -1,5 +1,5 @@
 import unittest
-from plate_quality_review import FrameTracker
+from camera_runtime import FrameTracker
 
 class TrackingTests(unittest.TestCase):
     def test_reconnect_moving_track_and_wait_again(self):

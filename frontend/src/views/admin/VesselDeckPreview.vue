@@ -21,6 +21,7 @@ import { normalizeVehicleSpec } from './vehicleModelDefinitions.js'
 import { sceneGeometryKey } from './sceneGeometryKey.js'
 import { calculateDeckMoments } from './deckMoments.js'
 import { isBoardingPlaybackCandidate, isUnloadingPlaybackCandidate } from './vehiclePlaybackState.js'
+import { verifiedTransitRoute } from './verifiedTransitRoute.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
 import { TtsService } from '../../services/ttsService'
@@ -36,6 +37,7 @@ const props = defineProps({
   loadZones: { type: Array, default: () => [] },
   exclusions: { type: Array, default: () => [] },
   plan: { type: Object, default: null },
+  routeProof: { type: Object, default: null },
   rampState: { type: String, default: 'CLOSED' },
   rampFinalized: { type: Boolean, default: false },
   operateRamp: { type: Function, default: null },
@@ -87,10 +89,8 @@ const demoMode = ref(false)
 const demoFlow = ref('')
 const demoBoardedIds = ref(new Set())
 const demoUnloadedIds = ref(new Set())
-const confirmedUnloadedIds = ref(new Set())
 const attemptedBoardingIds = new Set()
 watch(() => props.tripId, () => {
-  confirmedUnloadedIds.value = new Set()
   attemptedBoardingIds.clear()
   setFeedback('')
 })
@@ -111,6 +111,12 @@ const orderedBoardingTotal = computed(() => placements.value.filter(item =>
 const orderedUnloadingTotal = computed(() => placements.value.filter(item =>
   !['UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(item.status) && orderValue(item, 'unloadingOrder') != null,
 ).length)
+const confirmedUnloadedCount = computed(() => {
+  if (demoMode.value) return demoUnloadedIds.value.size
+  if (props.unloadingStopOrder == null) return 0
+  return props.vehicles.filter(item => item.status === 'UNLOADED'
+    && Number(item.alightingStopOrder) === Number(props.unloadingStopOrder)).length
+})
 const nextBoardingPlate = computed(() => { const v = nextBoardingVehicle(); return v ? (v.plate || '번호판 미등록') : '없음' })
 const nextUnloadingPlate = computed(() => { const v = nextUnloadingVehicle(); return v ? (v.plate || '번호판 미등록') : '없음' })
 
@@ -1101,6 +1107,26 @@ function buildTransitRoute(vehicle, direction) {
   return [...route, ...corridor.slice(1)]
 }
 
+// Live operations may animate only the exact backend proof bound to the selected plan.
+// The local A* route remains confined to demo playback.
+function buildVerifiedTransitRoute(vehicle, direction) {
+  const result = verifiedTransitRoute({
+    proof: props.routeProof,
+    plan: props.plan,
+    vehicleId: vehicle.id,
+    action: direction === 'BOARDING' ? 'BOARD' : 'UNLOAD',
+    stopOrder: direction === 'BOARDING' ? vehicle.boardingStopOrder : props.unloadingStopOrder,
+    dimensions: props.dimensions,
+  })
+  if (!result.ok) {
+    transitFailure = result.reason === 'PHYSICAL_RAMP_GEOMETRY_UNVERIFIED'
+      ? '물리 램프 제원이 확인되지 않아 실제 승하선 경로를 재생할 수 없습니다.'
+      : '현재 계획에 유효한 백엔드 승하선 경로 proof가 없습니다.'
+    return null
+  }
+  return result.route
+}
+
 function paintAnimatedVehicle(id, item) {
   const override = animationOverrides.get(id)
   if (!override) return
@@ -1379,7 +1405,7 @@ async function playConfirmedBoarding(vehicleId) {
     updateVehicles()
     return false
   }
-  const route = buildTransitRoute(vehicle, 'BOARDING')
+  const route = buildVerifiedTransitRoute(vehicle, 'BOARDING')
   if (!route) {
     attemptedBoardingIds.add(id)
     heldBoardings.delete(id)
@@ -1428,7 +1454,7 @@ async function playConfirmedUnloading(vehicleId) {
       setFeedback('백엔드 하선 완료를 반영했어요. 램프가 닫혀 있어 애니메이션은 생략했어요.')
       return false
     }
-    const route = buildTransitRoute(vehicle, 'UNLOADING')
+  const route = buildVerifiedTransitRoute(vehicle, 'UNLOADING')
     if (!route) {
       setFeedback('백엔드 하선 완료를 반영했어요. 안전한 이동 경로가 없어 애니메이션은 생략했어요.')
       return false
@@ -1436,10 +1462,9 @@ async function playConfirmedUnloading(vehicleId) {
     return await animateVehicleAlongRoute(vehicle, route, 'UNLOADING')
   } finally {
     heldUnloads.delete(id)
+    // Do not synthesize an unload completion here. The post-operation scene refresh is
+    // authoritative; on playback failure keep the current mesh until that refresh arrives.
     attemptedBoardingIds.delete(id)
-    confirmedUnloadedIds.value = new Set([...confirmedUnloadedIds.value, id])
-    placements.value = placements.value.filter(item => item.id !== id)
-    updateVehicles()
   }
 }
 
@@ -1863,9 +1888,12 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
       <p v-if="demoMode && feedback" class="rw-demo-feedback" role="status">
         <span>{{ feedback }}</span>
       </p>
+      <p v-if="!demoMode && routeProof?.physicalRampStatus === 'UNVERIFIED'" class="rw-proof-warning" role="status">
+        경로 proof는 가상 갑판 gate 기준입니다. 물리 램프 제원이 확인되기 전에는 실제 승하선 애니메이션을 재생하지 않습니다.
+      </p>
       <div class="rw-operation-summary">
         <span>승선 <strong>{{ demoMode ? demoBoardedIds.size : placements.filter(item => item.status === 'LOADED').length }}</strong> / {{ orderedBoardingTotal }}대</span>
-        <span>하선 <strong>{{ demoMode ? demoUnloadedIds.size : confirmedUnloadedIds.size }}</strong> / {{ demoMode ? orderedUnloadingTotal : Math.max(orderedUnloadingTotal, confirmedUnloadedIds.size) }}대</span>
+        <span>하선 <strong>{{ confirmedUnloadedCount }}</strong> / {{ demoMode ? orderedUnloadingTotal : Math.max(orderedUnloadingTotal, confirmedUnloadedCount) }}대</span>
         <span>다음 승선 <strong>{{ nextBoardingPlate }}</strong></span>
         <span>다음 하선 <strong>{{ nextUnloadingPlate }}</strong></span>
       </div>
@@ -2096,4 +2124,5 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
 .rw-unsaved-dialog p { margin: 0 0 20px; line-height: 1.5; }
 .rw-unsaved-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .rw-toast-close { margin-left: 8px; border: 0; background: transparent; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.rw-proof-warning { margin: 8px 0; padding: 8px 12px; border: 1px solid #e7b55a; border-radius: 8px; color: #704b0b; background: #fff8e8; font-size: 12px; line-height: 1.45; }
 </style>

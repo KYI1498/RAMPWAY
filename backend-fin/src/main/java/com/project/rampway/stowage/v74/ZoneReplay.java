@@ -19,8 +19,14 @@ public final class ZoneReplay {
         check(a.left()>=1400 || a.right()<=-1400 || hi<=41900,"CASING");
         double cursor=lo;
         for(var l:a.occupied()) {
-            check((grid.bow().contains(l)||grid.stern().contains(l)) && l.x()==a.x() && l.width()>=v.width()
-                && l.start()<=cursor && l.end()>cursor && cursor<hi,"OCCUPIED_SIGNATURE");
+            boolean inBow=!grid.bow().isEmpty() && l.zone().equals(grid.bow().getFirst().zone())
+                    && l.start()==grid.bow().getFirst().start() && l.end()==grid.bow().getFirst().end();
+            boolean inStern=!grid.stern().isEmpty() && l.zone().equals(grid.stern().getFirst().zone())
+                    && l.start()==grid.stern().getFirst().start() && l.end()==grid.stern().getFirst().end();
+            boolean physicalDynamic=l.id().startsWith("DYNAMIC:"+v.id()+":") && l.x()==a.x()
+                    && l.width()>=v.width() && (inBow || inStern);
+            check(((grid.bow().contains(l)||grid.stern().contains(l)) || physicalDynamic) && l.x()==a.x()
+                && l.width()>=v.width() && l.start()<=cursor && l.end()>cursor && cursor<hi,"OCCUPIED_SIGNATURE");
             cursor=Math.min(hi,l.end());
         }
         check(cursor==hi,"BRIDGE");

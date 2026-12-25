@@ -30,7 +30,6 @@ public class VoyageOperationService {
     private final VesselDeckRepository decks;
     private final AdminScopeService scopes;
     private final VehicleEventRepository vehicleEvents;
-    private final ShipOperationsService passengerOperations;
 
     public VoyageOperationService(
             VoyageRepository voyages,
@@ -40,8 +39,7 @@ public class VoyageOperationService {
             PassengerRepository passengers,
             VesselDeckRepository decks,
             AdminScopeService scopes,
-            VehicleEventRepository vehicleEvents,
-            ShipOperationsService passengerOperations) {
+            VehicleEventRepository vehicleEvents) {
         this.voyages = voyages;
         this.stops = stops;
         this.reservations = reservations;
@@ -50,7 +48,6 @@ public class VoyageOperationService {
         this.decks = decks;
         this.scopes = scopes;
         this.vehicleEvents = vehicleEvents;
-        this.passengerOperations = passengerOperations;
     }
 
     public enum Action {
@@ -131,7 +128,6 @@ public class VoyageOperationService {
                                 && Boolean.TRUE.equals(target.getBoardingAllowed()));
                 requireDisembarked(id, stopId);
                 target.setStatus("BOARDING");
-                passengerOperations.processStopPassengers(actor, id, stopId, true);
             }
             case FINISH -> {
                 require(current == target && target == last);

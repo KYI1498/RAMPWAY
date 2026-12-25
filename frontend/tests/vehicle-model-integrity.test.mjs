@@ -1,7 +1,7 @@
+import { DEMO_VEHICLE_MODEL_KEYS } from '../src/views/admin/vehicleDbCatalog.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DB_VEHICLE_MODEL_MAP,
   VEHICLE_MODEL_DEFINITIONS,
   VEHICLE_MODEL_LIST,
   resolveVehicleModel,
@@ -33,12 +33,12 @@ test('all 29 standard and 4 whitelist vehicle models create Three.js geometry', 
   }
 })
 
-test('every current DB vehicle model id resolves to a defined model, including the 25-ton truck', () => {
-  for (const [id, modelKey] of Object.entries(DB_VEHICLE_MODEL_MAP)) {
-    assert.equal(resolveVehicleModel({ vehicleModelId: id }).key, modelKey, `DB model id ${id}`)
+test('visual keys select models without inferring geometry from database IDs', () => {
+  for (const modelKey of Object.values(DEMO_VEHICLE_MODEL_KEYS)) {
+    assert.equal(resolveVehicleModel({ modelKey }).key, modelKey)
   }
-  assert.equal(DB_VEHICLE_MODEL_MAP[7], 'truck_large')
-  assert.equal(resolveVehicleModel({ vehicleModelId: 7 }).label, '대형 화물차')
+  assert.equal(resolveVehicleModel({ vehicleModelId: 4 }).key, 'generic_equipment')
+  assert.equal(resolveVehicleModel({ modelKey: 'tractor', vehicleModelId: 999 }).key, 'tractor')
 })
 
 test('the supplied DB dimensions render under the matching model ids', () => {

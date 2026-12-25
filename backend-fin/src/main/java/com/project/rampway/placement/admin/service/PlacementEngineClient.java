@@ -76,4 +76,11 @@ public class PlacementEngineClient {
                 "INVALID_PLACEMENT_ENGINE_RESPONSE",
                 "Expected a JSON object.");
     }
+
+    public JsonNode diagnose(JsonNode input) {
+        if (!"v74".equalsIgnoreCase(engineMode))
+            throw new AdminRequestException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "PLACEMENT_DIAGNOSTICS_UNAVAILABLE", "V7.4 엔진 모드에서 진단할 수 있습니다.");
+        return v74.diagnose(input);
+    }
 }

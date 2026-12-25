@@ -1,5 +1,5 @@
-import { DB_VEHICLE_CATALOG_SNAPSHOT } from './vehicleDbCatalog.js'
-import { getVehicleModelKeyById, getVehicleModelDefinition } from './vehicleModelDefinitions.js'
+import { DB_VEHICLE_CATALOG_SNAPSHOT, getDemoVehicleModelKey } from './vehicleDbCatalog.js'
+import { getVehicleModelDefinition } from './vehicleModelDefinitions.js'
 import { createEqualLoadingZones } from './vesselPlacement.js'
 
 const fleetPlan = [
@@ -40,7 +40,7 @@ const fleetPlan = [
 
 export const previewVehicles = fleetPlan.map((item) => {
   const spec = DB_VEHICLE_CATALOG_SNAPSHOT[item.modelId] ?? {}
-  const modelKey = getVehicleModelKeyById(item.modelId)
+  const modelKey = getDemoVehicleModelKey(item.modelId)
 
   return {
     ...spec,

@@ -91,7 +91,19 @@ public final class LegPlanner {
     for(var c:cars)if(c!=old&&overlap(v,c.v())&&Math.abs(c.x()-l.x())<(v.width()+c.v().width())/2.+600&&Math.abs(c.z()-z)<(v.length()+c.v().length())/2.+600)continue next;
     try{var p=car(g,v,l.x(),z,g.all().indexOf(l));ZoneReplay.parked(p,g);result.add(p);}catch(IllegalArgumentException ignored){}
    }
-  }return List.copyOf(result);
+  }
+  // Later discharges may use central free intervals when the certified grid has a center lane.
+  if(CentralSpaceCandidates.laterThanAnother(v,cars)) {
+   for(var lane:g.all())if(lane.x()==0 && lane.width()>=v.width())
+    for(double z:CentralSpaceCandidates.centers(v,cars))try {
+     if(old!=null&&old.x()==0&&old.z()==z)continue;
+     var p=car(g,v,0,z,g.all().indexOf(lane));
+     boolean clear=true;
+     for(var c:cars)if(c!=old&&overlap(v,c.v())&&ZoneReplay.gap(p,c)<600){clear=false;break;}
+     if(clear){ZoneReplay.parked(p,g);result.add(p);}
+    }catch(IllegalArgumentException ignored) { }
+  }
+  return List.copyOf(result);
  }
  record Draft(Schedule s,long[] score,int group){}
  Schedule replace(Schedule s,Car old,Car p){
@@ -147,6 +159,14 @@ public final class LegPlanner {
   int bw=b==3?2500:2350,sw=s==5?1840:s==4?1900:2490;
   return new Grid(cut,group("B",6600,cut,b,bw,bw+600+delta),
    s==4?lanes("S",cut,49600,Collections.nCopies(4,sw),List.of(-4850.,-2350.,2350.,4850.)):group("S",cut,49600,s,sw,sw+600));
+ }
+ /** Fit the bow lanes to the widest actual vehicle; retain the certified stern lanes and clearances. */
+ static Grid gridForVehicles(List<Vehicle> vehicles){
+  int width=Math.max(2490,vehicles.stream().mapToInt(Vehicle::width).max().orElse(0));
+  int count=Math.min(3,(11600+600)/(width+600));
+  check(count>0,"VEHICLE_EXCEEDS_PARKING_WIDTH");
+  Grid base=grid(3,4,24000,0);
+  return new Grid(base.cut(),group("B",6600,base.cut(),count,width,width+600),base.stern());
  }
  record Partial(List<Car> cars,double key){}
  void construct(Grid g){
