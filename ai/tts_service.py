@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix='/tts')
 VOICE = 'ko-KR-SunHiNeural'
+RATE = '-15%'  # 예: '-10%' (약간 느리게), '-15%' (적당히 또박또박), '-20%' (많이 느리게)
 KOREAN_DIGITS = '영일이삼사오육칠팔구'
 
 
@@ -34,7 +35,7 @@ async def announce(body: Announcement):
     try:
         import edge_tts
         audio = bytearray()
-        async for chunk in edge_tts.Communicate(text, VOICE).stream():
+        async for chunk in edge_tts.Communicate(text, VOICE, rate=RATE).stream():
             if chunk['type'] == 'audio':
                 audio.extend(chunk['data'])
         if not audio:
