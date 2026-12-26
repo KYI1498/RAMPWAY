@@ -1,3 +1,4 @@
+// 1. 화면 · boardingPoller
 // Stop polling after a permission denial until the caller explicitly starts a new session.
 export function createBoardingPoller({ request, onData, onError, onDenied, interval, timers = globalThis }) {
   let generation = 0

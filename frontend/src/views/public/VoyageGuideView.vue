@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · VoyageGuideView
 import UiTable from '../../components/ui/UiTable.vue'
 import { sampleVoyage as voyage } from '../../constants/sample-voyage'
 

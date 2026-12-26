@@ -1,4 +1,5 @@
 <script setup>
+// 1. Three.js 갑판 장면과 차량 애니메이션 표시
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, EdgesGeometry, Group,
@@ -454,6 +455,7 @@ function showCompletedVehicle(id, color) {
   }, 1500)
 }
 
+// 2. 차량 갱신
 function updateVehicles() {
   if (!renderer || !scene) return
 

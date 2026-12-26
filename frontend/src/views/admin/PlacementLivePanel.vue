@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · PlacementLivePanel
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { http, apiErrorMessage } from '../../services/http'
@@ -31,6 +32,7 @@ const selected = computed(() => candidates.value[0] ?? null)
 const adapted = computed(() => adaptPlacementCandidate(selected.value, input.value, vehicleModels.value, selectedDeckId.value))
 const jobStatus = computed(() => result.value?.job?.status ?? '')
 
+// 2. 기항지 선택
 function selectStop() {
   const id = stopIdEntry.value.trim()
   if (!/^[1-9]\d*$/.test(id)) {
@@ -77,6 +79,7 @@ async function run(action) {
     busy.value = false
   }
 }
+// 3. 입력 불러오기
 function loadInput() {
   return run(async () => {
     input.value = (await http.get(`/voyage-stops/${props.stopId}/placement-input`, authorized())).data
@@ -85,6 +88,7 @@ function loadInput() {
     message.value = '기항지 입력 조회 완료'
   })
 }
+// 4. 배치안 요청
 function requestPlan() {
   return run(async () => {
     const data = (await http.post(`/voyage-stops/${props.stopId}/placement-jobs?mode=FINAL`, null, authorized())).data

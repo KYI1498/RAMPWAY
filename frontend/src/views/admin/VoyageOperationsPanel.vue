@@ -1,4 +1,5 @@
 <script setup>
+// 1. 운항 단계와 차량 승하선 제어 화면
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getPlateLogs } from '../../services/adminPlateLogs'
 import {
@@ -497,6 +498,7 @@ async function changeRamp(action) {
   }
 }
 
+// 2. 운항 실행
 async function runVoyage(item) {
   if (!actionEnabled(item)) return
   const id = props.voyageId
@@ -550,6 +552,7 @@ async function advanceHistory(processedId, ids) {
   }
 }
 
+// 3. 차량 실행
 async function runVehicle(item, playback = null) {
   if (busy.value || !canProcessVehicle(item) || !props.sceneReady) return
   const id = props.voyageId
@@ -670,6 +673,7 @@ async function showVehicleHistory(vehicle, page = 0) {
   }
 }
 
+// 4. 차량 이력 닫기
 function closeVehicleHistory() {
   historyRequest++
   historyVehicle.value = null

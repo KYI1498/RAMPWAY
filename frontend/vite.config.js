@@ -10,6 +10,17 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [vue()],
     base: env.VITE_BASE_PATH || '/',
+    build: {
+      rollupOptions: {
+        output: {
+          // Three.js 코어는 3D 미리보기에서만 필요한 별도 청크로 분리한다.
+          manualChunks(id) {
+            if (id.includes('/three/build/three.core.js')) return 'three-core'
+            if (id.includes('/three/build/three.module.js')) return 'three-renderer'
+          },
+        },
+      },
+    },
     server: {
       host: '127.0.0.1',
       port: 5174,

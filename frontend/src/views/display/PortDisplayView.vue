@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · PortDisplayView
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -20,7 +21,11 @@ const root = ref(null)
 const fullscreenError = ref(false)
 const voiceEnabled = ref(false)
 const voiceError = ref('')
-const voice = new TtsService({ onError: message => { voiceError.value = message } })
+const voiceState = ref('')
+const voice = new TtsService({
+  onError: message => { voiceError.value = message },
+  onState: state => { voiceState.value = state },
+})
 const currentCalls = new Map()
 const spoken = new Map()
 const announcementPhases = new Set(['CALLED', 'REMINDER_1', 'REMINDER_2', 'REMINDER_3'])
@@ -155,6 +160,9 @@ watch(() => [route.params.portId, date.value], ([id, day], _, cleanup) => {
       <button type="button" :aria-pressed="voiceEnabled" @click="toggleVoice">
         {{ voiceEnabled ? '음성 끄기' : '음성 켜기' }}
       </button>
+      <span v-if="voiceEnabled && voiceState" role="status">
+        {{ ({ server: '서버 음성 재생', fallback: '서버 음성 연결 실패', browser: '브라우저 음성 사용' })[voiceState] }}
+      </span>
       <span v-if="voiceError" role="alert">{{ voiceError }}</span>
       <span v-if="fullscreenError" role="alert">{{ t('portDisplay.fullscreenError') }}</span>
     </footer>

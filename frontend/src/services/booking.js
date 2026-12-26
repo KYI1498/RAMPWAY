@@ -1,3 +1,4 @@
+// 1. 예약, 차량 조회, 이메일 인증 API 연결
 import { http } from './http'
 import { listPorts } from './catalogs'
 
@@ -119,6 +120,7 @@ async function prepareReservation(request, accessToken) {
   return previewId ? { ...request, previewId } : request
 }
 
+// 2. 예약 생성
 async function createReservation(path, request, accessToken) {
   try {
     const { data } = await http.post(path, request, {
@@ -133,6 +135,7 @@ async function createReservation(path, request, accessToken) {
   }
 }
 
+// 3. 예약 예약 제출
 export async function submitBookingReservation(request, accessToken) {
   const data = await createReservation('/reservations', await prepareReservation(request, accessToken), accessToken)
   if (!data?.id || !data.reservationNumber) throw new BookingSubmissionError('reservationUncertain')

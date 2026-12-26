@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · LivePlatePanel
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import LivePlateCrop from '../../components/domain/support/LivePlateCrop.vue'

@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · BoardingRecognitionActions
 import { ref, watch } from 'vue'
 import { correctPlateLog, importPlateResult, matchPlateLog } from '../../../services/adminPlateLogs'
 

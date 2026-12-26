@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · ResidentReviewPanel
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { adminRequest, adminError, dateLabel } from '../../services/adminData'

@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · SiteAdminView
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { VIcon } from 'vuetify/components'

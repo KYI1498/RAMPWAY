@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · AccountRecoveryView
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

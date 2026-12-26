@@ -1,3 +1,4 @@
+// 1. 화면 · vehicleDbCatalog
 // 2026-12-16에 제공된 vehicle_models 조회 결과의 개발용 스냅샷.
 // 실제 운영 화면은 API의 예약/배치 제원을 사용해야 하며 이 스냅샷으로 대체하지 않는다.
 const rows = [

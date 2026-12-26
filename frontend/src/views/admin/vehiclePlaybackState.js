@@ -1,3 +1,4 @@
+// 1. 화면 · vehiclePlaybackState
 // 실제 운항에서는 현재 기항지의 미승선 차량만 승선시킨다.
 export function isBoardingPlaybackCandidate(vehicle, { sample, stopOrder, boarded, demo }) {
   if (['LOADED', 'UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(vehicle.status)) return false

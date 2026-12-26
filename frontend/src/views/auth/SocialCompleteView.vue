@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · SocialCompleteView
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

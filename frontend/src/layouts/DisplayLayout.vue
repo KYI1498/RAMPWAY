@@ -1,5 +1,6 @@
 
 <script setup>
+// 1. 화면 배치 · DisplayLayout
 import {
   ref,
   computed,

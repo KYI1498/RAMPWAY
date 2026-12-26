@@ -1,3 +1,4 @@
+// 1. 화면 · placementSceneLoader
 import { watch } from 'vue'
 
 // Keep the last successful scene mounted while refreshing the same stop.

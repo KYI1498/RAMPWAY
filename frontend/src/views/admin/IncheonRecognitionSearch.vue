@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · IncheonRecognitionSearch
 import { computed, ref, watch } from 'vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { getIncheonRecognitionVoyages } from '../../services/adminPlateLogs'

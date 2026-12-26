@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · LivePlateCrop
 import { ref, watch } from 'vue'
 import { getLivePlateCrop, getSessionPlateCrop } from '../../../services/adminPlateLogs'
 

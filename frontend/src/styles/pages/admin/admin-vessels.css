@@ -1,3 +1,4 @@
+/* 1. admin-vessels 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트 */
 .vessel-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; }
 .vessel-form-grid label { display: grid; gap: 6px; font-weight: 600; }
 .vessel-form-grid input, .vessel-form-grid select { min-height: 44px; border: 1px solid var(--admin-border, #aabbd0); border-radius: 8px; padding: 8px 12px; color: inherit; background: var(--admin-surface, transparent); }

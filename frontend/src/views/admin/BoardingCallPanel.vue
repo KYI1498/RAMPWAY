@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · BoardingCallPanel
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { getBoardingCall, callBoarding, listBoardingAlerts, decideBoarding } from '../../services/boardingCalls'
 import { createBoardingPoller } from './boardingPoller.js'
@@ -16,7 +17,7 @@ voice.setMuted(true)
 let previous = '', lastActiveVehicleId = '', generation = 0
 const labels = { CALLED: '최초 호출', REMINDER_1: '재안내 1차', REMINDER_2: '재안내 2차',
   REMINDER_3: '재안내 3차', ENTERED: '번호판 확인', NO_SHOW_ALERTED: '현장 확인 대기' }
-const canDecide = computed(() => ['ENTERED', 'REMINDER_2', 'NO_SHOW_ALERTED'].includes(current.value?.phase))
+const canDecide = computed(() => ['ENTERED', 'NO_SHOW_ALERTED'].includes(current.value?.phase))
 const announcementText = computed(() => current.value
   ? boardingAnnouncementText(current.value.plateNumber, current.value.phase !== 'CALLED')
   : '승선 호출 대기 중입니다.')
@@ -112,7 +113,7 @@ onBeforeUnmount(() => { generation++; poller.stop(); voice.stop(); emit('alerts'
       </template>
       <template v-else>
         <button type="button" class="admin-action" :disabled="busy || !canDecide" @click="action('board')">탑승 확인</button>
-        <button type="button" class="admin-outline" :disabled="busy || !['REMINDER_2', 'NO_SHOW_ALERTED'].includes(current?.phase)" @click="action('no-show')">미탑승 확정</button>
+        <button type="button" class="admin-outline" :disabled="busy || current?.phase !== 'NO_SHOW_ALERTED'" @click="action('no-show')">미탑승 확정</button>
       </template>
       <button type="button" class="admin-outline" @click="boardOpen = true">전광판 보기</button>
       <button type="button" class="admin-outline" :aria-pressed="!muted" @click="toggleVoice">{{ muted ? '음성 켜기' : '음성 끄기' }}</button>

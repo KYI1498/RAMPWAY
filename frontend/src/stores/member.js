@@ -1,3 +1,4 @@
+// 1. 공유 상태 · member
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { getUnreadNotificationCount } from '../services/member'

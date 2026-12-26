@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · AdminVessels
 import { onMounted, ref } from 'vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'

@@ -1,3 +1,4 @@
+// 1. 공통 상수 · sample-voyage
 export const sampleVoyage = {
   vessel: '대부고속페리호',
   date: '2026-12-20',

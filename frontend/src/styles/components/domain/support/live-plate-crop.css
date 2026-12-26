@@ -1,1 +1,2 @@
+/* 1. live-plate-crop 스타일 · 배치, 크기와 여백 */
 .plate-crop-thumbnail img { display: block; width: 100%; height: 100%; object-fit: contain; }

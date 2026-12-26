@@ -1,3 +1,4 @@
+// 1. 공통 도우미 · adminNavigation
 // Only return to an administrator route authorized for this role.
 const paths = Object.freeze({
   ADMIN: '/admin', FIELD_MANAGER: '/admin/field', VESSEL_MANAGER: '/admin/vessel', SUPER_ADMIN: '/admin/super',

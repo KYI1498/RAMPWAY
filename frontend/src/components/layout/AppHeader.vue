@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · AppHeader
 import { useButtonText } from '../../composables/useButtonText'
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'

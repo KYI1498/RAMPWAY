@@ -1,4 +1,5 @@
 <script setup>
+// 1. 앱의 최상위 화면과 라우터 표시
 import { storeToRefs } from 'pinia'
 import AppHeader from './components/layout/AppHeader.vue'
 import ErrorDialog from './components/common/ErrorDialog.vue'

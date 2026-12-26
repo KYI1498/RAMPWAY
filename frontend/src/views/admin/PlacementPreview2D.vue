@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · PlacementPreview2D
 import { computed } from 'vue'
 
 const props = defineProps({

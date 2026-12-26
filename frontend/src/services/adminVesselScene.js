@@ -1,3 +1,4 @@
+// 1. 선박 장면과 배치 관리 API 연결
 import { http } from './http'
 import { useAdminAuthStore } from '../stores/adminAuth'
 

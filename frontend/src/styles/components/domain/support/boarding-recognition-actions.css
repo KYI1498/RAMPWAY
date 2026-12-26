@@ -1,3 +1,4 @@
+/* 1. boarding-recognition-actions 스타일 · 배치, 크기와 여백, 테두리와 그림자 */
 .boarding-recognition-actions, form { display: grid; gap: 8px; }
 .boarding-recognition-actions { margin-top: 8px; }
 .boarding-recognition-actions label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

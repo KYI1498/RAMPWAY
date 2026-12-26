@@ -1,3 +1,4 @@
+/* 1. vessel-deck-preview 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트, 입력과 접근성 */
 .rw-generation-notice { position: absolute; top: 16px; left: 16px; z-index: 11; display: flex; align-items: flex-start; gap: 10px; max-width: calc(100% - 90px); padding: 14px 18px; border: 1px solid #94b7e4; border-radius: 8px; background: #f0f6ff; color: #123768; pointer-events: none; }
 .rw-generation-notice strong { font-size: 17px; }
 .rw-generation-notice p { margin: 3px 0 0; font-size: 13px; }

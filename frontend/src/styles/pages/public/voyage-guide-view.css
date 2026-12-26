@@ -1,3 +1,4 @@
+/* 1. voyage-guide-view 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트 */
 .voyage-guide { background: rgb(var(--v-theme-surface)); }
 .voyage-guide .voyage-card { background: rgb(var(--v-theme-background)); }
 .voyage-guide :is(.voyage-panel, .voyage-timeline) { background: rgb(var(--v-theme-surface)); }

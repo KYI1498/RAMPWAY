@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · LiveBookingLookup
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'

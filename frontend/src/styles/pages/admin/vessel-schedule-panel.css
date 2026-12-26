@@ -1,0 +1,8 @@
+.vessel-schedule-panel .admin-panel-heading {
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.vessel-schedule-panel :deep(.pagination-bar) {
+  margin-top: 1rem;
+}

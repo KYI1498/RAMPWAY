@@ -1,3 +1,4 @@
+// 1. 공통 도우미 · voyageProgress
 const STOP_COMPLETE = new Set(['DEPARTED', 'COMPLETED'])
 const VOYAGE_KNOWN = new Set(['SCHEDULED', 'BOARDING', 'SAILING', 'COMPLETED', 'CANCELLED'])
 

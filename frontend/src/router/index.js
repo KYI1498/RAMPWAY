@@ -1,3 +1,4 @@
+// 1. 해당 폴더의 진입점 또는 공통 설정
 import { routeScrollPosition } from './scrollPosition.js'
 import { adminReturnTarget } from '../utils/adminNavigation'
 import { createRouter, createWebHistory } from 'vue-router'

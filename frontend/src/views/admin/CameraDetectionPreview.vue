@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · CameraDetectionPreview
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { VIcon } from 'vuetify/components'
 import IncheonRecognitionSearch from './IncheonRecognitionSearch.vue'

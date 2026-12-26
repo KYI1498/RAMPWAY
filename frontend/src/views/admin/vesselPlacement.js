@@ -1,3 +1,4 @@
+// 1. 갑판 배치 좌표와 차량 이동 계산
 import {
   resolveDeckWeightStyle,
   resolveDeckZoneLoad,

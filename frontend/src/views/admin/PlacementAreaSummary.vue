@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · PlacementAreaSummary
 import { computed, ref, watch } from 'vue'
 import { placementAreaTrack } from './placementAreaTrack.js'
 import { getPlacementAreaSummary } from '../../services/adminVesselScene'

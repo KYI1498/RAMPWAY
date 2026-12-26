@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · ReservationChanges
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

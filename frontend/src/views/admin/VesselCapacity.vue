@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · VesselCapacity
 import { computed } from 'vue'
 import { scaleLinear } from 'd3-scale'
 

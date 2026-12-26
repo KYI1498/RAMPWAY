@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · IslandIcon
 import { computed } from 'vue'
 
 const props = defineProps({

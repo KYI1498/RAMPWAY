@@ -1,3 +1,4 @@
+// 1. 앱 설정 · vuetify
 import 'vuetify/styles'
 import { createVuetify } from 'vuetify'
 import { VApp, VIcon, VMain } from 'vuetify/components'

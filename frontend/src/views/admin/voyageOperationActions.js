@@ -1,3 +1,4 @@
+// 1. 화면 · voyageOperationActions
 export function voyageActions(progress, selectedStopId) {
   if (!progress) return []
   const current = progress.currentStop

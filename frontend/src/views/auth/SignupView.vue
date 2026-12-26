@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · SignupView
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -78,6 +79,7 @@ function clearPasswordMismatch() {
   passwordInvalid.value = false
 }
 
+// 2. 전화번호 입력 형식 변환
 function formatPhoneInput(event) {
   const input = event.target
   const digits = input.value.replace(/\D/g, '').slice(0, 11)
@@ -111,6 +113,7 @@ function invalidateEmail(focusInput = false) {
   if (focusInput) nextTick(() => emailInput.value?.focus())
 }
 
+// 3. ID 확인
 function checkId() {
   if (loginIdChecked.value) return
   const input = form.value.elements.namedItem('loginId')

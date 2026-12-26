@@ -1,3 +1,4 @@
+// 1. 예시 데이터 · guidance
 /* 고객용 실시간 안내 시세틈 개발 및 시연 전용 Mock 데이터 */
 
 export const MOCK_PORTS = [

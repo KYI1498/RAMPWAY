@@ -1,3 +1,4 @@
+// 1. 공통 상수 · navigation
 import { DESTINATIONS } from './destinations'
 import { noticeRoute } from './notices'
 import { bookingLookupRoute, bookingRoute } from './booking'

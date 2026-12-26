@@ -1,3 +1,4 @@
+// 1. 공유 상태 · guidance
 
 import { defineStore } from 'pinia'
 

@@ -1,3 +1,4 @@
+/* 1. personal-deck-view 스타일 · 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트 */
 .personal-deck { max-width: 1080px; min-height: 65vh; margin: auto; padding: 36px 24px 64px; color: rgb(var(--v-theme-ink)); }
 .personal-deck a { color: rgb(var(--v-theme-secondary)); font-weight: 600; }
 .personal-deck h1 { margin: 16px 0 24px; font-size: 32px; }

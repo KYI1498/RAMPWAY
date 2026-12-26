@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · DisplaySelectView
 import VoyageTimeline from '../../components/guidance/VoyageTimeline.vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -86,6 +87,7 @@ function getStatusClass(status) {
   return voyageStatusKey(status).toLowerCase()
 }
 
+// 2. 날짜 변경
 async function changeDate(event) {
   const date = event.target.value
 

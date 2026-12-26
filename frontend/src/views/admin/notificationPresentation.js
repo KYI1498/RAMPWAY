@@ -1,3 +1,4 @@
+// 1. 화면 · notificationPresentation
 export function presentBoardingAlerts(value) {
   if (!Array.isArray(value)) return []
   return value.flatMap(alert => {

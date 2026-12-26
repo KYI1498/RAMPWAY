@@ -1,3 +1,4 @@
+// 1. 공통 상수 · destinations
 export const DESTINATIONS = [
   { key: 'incheon', attractions: ['songdo', 'wolmido', 'chinatown'] },
   { key: 'jawol', attractions: ['janggol', 'guksabong', 'mokseom'] },

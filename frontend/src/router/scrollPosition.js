@@ -1,3 +1,4 @@
+// 1. 화면 경로 · scrollPosition
 /** Preserve the viewport for selection changes on the same screen. */
 export function routeScrollPosition(to, from, savedPosition) {
   if (savedPosition) return savedPosition
