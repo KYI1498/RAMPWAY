@@ -44,6 +44,16 @@ export default createRouter({
       component: () => import('../views/display/VoyageTrackingView.vue'),
     },
     {
+      path: '/my/boarding/:reservationId(\\d+)',
+      name: 'personal-boarding',
+      component: () => import('../views/guidance/PersonalBoardingView.vue'),
+    },
+    {
+      path: '/my/boarding/:reservationId(\\d+)/deck',
+      name: 'personal-deck',
+      component: () => import('../views/guidance/PersonalDeckView.vue'),
+    },
+    {
       path: '/admin',
       name: 'site-admin',
       component: () => import('../views/admin/SiteAdminView.vue'),

@@ -109,44 +109,4 @@ const islandPath = computed(() => {
   </svg>
 </template>
 
-<style scoped>
-.island-icon {
-  display: block;
-
-  width: 76px;
-  height: 76px;
-
-  overflow: visible;
-}
-
-.island-shape {
-  fill: rgba(var(--v-theme-secondary), 0.09);
-  stroke: rgb(var(--v-theme-sky));
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-
-  transition:
-    fill 250ms ease,
-    stroke 250ms ease;
-}
-
-.is-current .island-shape {
-  fill: rgba(var(--v-theme-secondary), 0.25);
-  stroke: rgb(var(--v-theme-secondary));
-}
-
-.is-next .island-shape {
-  fill: rgba(var(--v-theme-accent), 0.25);
-  stroke: rgb(var(--v-theme-accent));
-}
-
-.is-completed .island-shape {
-  fill: rgb(var(--v-theme-secondary));
-  stroke: rgb(var(--v-theme-secondary));
-}
-
-.is-pending .island-shape {
-  fill: rgba(var(--v-theme-secondary), 0.07);
-  stroke: rgb(var(--v-theme-sky));
-}
-</style>
+<style scoped src="../../styles/components/guidance/island-icon.css"></style>

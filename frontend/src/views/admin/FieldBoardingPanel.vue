@@ -233,16 +233,4 @@ void loadStops()
   </section>
 </template>
 
-<style scoped>
-.field-boarding-panel { display: grid; gap: 16px; }
-.field-boarding-panel p { margin: 4px 0 0; }
-.field-boarding-filters { align-items: end; }
-.field-boarding-filters label { min-width: 150px; }
-.field-boarding-table-scroll { max-height: none; overflow-x: auto; overflow-y: hidden; }
-.field-boarding-count { color: var(--text-secondary, #53657c); }
-.field-boarding-message { padding: 10px 12px; border-radius: 8px; background: #e8f5ee; color: #17623d; }
-.field-boarding-message.is-error { background: #fff0ef; color: #a52a20; }
-.field-boarding-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
-.field-boarding-actions :is(.admin-action, .admin-outline) { min-height: 40px; padding: 6px 10px; }
-@media (max-width: 760px) { .field-boarding-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-</style>
+<style scoped src="../../styles/pages/admin/field-boarding-panel.css"></style>

@@ -65,20 +65,4 @@ function label(stop) {
   </section>
 </template>
 
-<style scoped>
-.guidance-timeline { min-width: 0; overflow-x: auto; }
-.timeline-nodes { display: flex; list-style: none; margin: 0; padding: 28px 0 0; }
-.timeline-node { position: relative; flex: 1; min-width: 56px; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; }
-.timeline-node:not(:last-child)::after { content: ''; position: absolute; top: 6px; left: 50%; width: 100%; height: 2px; background: rgb(var(--v-theme-border)); }
-.timeline-node.is-done:not(:last-child)::after { background: rgb(var(--v-theme-secondary)); }
-.timeline-dot { position: relative; z-index: 1; width: 14px; height: 14px; border: 2px solid rgb(var(--v-theme-muted)); border-radius: 50%; background: rgb(var(--v-theme-surface)); }
-.is-current .timeline-dot, .is-done .timeline-dot { background: rgb(var(--v-theme-secondary)); border-color: rgb(var(--v-theme-secondary)); }
-.is-next .timeline-dot { border-color: rgb(var(--v-theme-accent)); box-shadow: 0 0 0 3px rgba(var(--v-theme-accent), .18); }
-.is-cancelled .timeline-dot { border-style: dashed; }
-.timeline-ship { position: absolute; top: -28px; left: 50%; transform: translateX(-50%); color: rgb(var(--v-theme-secondary)); }
-.is-segment .timeline-ship { left: 100%; }
-.timeline-node strong { font-size: 14px; }
-.timeline-node small, .timeline-note { color: rgb(var(--v-theme-muted)); font-size: 12px; }
-.timeline-note { margin: 14px 0 0; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
-</style>
+<style scoped src="../../styles/components/guidance/voyage-timeline.css"></style>

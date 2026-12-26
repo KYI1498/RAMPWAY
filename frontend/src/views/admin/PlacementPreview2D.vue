@@ -76,9 +76,4 @@ function vehicle(item) {
   </section>
 </template>
 
-<style scoped>
-.placement-preview{margin:1rem 0;padding:1rem;border:1px solid #cbd7e3;border-radius:14px;background:#fff;color:#203449}
-.preview-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem}.preview-heading h3{margin:0;font-size:1.05rem}.preview-heading p,.preview-note{margin:.35rem 0;color:#536b84;font-size:.88rem}
-.preview-heading strong{white-space:nowrap;color:#175b91}.preview-viewport{width:100%;min-height:280px;max-height:540px;aspect-ratio:900/620}.preview-viewport svg{display:block;width:100%;height:100%;min-height:280px}.deck-label{font:600 16px sans-serif;fill:#294765}.vehicle-label{font:700 17px sans-serif;fill:#fff;paint-order:stroke;stroke:#16466f;stroke-width:2px;stroke-linejoin:round}
-.preview-order{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.5rem;list-style:none;padding:0;margin:.75rem 0 0}.preview-order li{display:flex;justify-content:space-between;gap:.5rem;padding:.55rem .65rem;background:#f2f6fa;border-radius:8px;font-size:.85rem}
-</style>
+<style scoped src="../../styles/pages/admin/placement-preview2-d.css"></style>

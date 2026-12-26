@@ -41,6 +41,4 @@ watch(() => [props.stop, props.camera, props.track, props.session, props.version
   </div>
 </template>
 
-<style scoped>
-.plate-crop-thumbnail img { display: block; width: 100%; height: 100%; object-fit: contain; }
-</style>
+<style scoped src="../../../styles/components/domain/support/live-plate-crop.css"></style>

@@ -532,3 +532,12 @@
   border-radius: 3px;
   border: 1px solid #cbd5e1;
 }
+.rw-swatch--light-blue { background: #bfdbfe; border-color: #93c5fd; }
+.rw-swatch--blue { background: #60a5fa; border-color: #3b82f6; }
+.rw-swatch--strong-blue { background: #2563eb; border-color: #1d4ed8; }
+.rw-swatch--dark-blue { background: #1d4ed8; border-color: #1e3a8a; }
+.rw-swatch--gray { background: #94a3b8; }
+.rw-swatch--white { background: #fff; border-color: #cbd5e1; }
+.rw-swatch--light-red { background: #fca5a5; border-color: #f87171; }
+.rw-swatch--red { background: #ef4444; border-color: #dc2626; }
+.rw-swatch--dark-red { background: #991b1b; border-color: #7f1d1d; }

@@ -96,9 +96,4 @@ async function saveMatch() {
   </div>
 </template>
 
-<style scoped>
-.boarding-recognition-actions, form { display: grid; gap: 8px; }
-.boarding-recognition-actions { margin-top: 8px; }
-.boarding-recognition-actions label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.boarding-recognition-actions input:not([type="radio"]) { border: 1px solid currentColor; border-radius: 6px; padding: 6px; min-width: 0; }
-</style>
+<style scoped src="../../../styles/components/domain/support/boarding-recognition-actions.css"></style>

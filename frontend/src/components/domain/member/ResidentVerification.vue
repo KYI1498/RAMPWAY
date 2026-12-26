@@ -127,9 +127,4 @@ onBeforeUnmount(() => controller.abort())
   </div>
 </template>
 
-<style scoped>
-.resident-verification {
-  display: grid;
-  gap: 1rem;
-}
-</style>
+<style scoped src="../../../styles/components/domain/member/resident-verification.css"></style>

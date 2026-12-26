@@ -39,9 +39,12 @@ export class TtsService {
     this.queue.push(text)
     void this.drain()
   }
-  enqueuePlate(plate, reminder = false) {
+  enqueuePlate(plate, reminder = false, entry = false) {
     if (this.muted || !plate) return
-    this.queue.push({ plate, reminder, text: boardingAnnouncementText(plate, reminder) })
+    const text = entry
+      ? `차량번호 ${spokenVehiclePlate(plate)} 님, ${reminder ? '다시 ' : ''}입장해 주세요.`
+      : boardingAnnouncementText(plate, reminder)
+    this.queue.push({ plate, reminder, entry, text })
     void this.drain()
   }
   async announce(item, generation) {
@@ -49,7 +52,7 @@ export class TtsService {
     if (!base || !item.plate) throw new Error('TTS endpoint unavailable')
     const response = await fetch(base.replace(/\/$/, '') + '/tts/announce', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ plate: item.plate, reminder: item.reminder }),
+      body: JSON.stringify({ plate: item.plate, reminder: item.reminder, entry: Boolean(item.entry) }),
       signal: AbortSignal.timeout(8000),
     })
     if (!response.ok) throw new Error('TTS request failed')

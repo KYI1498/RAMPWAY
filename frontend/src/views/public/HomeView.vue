@@ -184,28 +184,4 @@ const buttonText = useButtonText()
   </div>
 </template>
 
-<style scoped>
-.island-photo-frame {
-  display: block;
-  overflow: hidden;
-  border-radius: var(--radius);
-}
-
-.island-photo-slot {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  background: rgb(var(--v-theme-background));
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .island-photo-slot {
-    transition: transform 180ms ease-out;
-  }
-
-  .island-card-link:hover .island-photo-slot {
-    transform: scale(1.03);
-  }
-}
-</style>
+<style scoped src="../../styles/pages/public/home-view.css"></style>

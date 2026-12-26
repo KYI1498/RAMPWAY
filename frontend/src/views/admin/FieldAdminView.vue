@@ -1,8 +1,8 @@
 <script setup>
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import { listBoardingAlerts } from '../../services/boardingCalls'
+import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue'
+import { decideBoarding, listBoardingAlerts } from '../../services/boardingCalls'
 import { createBoardingPoller } from './boardingPoller.js'
 import { presentBoardingAlerts } from './notificationPresentation.js'
 
@@ -25,11 +25,48 @@ const menu = [
 
 const notifications = ref([])
 const notificationError = ref('')
+const rawAlerts = ref([])
+const dismissedAlerts = ref(new Set())
+const alertDialog = ref(null)
+const decisionBusy = ref(false)
+const decisionMessage = ref('')
+const alertKey = alert => [alert.stopId, alert.current.vehicleId, alert.current.calledAt].join(':')
+const nextAlert = computed(() => rawAlerts.value.find(alert => !dismissedAlerts.value.has(alertKey(alert))) ?? null)
+watch(nextAlert, async alert => {
+  await nextTick()
+  if (alert && !alertDialog.value?.open) alertDialog.value?.showModal()
+  else if (!alert && alertDialog.value?.open) alertDialog.value.close()
+})
+function dismissAlert() {
+  if (nextAlert.value) dismissedAlerts.value = new Set([...dismissedAlerts.value, alertKey(nextAlert.value)])
+}
+async function decideAlert(noShow) {
+  const alert = nextAlert.value
+  if (!alert || decisionBusy.value) return
+  decisionBusy.value = true
+  decisionMessage.value = ''
+  try {
+    const result = await decideBoarding(alert.stopId, alert.current.vehicleId, noShow)
+    dismissedAlerts.value = new Set([...dismissedAlerts.value, alertKey(alert)])
+    decisionMessage.value = result.status === 'REPLAN_FAILED'
+      ? '미탑승 처리 완료 · 재배치 실패. 선박 관리자에게 배치 화면 확인을 요청해 주세요.'
+      : noShow ? '미탑승 처리 및 재배치안 생성 완료' : '탑승 확인 완료'
+    notificationPoller.start()
+  } catch (error) {
+    decisionMessage.value = error.response?.data?.detail ?? '현장 확인을 처리하지 못했습니다.'
+  } finally {
+    decisionBusy.value = false
+  }
+}
 const notificationPoller = createBoardingPoller({
-  request: listBoardingAlerts, interval: 10000,
-  onData(data) { notifications.value = presentBoardingAlerts(data); notificationError.value = '' },
-  onError() { notifications.value = []; notificationError.value = '승선 알림을 불러오지 못했습니다.' },
-  onDenied() { notifications.value = []; notificationError.value = '승선 알림을 조회할 권한이 없습니다.' },
+  request: listBoardingAlerts, interval: 2000,
+  onData(data) {
+    rawAlerts.value = Array.isArray(data) ? data : []
+    notifications.value = presentBoardingAlerts(data)
+    notificationError.value = ''
+  },
+  onError() { rawAlerts.value = []; notifications.value = []; notificationError.value = '승선 알림을 불러오지 못했습니다.' },
+  onDenied() { rawAlerts.value = []; notifications.value = []; notificationError.value = '승선 알림을 조회할 권한이 없습니다.' },
 })
 notificationPoller.start()
 onBeforeUnmount(() => notificationPoller.stop())
@@ -157,6 +194,21 @@ function pending(label) {
 
     :destination="destination"
   >
+    <dialog ref="alertDialog" class="admin-panel field-decision-dialog" @cancel.prevent="dismissAlert">
+      <template v-if="nextAlert">
+        <h2>승선 현장 확인</h2>
+        <p>{{ nextAlert.current.plateNumber }} · 기항지 {{ nextAlert.stopId }}</p>
+        <p>번호판 진입 또는 3회 안내 후 현장 확인이 필요합니다.</p>
+        <div class="admin-row-actions">
+          <button type="button" class="admin-action" :disabled="decisionBusy" @click="decideAlert(false)">탑승</button>
+          <button type="button" class="admin-outline" :disabled="decisionBusy || !['REMINDER_2', 'NO_SHOW_ALERTED'].includes(nextAlert.current.phase)"
+            @click="decideAlert(true)">미탑승</button>
+          <button type="button" class="admin-outline" :disabled="decisionBusy" @click="dismissAlert">나중에</button>
+        </div>
+        <p v-if="decisionMessage" role="status">{{ decisionMessage }}</p>
+      </template>
+    </dialog>
+    <p v-if="decisionMessage" class="admin-panel" role="status">{{ decisionMessage }}</p>
     <AdminLiveDashboard v-if="isDashboard" kind="field" :destination="destination" />
     <template v-else>
     <FieldBoardingPanel v-if="active.id === 'boarding'" :preferred-stop="route.query.stopId" />
@@ -329,3 +381,5 @@ function pending(label) {
 
   </AdminLayout>
 </template>
+
+<style scoped src="../../styles/pages/admin/field-admin-view.css"></style>

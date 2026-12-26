@@ -11,6 +11,10 @@ export const listMyReservations = (token, page, signal) => read('/reservations',
 export const getReservation = (token, id, signal) => read(idPath(id), token, undefined, signal)
 export const listReservationPassengers = (token, id, page, signal) => read(idPath(id) + '/passengers', token, { page, size: 10 }, signal)
 export const listReservationVehicles = (token, id, page, signal) => read(idPath(id) + '/vehicles', token, { page, size: 10 }, signal)
+export const getVehicleDeckPosition = (token, id, vehicle, signal) =>
+  read(idPath(id) + '/vehicles/' + encodeURIComponent(vehicle) + '/deck-position', token, undefined, signal)
+export const getVehicleCallStatus = (token, id, vehicle, signal) =>
+  read(idPath(id) + '/vehicles/' + encodeURIComponent(vehicle) + '/call-status', token, undefined, signal)
 export const getGuestSession = (token, signal) => read('/auth/guest/session', token, undefined, signal)
 export const getGuestReservation = (token, signal) => read('/guest/reservations/me', token, undefined, signal)
 export async function lookupGuestReservation(reservationNumber) {

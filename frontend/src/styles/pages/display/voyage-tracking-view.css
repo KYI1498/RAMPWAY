@@ -1,0 +1,14 @@
+.tracking-page { max-width: 1240px; margin: auto; padding: 36px 24px 64px; color: rgb(var(--v-theme-ink)); }
+.tracking-heading { display: flex; justify-content: space-between; align-items: center; margin: 24px 0; }
+.tracking-summary { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 20px; padding: 24px; border: 1px solid rgb(var(--v-theme-border)); }
+.tracking-summary article { display: flex; flex-direction: column; gap: 8px; }
+.tracking-summary strong { font-size: 30px; color: rgb(var(--v-theme-secondary)); }
+.tracking-map { margin: 24px 0; background: #EAF3FF; padding: 16px; color: #0B2A5B; overflow-x: auto; }
+.tracking-map svg { display: block; width: 100%; min-width: 600px; }
+.tracking-map p, .tracking-updated { text-align: center; font-size: 13px; }
+.tracking-ship { transition: transform 800ms ease; }
+.tracking-table { overflow-x: auto; margin-top: 28px; }
+.tracking-table table { width: 100%; border-collapse: collapse; }
+.tracking-table th, .tracking-table td { padding: 14px; text-align: left; border-bottom: 1px solid rgb(var(--v-theme-border)); }
+@media (max-width: 600px) { .tracking-summary { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .tracking-ship { transition: none; } }

@@ -39,8 +39,4 @@ const laws = [
   </div>
 </template>
 
-<style scoped>
-.voyage-laws th:first-child { width: 24%; }
-.voyage-laws a { text-decoration: underline; text-underline-offset: 0.2em; }
-.voyage-laws td { white-space: normal; line-height: 1.6; border-inline-start: 1px solid rgb(var(--v-theme-border)); }
-</style>
+<style scoped src="../../styles/pages/public/voyage-regulations-view.css"></style>

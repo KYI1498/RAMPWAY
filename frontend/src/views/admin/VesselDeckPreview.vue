@@ -28,6 +28,8 @@ import { TtsService } from '../../services/ttsService'
 
 const props = defineProps({
   sample: { type: Boolean, default: false },
+  allowDemo: { type: Boolean, default: true },
+  skipAnimations: { type: Boolean, default: false },
   readOnly: { type: Boolean, default: false },
   dimensions: { type: Object, default: null },
   vehicles: { type: Array, required: true },
@@ -43,6 +45,7 @@ const props = defineProps({
   operateRamp: { type: Function, default: null },
 
   busy: { type: Boolean, default: false },
+  generation: { type: Object, default: null },
   canApprove: { type: Boolean, default: false },
   validationResult: { type: Object, default: null },
   placementFeedback: { type: Object, default: null },
@@ -56,6 +59,28 @@ const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'app
 
 const host = ref(null)
 const stageRef = ref(null)
+const generationNow = ref(Date.now())
+let generationClock = null
+watch(() => Boolean(props.generation), active => {
+  window.clearInterval(generationClock)
+  generationClock = null
+  if (active) {
+    generationNow.value = Date.now()
+    generationClock = window.setInterval(() => { generationNow.value = Date.now() }, 1000)
+  }
+}, { immediate: true })
+onBeforeUnmount(() => window.clearInterval(generationClock))
+const generationLabel = computed(() => ({
+  REQUESTING: '배치 요청 중',
+  QUEUED: '배치 생성 대기 중',
+  RUNNING: '차량 배치 계산 중',
+  RESULT_LOADING: '배치 결과 조회 중',
+  SUCCEEDED: '배치 결과 불러오는 중',
+}[props.generation?.status] ?? '배치 생성 중'))
+const generationElapsed = computed(() => {
+  const requested = Date.parse(props.generation?.requestedAt ?? '')
+  return Number.isFinite(requested) ? Math.max(0, Math.floor((generationNow.value - requested) / 1000)) : null
+})
 const ui = useUiStore()
 
 const unavailable = ref(false)
@@ -80,10 +105,6 @@ const rampCommandBusy = ref(false)
 const finalizedRamp = ref(false)
 const rampBusy = ref(false)
 const vehicleAnimationActive = ref(false)
-let skipVehicleAnimation = false
-function skipCurrentAnimation() {
-  if (vehicleAnimationActive.value) skipVehicleAnimation = true
-}
 
 const demoMode = ref(false)
 const demoFlow = ref('')
@@ -764,7 +785,7 @@ function animateRamp(open) {
   const startedAt = performance.now()
   const duration = 2400
   const animate = now => {
-    const raw = Math.min(1, (now - startedAt) / duration)
+    const raw = props.skipAnimations ? 1 : Math.min(1, (now - startedAt) / duration)
     const eased = raw < 0.5 ? 4 * raw ** 3 : 1 - ((-2 * raw + 2) ** 3) / 2
     ramp.rotation.z = from + (to - from) * eased
     render()
@@ -1163,8 +1184,6 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
   }
   const totalLength = distances.at(-1) ?? 0
   if (totalLength <= 0) return Promise.resolve(false)
-  skipVehicleAnimation = false
-
   vehicleAnimationActive.value = true
   let destinationGhost = null
   if (flow === 'BOARDING' && scene && showVehicles.value) {
@@ -1204,7 +1223,7 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
         resolve(false)
         return
       }
-      const progress = skipVehicleAnimation ? 1 : Math.min(1, (timestamp - startedAt) / duration)
+      const progress = props.skipAnimations ? 1 : Math.min(1, (timestamp - startedAt) / duration)
 
       const eased = progress < 0.5 ? 4 * progress ** 3 : 1 - ((-2 * progress + 2) ** 3) / 2
       const traveled = totalLength * eased
@@ -1285,8 +1304,9 @@ async function runDemoStep(flow) {
     setFeedback('DB 배치안에 차량 순서가 없어 순서대로 시연할 수 없습니다.')
     return false
   }
-  const route = buildTransitRoute(vehicle, flow)
-  if (!route) {
+  const skipPlayback = props.skipAnimations
+  const route = skipPlayback ? null : buildTransitRoute(vehicle, flow)
+  if (!skipPlayback && !route) {
     setFeedback(transitFailure || '이동 경로를 확인할 수 없어 진행을 중단했어요.')
     return false
   }
@@ -1296,7 +1316,7 @@ async function runDemoStep(flow) {
     const plate = String(vehicle.plate ?? '차량').split('').join(' ')
     demoTts.enqueue(`${flow === 'BOARDING' ? '승선' : '하선'} 순서 ${orderValue(vehicle, flow === 'BOARDING' ? 'loadingOrder' : 'unloadingOrder')}번, 차량번호 ${plate}입니다.`)
   }
-  const playback = () => animateVehicleAlongRoute(vehicle, route, flow)
+  const playback = () => skipPlayback ? Promise.resolve(true) : animateVehicleAlongRoute(vehicle, route, flow)
   const success = props.sample ? await playback()
     : await props.processDemoVehicle?.(vehicle.id, flow, playback)
   if (!success) return false
@@ -1398,6 +1418,12 @@ async function playConfirmedBoarding(vehicleId) {
   const vehicle = heldBoardings.get(id) ?? placements.value.find(item => String(item.id) === id)
   if (!vehicle) return false
   if (attemptedBoardingIds.has(id)) return false
+  if (props.skipAnimations) {
+    attemptedBoardingIds.add(id)
+    heldBoardings.delete(id)
+    updateVehicles()
+    return true
+  }
   if (rampState.value !== 'OPEN') {
     attemptedBoardingIds.add(id)
     heldBoardings.delete(id)
@@ -1450,6 +1476,7 @@ async function playConfirmedUnloading(vehicleId) {
   if (!vehicle || componentUnmounted) { heldUnloads.delete(id); return false }
   if (!placements.value.some(item => item.id === id)) placements.value = [...placements.value, vehicle]
   try {
+    if (props.skipAnimations) return true
     if (rampState.value !== 'OPEN') {
       setFeedback('백엔드 하선 완료를 반영했어요. 램프가 닫혀 있어 애니메이션은 생략했어요.')
       return false
@@ -1846,7 +1873,7 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
         <span v-if="vehicleAnimationActive" class="rw-operation-hint">차량 이동 중에는 램프를 조작할 수 없어요.</span>
       </div>
 
-      <div class="rw-demo-controls">
+      <div v-if="allowDemo" class="rw-demo-controls">
         <button v-if="!demoMode" type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || rampBusy || !placements.length" @click="setDemoMode(true)">
           승하선 시연 시작
         </button>
@@ -1881,10 +1908,6 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
         </template>
       </div>
 
-      <button v-if="vehicleAnimationActive" type="button" class="rw-history-btn" @click="skipCurrentAnimation">
-        이동 애니메이션 건너뛰기
-      </button>
-
       <p v-if="demoMode && feedback" class="rw-demo-feedback" role="status">
         <span>{{ feedback }}</span>
       </p>
@@ -1901,6 +1924,20 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
 
     <div v-if="!unavailable" class="rw-canvas-stage" :class="{ 'is-move-cursor': moveModeActive, 'is-editing': editing }">
       <div ref="host" class="rw-canvas-host" aria-label="선박 차량 적재 3D 뷰어" />
+
+      <div v-if="generation" class="rw-generation-notice" role="status" aria-live="polite">
+        <VIcon icon="mdi-progress-clock" size="24" aria-hidden="true" />
+        <div>
+          <strong>배치안을 불러오고 있습니다</strong>
+          <p>{{ generationLabel }}</p>
+          <p>
+            <template v-if="generation.vehicleCount != null">대상 차량 {{ generation.vehicleCount }}대</template>
+            <template v-else>대상 차량 확인 중</template>
+            <template v-if="generationElapsed != null"> · 경과 {{ generationElapsed }}초</template>
+          </p>
+          <p v-if="generation.paused">상태 조회를 다시 시작해 주세요.</p>
+        </div>
+      </div>
 
       <div v-if="feedback && !demoMode" class="rw-toast-notice" role="status">
         <span>{{ feedback }}</span>
@@ -1935,6 +1972,9 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
         </button>
       </div>
     </div>
+    <p v-if="unavailable && generation" class="rw-proof-warning" role="status">
+      배치안을 불러오고 있습니다 · {{ generationLabel }} · {{ generation.vehicleCount == null ? '대상 차량 확인 중' : generation.vehicleCount + '대' }}
+    </p>
 
     <div v-if="validationResult" class="rw-validation-result" :class="{ 'is-invalid': validationResult.valid !== true }" role="status">
       <strong>{{ validationResult.valid ? '배치 검증 통과' : '배치 검증 확인 필요' }}</strong>
@@ -2058,23 +2098,23 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
       <div class="rw-legend-line">
         <strong class="rw-legend-head">실측 중량별 점유 바닥:</strong>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #BFDBFE; border-color: #93C5FD;" />
+          <i class="rw-swatch rw-swatch--light-blue" />
           경량 (&lt;5t #BFDBFE)
         </span>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #60A5FA; border-color: #3B82F6;" />
+          <i class="rw-swatch rw-swatch--blue" />
           중량 (5~&lt;10t #60A5FA)
         </span>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #2563EB; border-color: #1D4ED8;" />
+          <i class="rw-swatch rw-swatch--strong-blue" />
           고중량 (10~&lt;17t #2563EB)
         </span>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #1D4ED8; border-color: #1E3A8A;" />
+          <i class="rw-swatch rw-swatch--dark-blue" />
           초고중량 (≥17t #1D4ED8)
         </span>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #94A3B8;" />
+          <i class="rw-swatch rw-swatch--gray" />
           계근 미확인
         </span>
       </div>
@@ -2082,23 +2122,23 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
       <div class="rw-legend-line">
         <strong class="rw-legend-head">Three.js 차량 중량:</strong>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #FFFFFF; border-color: #CBD5E1;" />
+          <i class="rw-swatch rw-swatch--white" />
           일반 (&lt;5t #FFFFFF)
         </span>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #FCA5A5; border-color: #F87171;" />
+          <i class="rw-swatch rw-swatch--light-red" />
           중량 (5~&lt;10t #FCA5A5)
         </span>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #EF4444; border-color: #DC2626;" />
+          <i class="rw-swatch rw-swatch--red" />
           고중량 (10~&lt;17t #EF4444)
         </span>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #991B1B; border-color: #7F1D1D;" />
+          <i class="rw-swatch rw-swatch--dark-red" />
           초고중량 (≥17t #991B1B)
         </span>
         <span class="rw-legend-item">
-          <i class="rw-swatch" style="background: #94A3B8;" />
+          <i class="rw-swatch rw-swatch--gray" />
           계근 미확인
         </span>
       </div>
@@ -2117,12 +2157,4 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
 
 <style scoped src="../../styles/pages/admin/vessel-deck.css"></style>
 
-<style scoped>
-.rw-unsaved-dialog { border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; max-width: min(420px, 90vw); color: #102d55; background: #fff; }
-.rw-unsaved-dialog::backdrop { background: rgb(15 23 42 / 45%); }
-.rw-unsaved-dialog h3 { margin: 0 0 10px; }
-.rw-unsaved-dialog p { margin: 0 0 20px; line-height: 1.5; }
-.rw-unsaved-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.rw-toast-close { margin-left: 8px; border: 0; background: transparent; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
-.rw-proof-warning { margin: 8px 0; padding: 8px 12px; border: 1px solid #e7b55a; border-radius: 8px; color: #704b0b; background: #fff8e8; font-size: 12px; line-height: 1.45; }
-</style>
+<style scoped src="../../styles/pages/admin/vessel-deck-preview.css"></style>

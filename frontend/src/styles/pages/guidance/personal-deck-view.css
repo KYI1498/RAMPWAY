@@ -1,0 +1,8 @@
+.personal-deck { max-width: 1080px; min-height: 65vh; margin: auto; padding: 36px 24px 64px; color: rgb(var(--v-theme-ink)); }
+.personal-deck a { color: rgb(var(--v-theme-secondary)); font-weight: 600; }
+.personal-deck h1 { margin: 16px 0 24px; font-size: 32px; }
+.deck-notice { padding: 28px; border: 1px solid rgb(var(--v-theme-border)); background: rgb(var(--v-theme-surface)); }
+.deck-notice .v-icon { color: rgb(var(--v-theme-secondary)); }
+.deck-notice h2 { margin: 12px 0; font-size: 22px; }
+.deck-notice p { margin: 8px 0; color: rgb(var(--v-theme-muted)); }
+@media (max-width: 600px) { .personal-deck { padding: 24px 16px 48px; } .deck-notice { padding: 18px; } }

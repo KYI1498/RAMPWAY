@@ -1,0 +1,21 @@
+.area-summary > summary { cursor: pointer; font-size: 18px; font-weight: 700; }
+.area-summary > summary::marker { color: #2563eb; }
+.area-summary p { color: var(--admin-muted, #526b87); }
+.policy-caption { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.policy-track { display: flex; height: 30px; overflow: hidden; border-radius: 7px; }
+.pool-GENERAL { --pool-color: #2168db; --pool-light: #c5d9fa; }
+.pool-ISLAND_RESIDENT { --pool-color: #16836e; --pool-light: #bce6d9; }
+.pool-WHITELIST { --pool-color: #7255b3; --pool-light: #ddd2f4; }
+.policy-segment { position: relative; flex: 0 0 auto; min-width: 0; display: flex; align-items: stretch; background: var(--pool-light); color: white; }
+.policy-segment strong { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; font-size: 13px; text-shadow: 0 1px 3px #172334; }
+.area-part { flex: 0 0 auto; height: 100%; }
+.area-part.used { background: var(--pool-color); }
+.area-part.remaining { background: var(--pool-light); }
+.area-part.transferFree, .area-part.transferUsed, .transfer-swatch { background: repeating-linear-gradient(135deg, #2168db 0 4px, #a9c8fa 4px 7px); }
+.area-part.transferUsed { background: repeating-linear-gradient(135deg, #154aab 0 4px, #5b91eb 4px 7px); }
+.policy-legend { display: flex; flex-wrap: wrap; gap: 10px 24px; padding: 0; margin: 14px 0 0; list-style: none; }
+.policy-legend li { display: flex; align-items: flex-start; gap: 7px; font-size: 14px; }
+.legend-swatch { flex: 0 0 12px; height: 12px; margin-top: 4px; border-radius: 3px; background: var(--pool-color); }
+.legend-swatch.transfer-swatch { background: repeating-linear-gradient(135deg, #2168db 0 4px, #a9c8fa 4px 7px); }
+.policy-legend small { display: block; color: var(--admin-muted, #526b87); font-size: 12px; }
+@media (max-width: 480px) { .policy-segment strong { font-size: 11px; } }

@@ -1,0 +1,10 @@
+.rw-generation-notice { position: absolute; top: 16px; left: 16px; z-index: 11; display: flex; align-items: flex-start; gap: 10px; max-width: calc(100% - 90px); padding: 14px 18px; border: 1px solid #94b7e4; border-radius: 8px; background: #f0f6ff; color: #123768; pointer-events: none; }
+.rw-generation-notice strong { font-size: 17px; }
+.rw-generation-notice p { margin: 3px 0 0; font-size: 13px; }
+.rw-unsaved-dialog { border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; max-width: min(420px, 90vw); color: #102d55; background: #fff; }
+.rw-unsaved-dialog::backdrop { background: rgb(15 23 42 / 45%); }
+.rw-unsaved-dialog h3 { margin: 0 0 10px; }
+.rw-unsaved-dialog p { margin: 0 0 20px; line-height: 1.5; }
+.rw-unsaved-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.rw-toast-close { margin-left: 8px; border: 0; background: transparent; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.rw-proof-warning { margin: 8px 0; padding: 8px 12px; border: 1px solid #e7b55a; border-radius: 8px; color: #704b0b; background: #fff8e8; font-size: 12px; line-height: 1.45; }

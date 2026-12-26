@@ -368,6 +368,10 @@ const buttonText = useButtonText()
                             :to="{ name: 'booking-lookup', query: { reservationId: liveDetail.id } }">
                             {{ t('reservationChanges.manageMember') }}
                           </RouterLink>
+                          <RouterLink v-if="liveDetail" class="auth-outline"
+                            :to="{ name: 'personal-boarding', params: { reservationId: liveDetail.id } }">
+                            {{ t('personalBoarding.open') }}
+                          </RouterLink>
                           <button v-if="section === 'bookings' && (!live || (liveDetail && !liveDetail.roundTripRootId && ['PENDING','CONFIRMED','PARTIALLY_CANCELLED'].includes(liveDetail.reservationStatus)))" type="button" class="auth-outline" @click="bookingDialog.showModal()">
                             {{ buttonText('cancelBooking', 'mypage.cancelBooking') }}
                           </button>
