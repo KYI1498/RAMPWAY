@@ -147,9 +147,12 @@
 .vessel-spec-grid dt { font-size: 0.95rem; font-weight: 600; color: rgb(var(--v-theme-muted)); }
 .vessel-spec-grid dd { margin: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
 .vessel-detail-note { margin: 12px 0 0; line-height: 1.6; color: rgb(var(--v-theme-muted)); }
+.moment-offset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.moment-offset-summary { min-width: 0; }
 
 @media (max-width: 1100px) {
   .vessel-spec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .moment-offset-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 600px) {

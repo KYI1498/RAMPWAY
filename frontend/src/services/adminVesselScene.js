@@ -1,6 +1,7 @@
 // 1. 선박 장면과 배치 관리 API 연결
 import { http } from './http'
 import { useAdminAuthStore } from '../stores/adminAuth'
+import { placementJobPaths } from './placementJobPaths.js'
 
 function headers() {
   const token = useAdminAuthStore().adminAccessToken()
@@ -28,12 +29,12 @@ export const getVehicleOperationEvents = (id, page = 0, signal) =>
 export const markVehicleNoShow = (id, voyageStopId, key) => http.patch(
   `/reservation-vehicles/${id}/no-show`, { voyageStopId },
   { headers: { ...headers(), 'Idempotency-Key': key } })
-export const getVesselPlacementJobStatus = (id, signal) => get(`/placement-jobs/${id}`, signal)
-export const getVesselPlacementGenerationProgress = (id, signal) => get(`/placement-jobs/${id}/progress`, signal)
-export const getActiveVesselPlacementGeneration = (stop, signal) => get(`/voyage-stops/${stop}/placement-generation`, signal)
-export const getVesselPlacementJobResult = (id, signal) => get(`/placement-jobs/${id}/result`, signal)
+export const getVesselPlacementJobStatus = (id, signal) => get(placementJobPaths.status(id), signal)
+// The controller exposes the job row itself as the progress endpoint.
+export const getVesselPlacementGenerationProgress = getVesselPlacementJobStatus
+export const getVesselPlacementJobResult = (id, signal) => get(placementJobPaths.result(id), signal)
 export async function createVesselPlacementJob(id, signal, mode = 'FINAL') {
-  return (await http.post(`/voyage-stops/${id}/placement-generation`, null, {
+  return (await http.post(placementJobPaths.create(id), null, {
     signal, timeout: 30000, params: { mode }, headers: headers(),
   })).data
 }

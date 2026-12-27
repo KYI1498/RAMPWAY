@@ -13,7 +13,6 @@ import {
   getVesselPlacementInput,
   getVesselPlacementJobResult,
   getVesselPlacementGenerationProgress,
-  getActiveVesselPlacementGeneration,
   getVesselPlacementPlanDetail,
   getVesselPlacementPlans,
   getVesselPlacementScene,
@@ -26,8 +25,6 @@ import { resolveSceneVisualModel } from './sceneVisualModel.js'
 import { buildSceneVehicles } from './sceneVehicles.js'
 import { comparePlacementVehicleInputs } from './placementInputComparison.js'
 import { watchPlacementScene } from './placementSceneLoader.js'
-import { listVesselBoardingUpdates } from '../../services/boardingCalls'
-import { createBoardingPoller } from './boardingPoller.js'
 import { onboardScene, resolveOnboardPositions } from './onboardScene.js'
 import { placementGenerationError } from './placementFeedback.js'
 import { isOperationalRampOpen } from './operationalRamp.js'
@@ -35,6 +32,8 @@ import { runExclusiveAction } from './placementActions.js'
 import { mergePlacementRevisionRows } from './placementRevisionCoordinates.js'
 import { createPlacementPlayback } from './placementPlayback.js'
 import { resolveSceneDimensions } from './sceneDimensions.js'
+import { calculateDeckBalance } from './balanceOffsets.js'
+import MomentOffsetChart from './MomentOffsetChart.vue'
 import AdminLayout from './AdminLayout.vue'
 import BoardingCallPanel from './BoardingCallPanel.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
@@ -191,25 +190,6 @@ watch(() => [liveScene.value?.plan?.id, liveScene.value?.plan?.revision], () => 
   placementValidation.value = null
   placementActionFeedback.value = null
 })
-
-watch([stopId, signedIn], async ([stop, isSignedIn], _, cleanup) => {
-  placementJobController?.abort()
-  placementJob.value = null
-  if (!stop || !isSignedIn) return
-  const controller = new AbortController()
-  cleanup(() => controller.abort())
-  try {
-    const job = await getActiveVesselPlacementGeneration(stop, controller.signal)
-    if (controller.signal.aborted || String(stopId.value) !== String(stop)
-      || !job?.id || creatingPlacement.value || placementJob.value) return
-    placementJob.value = job
-    void resumePlacementGeneration()
-  } catch (error) {
-    if (!controller.signal.aborted) {
-      placementRunError.value = error.response?.data?.detail ?? '진행 중인 배치 작업을 조회하지 못했습니다.'
-    }
-  }
-}, { immediate: true })
 
 onBeforeUnmount(() => {
   placementJobController?.abort()
@@ -369,19 +349,14 @@ const failureVehicles = computed(() => {
 })
 
 const balance = computed(() => {
-  const reference = dimensions.value?.stern40 && dimensions.value.layout.balance
-  if (!reference || ![reference.reference_x_mm, reference.reference_z_mm].every(Number.isFinite) || !liveVehicles.value.length) {
-    return null
-  }
-  let transverse = 0
-  let longitudinal = 0
-  for (const vehicle of liveVehicles.value) {
-    const weight = Number(vehicle.actualWeightKg)
-    if (!Number.isFinite(weight) || weight <= 0) return null
-    transverse += (weight * (Number(vehicle.scenePosition.xMm) - reference.reference_x_mm)) / 1000
-    longitudinal += (weight * (Number(vehicle.scenePosition.yMm) - reference.reference_z_mm)) / 1000
-  }
-  return { transverse, longitudinal, reference }
+  const current = dimensions.value
+  const reference = current?.stern40 && current.layout.balance
+  if (!reference) return null
+  return calculateDeckBalance(liveVehicles.value.map(vehicle => ({
+    actualWeightKg: vehicle.actualWeightKg,
+    xMm: vehicle.scenePosition?.xMm,
+    yMm: vehicle.scenePosition?.yMm,
+  })), current, reference)
 })
 
 const measuredSummary = computed(() => {
@@ -587,6 +562,7 @@ const sceneLoader = watchPlacementScene({
   stopId,
   selectedPlanId,
   selectedPlanStopId,
+  plansLoadedStopId,
   reloadScene,
   liveScene,
   livePlanDetail,
@@ -607,43 +583,6 @@ const sceneLoader = watchPlacementScene({
   },
   onError: showSceneError,
 })
-
-const boardingNotifications = ref([])
-const boardingNotificationError = ref('')
-let lastBoardingUpdate = null
-const updateLabels = {
-  BOARDED: '현장 탑승 확인 완료',
-  REPLAN_DRAFT: '미탑승 확인 · 재배치안 생성',
-  REPLAN_FAILED: '미탑승 확인 · 재배치 실패',
-}
-const boardingUpdatesPoller = createBoardingPoller({
-  request: listVesselBoardingUpdates,
-  interval: 3000,
-  onData(rows) {
-    const updates = Array.isArray(rows) ? rows : []
-    boardingNotifications.value = updates.map(row => ({
-      id: [row.stopId, row.vehicleId, row.occurredAt].join(':'),
-      title: updateLabels[row.status] ?? row.status,
-      detail: row.plateNumber + ' · 기항지 ' + row.stopId,
-      time: row.occurredAt, timeLabel: '확인 시각',
-      to: { name: 'vessel-admin', query: { section: 'loading', stopId: String(row.stopId),
-        ...(row.placementPlanId ? { planId: String(row.placementPlanId) } : {}) } },
-    }))
-    boardingNotificationError.value = ''
-    const newest = boardingNotifications.value[0]?.id ?? ''
-    if (lastBoardingUpdate !== null && newest !== lastBoardingUpdate && updates.some(row => String(row.stopId) === String(stopId.value))) {
-      void sceneLoader.refresh()
-    }
-    lastBoardingUpdate = newest
-  },
-  onError() { boardingNotificationError.value = '현장 확인 알림을 불러오지 못했습니다.' },
-  onDenied() { boardingNotificationError.value = '현장 확인 알림을 조회할 수 없습니다.' },
-})
-watch(signedIn, active => {
-  if (active) boardingUpdatesPoller.start()
-  else { boardingUpdatesPoller.stop(); boardingNotifications.value = []; lastBoardingUpdate = null }
-}, { immediate: true })
-onBeforeUnmount(() => boardingUpdatesPoller.stop())
 
 watch([isLoadingPage, signedIn, stopId], async ([loading, authenticated, id], _, onCleanup) => {
   placementPlans.value = []
@@ -671,7 +610,10 @@ watch([isLoadingPage, signedIn, stopId], async ([loading, authenticated, id], _,
     selectedPlanStopId.value = id
     plansLoadedStopId.value = id
   } catch (error) {
-    if (!request.signal.aborted) showSceneError(error)
+    if (!request.signal.aborted) {
+      showSceneError(error)
+      if (String(stopId.value) === String(id)) loadingScene.value = false
+    }
   }
 }, { immediate: true })
 
@@ -1234,9 +1176,6 @@ watch(() => active.value.id, () => {
     :title="isDashboard ? '선박 관리자 대시보드' : active.label"
     :menu="MENU"
     :active="active.id"
-  :notifications="boardingNotifications"
-  :notification-error="boardingNotificationError"
-  notification-source="현장 승선 확인"
     :destination="destination"
   >
     <template v-if="isLoadingPage">
@@ -1562,11 +1501,40 @@ watch(() => active.value.id, () => {
               차량 외형은 실제 제원의 80%, 점유 바닥은 100%로 표시합니다. 바닥 색상은 차량별 실측 중량을 나타냅니다.
             </p>
           </template>
-          <p v-if="balance" class="vessel-detail-note">
-            참고 모멘트 · 기준점 X {{ formatDeckNumber(balance.reference.reference_x_mm) }} mm ·
-            Z {{ formatDeckNumber(balance.reference.reference_z_mm) }} mm<br>
-            횡방향 {{ formatDeckNumber(balance.transverse) }} kg·m · 종방향 {{ formatDeckNumber(balance.longitudinal) }} kg·m
-          </p>
+          <div v-if="balance && balance.count === measuredSummary.measuredCount && balance.totalWeightKg === measuredSummary.weightKg" class="moment-offset-summary">
+            <p class="vessel-detail-note">
+            모멘트 계산 기준 · 주차 구역 중앙 X {{ formatDeckNumber(balance.reference.reference_x_mm) }} mm ·
+            Z {{ formatDeckNumber(balance.reference.reference_z_mm) }} mm
+            </p>
+            <div class="moment-offset-grid">
+              <MomentOffsetChart
+                axis="횡방향"
+                negative-direction="좌현"
+                positive-direction="우현"
+                :offset-m="balance.transverseOffsetM"
+                :moment-kg-m="balance.transverseKgM"
+                :min-m="balance.physicalRange.transverse.minM"
+                :max-m="balance.physicalRange.transverse.maxM"
+                :reference-text="`기준선 X 0 mm · 갑판 중앙 · ${balance.count}대 / 실측 ${formatDeckNumber(balance.totalWeightKg)} kg`"
+              />
+              <MomentOffsetChart
+                axis="종방향"
+                negative-direction="선수"
+                positive-direction="선미"
+                reference-label="주차 구역 중앙"
+                :offset-m="balance.longitudinalOffsetM"
+                :moment-kg-m="balance.longitudinalKgM"
+                :min-m="balance.physicalRange.longitudinal.minM"
+                :max-m="balance.physicalRange.longitudinal.maxM"
+                :auxiliary-offset-m="(dimensions.deckLengthMm / 2 - balance.reference.reference_z_mm) / 1000"
+                auxiliary-label="갑판 중앙"
+                :auxiliary-coordinate-text="`Z ${formatDeckNumber(dimensions.deckLengthMm / 2)} mm`"
+                reverse-axis
+                :reference-text="`주차 구역 중앙 Z ${formatDeckNumber(balance.reference.reference_z_mm)} mm · ${balance.count}대 / 실측 ${formatDeckNumber(balance.totalWeightKg)} kg`"
+              />
+            </div>
+            <p class="vessel-detail-note">X는 좌현에서 우현으로 증가하며 API X=갑판 폭의 절반이 갑판 중앙입니다. Z는 선수에서 선미로 증가합니다. 갑판 중앙 눈금은 갑판 길이의 절반으로 계산한 기하학적 중앙이며 균형 목표나 안전 기준이 아닙니다. 그래프 양 끝은 layout_data 갑판 경계에 따른 갑판의 물리적 범위이며 안전 허용치를 뜻하지 않습니다.</p>
+          </div>
           <p v-if="selectedPlanCounts" class="vessel-detail-note">
             선택 배치안 집계 · 입력 {{ selectedPlanCounts.input ?? '—' }}대 ·
             배치 {{ selectedPlanCounts.placed ?? '—' }}대 · 미배치 {{ selectedPlanCounts.unplaced ?? '—' }}대
