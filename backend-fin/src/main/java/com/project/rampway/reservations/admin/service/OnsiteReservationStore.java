@@ -200,10 +200,13 @@ public class OnsiteReservationStore {
         r.setExpiresAt(free ? null : expires);
         if (free) r.setConfirmedAt(Instant.now().truncatedTo(MICROS));
         r.setBookingChannel("ONSITE");
+        // 공통 관리자 접수도 기존 채널을 재사용한다. 접수자 ID와 당시 역할로 추적하며 새 테이블은 만들지 않는다.
         r.setCreatedBy(actor);
         r.setOnsiteRequest(json.persist(request));
         var snapshot = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
         snapshot.put("totalAmount", priced.quote().totalAmount());
+        snapshot.put("createdByRole", members.findById(actor).orElseThrow().getRole().name());
+        // 역할은 접수 당시 스냅샷이다. 이후 접근 권한 판정은 이 값 대신 현재 역할·배정을 조회한다.
         var passengerLines = snapshot.putArray("passengers");
         for (var item : priced.passengers()) passengerLines.addObject().put("fareId", item.input().fareId())
                 .put("category", item.input().passengerType()).put("amount", item.amount());

@@ -72,7 +72,6 @@ public class SecurityConfig {
                         paths.matcher("/api/voyage-stops/{id}/placement-input"),
                         paths.matcher("/api/voyage-stops/{id}/placement-scene"),
                         paths.matcher("/api/voyage-stops/{id}/placement-plans"),
-                        paths.matcher("/api/voyage-stops/{id}/placement-diagnostics"),
                         paths.matcher("/api/voyage-stops/{id}/placement-jobs")))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -137,8 +136,8 @@ public class SecurityConfig {
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         .requestMatchers(HttpMethod.PATCH, "/api/admin/inquiries/{id}/answer")
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
-                                        .requestMatchers(HttpMethod.POST, "/api/admin/reservations/vehicle-lookup")
-                                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/reservations/vehicle-lookup", "/api/admin/vehicle-reservations/vehicle-lookup")
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN", "FIELD_MANAGER", "VESSEL_MANAGER")
                                         // 사이트 관리자도 예약 목록과 상세 정보를 조회한다.
                                         .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/reservations", "/api/admin/reservations/{id}")
@@ -172,8 +171,9 @@ public class SecurityConfig {
                                         .requestMatchers("/api/admin/dashboard/**")
                                         .hasAnyRole(
                                                 "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
-                                        .requestMatchers("/api/admin/onsite-reservations/**")
-                                        .hasRole("FIELD_MANAGER")
+                                        .requestMatchers("/api/admin/onsite-reservations/**", "/api/admin/vehicle-reservations/**")
+                                        // 역할 허용은 진입 조건이며 기항지/선박 범위는 예약·결제 서비스에서 재검사한다.
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN", "FIELD_MANAGER", "VESSEL_MANAGER")
                                         .requestMatchers(
                                                 "/api/admin/voyages/{id}/operations",
                                                 "/api/placement-plans/**",
@@ -503,7 +503,6 @@ public class SecurityConfig {
                                 "/api/placement-plans/{id}/reject",
                                 "/api/reservation-vehicles/{id}/actual-positions",
                                 "/api/voyage-stops/{id}/placement-jobs",
-                                "/api/voyage-stops/{id}/placement-diagnostics",
                                 "/api/placement-plans/{id}/validate",
                                 "/api/placement-jobs/{id}/cancel")
                         .hasRole("VESSEL_MANAGER")

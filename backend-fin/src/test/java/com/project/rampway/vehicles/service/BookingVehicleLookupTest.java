@@ -83,7 +83,7 @@ class BookingVehicleLookupTest {
         when(members.findById(7L)).thenReturn(Optional.of(admin));
         var vehicle=new Vehicle(99L,"test001",model(null),false);
         when(vehicles.findForAdminBooking(eq("TEST001"),any())).thenReturn(List.of(vehicle));
-        var result=new VehicleService(vehicles,models,members,new BookingVehicleLookupProperties(List.of()))
+        var result=new VehicleService(vehicles,models,members,new BookingVehicleLookupProperties(List.of()), mock(com.project.rampway.members.admin.service.AdminScopeService.class))
                 .lookupForAdminBooking(7L,new VehicleDtos.Lookup(" test-001 "));
         assertTrue(result.matched());assertEquals("TEST001",result.plateNumber());
         assertEquals(5L,result.vehicleModelId());assertNull(result.fareClassCode());assertNull(result.maxWeightKg());
@@ -98,7 +98,7 @@ class BookingVehicleLookupTest {
         when(members.findById(7L)).thenReturn(Optional.of(admin));
         when(vehicles.findForAdminBooking(eq("TEST001"),any())).thenReturn(List.of());
         var service=new VehicleService(vehicles,models,members,new BookingVehicleLookupProperties(List.of(
-                new BookingVehicleLookupProperties.ApprovedVehicle("TEST001",1L))));
+                new BookingVehicleLookupProperties.ApprovedVehicle("TEST001",1L))), mock(com.project.rampway.members.admin.service.AdminScopeService.class));
         assertFalse(service.lookupForAdminBooking(7L,
                 new VehicleDtos.Lookup("test001")).matched());
         verifyNoInteractions(models);
@@ -107,7 +107,7 @@ class BookingVehicleLookupTest {
     @Test
     void adminLookupRejectsCustomerAndRevokedAdministrator() {
         var members=mock(MemberRepository.class);
-        var service=new VehicleService(vehicles,models,members,new BookingVehicleLookupProperties(List.of()));
+        var service=new VehicleService(vehicles,models,members,new BookingVehicleLookupProperties(List.of()), mock(com.project.rampway.members.admin.service.AdminScopeService.class));
         assertThrows(com.project.rampway.common.exception.ApiException.class,()->service.lookupForAdminBooking(
                 0L,new VehicleDtos.Lookup("TEST001")));
         var revoked=mock(com.project.rampway.members.entity.Member.class);
@@ -124,7 +124,7 @@ class BookingVehicleLookupTest {
         var admin=mock(com.project.rampway.members.entity.Member.class);
         when(admin.getRole()).thenReturn(Role.ADMIN);when(admin.getStatus()).thenReturn("ACTIVE");
         when(members.findById(7L)).thenReturn(Optional.of(admin));
-        var service=new VehicleService(vehicles,models,members,new BookingVehicleLookupProperties(List.of()));
+        var service=new VehicleService(vehicles,models,members,new BookingVehicleLookupProperties(List.of()), mock(com.project.rampway.members.admin.service.AdminScopeService.class));
         long actor=7L;
         var vehicle=mock(Vehicle.class);
         when(vehicles.findForAdminBooking(eq("TEST001"),any())).thenReturn(List.of(vehicle));
@@ -141,7 +141,7 @@ class BookingVehicleLookupTest {
     void adminControllerAcceptsTestPlateAndReturnsNoStoreResponse() throws Exception {
         var service=mock(VehicleService.class);
         long actor=7L;
-        when(service.lookupForAdminBooking(eq(actor),any())).thenReturn(new VehicleDtos.AdminBookingVehicle(
+        when(service.lookupForAdminBooking(eq(actor),any(),isNull())).thenReturn(new VehicleDtos.AdminBookingVehicle(
                 true,9L,"TEST001",5L,"예제 모델","PASSENGER_CAR",4000,1800,1500,
                 java.math.BigDecimal.valueOf(1500),null,null));
         var controller=new com.project.rampway.reservations.admin.controller.AdminReservationController(
@@ -160,7 +160,7 @@ class BookingVehicleLookupTest {
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/admin/reservations/vehicle-lookup")
                     .principal(() -> "7").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"plateNumber\":\" \"}"))
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
-            verify(service,times(1)).lookupForAdminBooking(eq(actor),any());
+            verify(service,times(1)).lookupForAdminBooking(eq(actor),any(),isNull());
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
@@ -249,7 +249,7 @@ class BookingVehicleLookupTest {
 
     private VehicleService service(List<BookingVehicleLookupProperties.ApprovedVehicle> approved) {
         return new VehicleService(vehicles, models, mock(MemberRepository.class),
-                new BookingVehicleLookupProperties(approved));
+                new BookingVehicleLookupProperties(approved), mock(com.project.rampway.members.admin.service.AdminScopeService.class));
     }
 
     private VehicleModel model(String fareClass) {

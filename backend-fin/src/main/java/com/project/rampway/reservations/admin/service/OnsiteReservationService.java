@@ -23,7 +23,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.UUID;
 
-// 현장 예약 가능 여부를 확인하고 AI 배치 검증 후 운임·입력을 재확인하여 예약을 생성한다.
+// 현장·모든 관리자 역할의 접수를 공유한다. 범위 검사 → 운임/전체 차량 판정 → 잠금 후 재검사 → 저장 순서다.
+// 일반 고객의 온라인 예약 서비스와 분리하며, 관리자 접수의 기존 ONSITE 채널·마감 정책을 유지한다.
 @Service
 public class OnsiteReservationService {
     private final AdminScopeService scopes;
@@ -93,7 +94,7 @@ public class OnsiteReservationService {
                     if (existing != null) {
                         return existing;
                     }
-                    scopes.requireStop(actor, input.boardingStopId(), true);
+                    scopes.requireBookingStop(actor, input.boardingStopId());
                     reservations.lockVoyage(input.voyageId());
                     reservations.lockLayout(input.voyageId());
                     // lock=true는 온라인과 같은 구간 행을 용량 계산 전에 잠근다. 조회 때 남았던 자리를 재사용하지 않는다.
@@ -111,7 +112,8 @@ public class OnsiteReservationService {
     }
 
     private Reservation replay(long actor, String number, Booking input, JsonNode request) {
-        scopes.requireStop(actor, input.boardingStopId(), true);
+        // 이미 성공한 요청이어도 배정 종료·권한 회수 후에는 결과를 재사용할 수 없다.
+        scopes.requireBookingStop(actor, input.boardingStopId());
         return reservations
                 .existing(number, request)
                 .map(
@@ -131,10 +133,11 @@ public class OnsiteReservationService {
     }
 
     private Snapshot snapshot(long actor, Booking input) {
+        // 승선 기항지는 권한 확인용이며, 항차·승하선 관계와 허용 여부는 운임/구간 검사에서 추가 확인한다.
         if (input == null || input.boardingStopId() == null) {
             throw AdminRequestExceptionFactory.invalidRequest();
         }
-        scopes.requireStop(actor, input.boardingStopId(), true);
+        scopes.requireBookingStop(actor, input.boardingStopId());
         var priced = fares.price(input, false);
         var allocations = prepareVehicles(actor, input);
         return new Snapshot(priced.quote(), allocations == null ? reservations.placementInput(input, priced) : batches.engineInput(allocations),

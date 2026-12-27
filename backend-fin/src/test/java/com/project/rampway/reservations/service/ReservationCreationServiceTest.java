@@ -88,7 +88,7 @@ class ReservationCreationServiceTest {
     private final ReservationSpacePolicy spacePolicy = mock(ReservationSpacePolicy.class);
     private final ReservationCreationService service = new ReservationCreationService(members, stops, segments,
             reservations, passengers, reservationVehicles, new com.project.rampway.vehicles.service.VehicleService(mock(VehicleRepository.class), models, members,
-                    new com.project.rampway.vehicles.service.BookingVehicleLookupProperties(List.of())), verifier, availability, quotes,
+                    new com.project.rampway.vehicles.service.BookingVehicleLookupProperties(List.of()), mock(com.project.rampway.members.admin.service.AdminScopeService.class)), verifier, availability, quotes,
             new ReservationLoadProperties(BigDecimal.valueOf(75), null),
             mock(GuestSessions.class), mock(EntityManager.class), spacePolicy, mock(BatchVehicleBookingService.class), 15);
     private final SessionPrincipal user = new SessionPrincipal(9L, 1L, Role.USER, null, null, null);

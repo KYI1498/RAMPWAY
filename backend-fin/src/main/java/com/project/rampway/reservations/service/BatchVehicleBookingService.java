@@ -159,7 +159,15 @@ public class BatchVehicleBookingService {
             boolean complete = true;
             for (var id : input.path("batchVehicleIds")) complete &= placed.contains(id.asLong());
             if (!complete) continue;
-            var validation = input.deepCopy(); validation.set("placements", candidate.path("placements"));
+            // 추천 응답은 deckId, 공통 검증 요청은 plan.placements[].vesselDeckId를 사용한다.
+            // 같은 좌표와 순서를 그대로 넘겨 실제 엔진이 전체 후보를 재검증하도록 한다.
+            var validation = input.deepCopy();
+            var moves = candidate.path("placements").deepCopy();
+            for (var move : moves) {
+                if (move instanceof ObjectNode row && !row.hasNonNull("vesselDeckId") && row.hasNonNull("deckId"))
+                    row.set("vesselDeckId", row.get("deckId"));
+            }
+            validation.putObject("plan").set("placements", moves);
             if (engine.request("validate", validation).path("valid").asBoolean()) return candidate;
         }
         throw unavailable();

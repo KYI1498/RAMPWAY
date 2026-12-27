@@ -128,6 +128,11 @@ public class ReservationPaymentConfirmationService {
         toss.requireConfigured();
         boolean allowNewApproval = hasTime(target);
         var result = toss.confirm(request, retry || !allowNewApproval, allowNewApproval);
+        // 외부 응답 대기 중 배정/역할이 바뀌었을 수 있으므로 확정 직전에 다시 검사한다.
+        if (actor != null && actor.role() != com.project.rampway.security.Role.USER
+                && actor.role() != com.project.rampway.security.Role.GUEST) {
+            reservations.findForPayment(actor, target.payment().getReservationId(), true);
+        }
         return applyProviderResult(target, request, result);
     }
 
@@ -190,7 +195,7 @@ public class ReservationPaymentConfirmationService {
     private Target lockTarget(SessionPrincipal actor, Long id, PaymentDtos.Confirm request, boolean background) {
         Long reservationId = payments.findReservationId(id).orElseThrow(this::notFound);
         Reservation reservation = background ? reservations.lockForPaymentReconciliation(reservationId)
-                : reservations.findAuthorized(actor, reservationId, true);
+                : reservations.findForPayment(actor, reservationId, true);
         if (reservation.getRoundTripRootId() != null) throw ReservationPaymentService.notPayable();
         var legs = reservations.returnLeg(reservation, true).map(inbound -> List.of(reservation, inbound))
                 .orElseGet(() -> List.of(reservation));

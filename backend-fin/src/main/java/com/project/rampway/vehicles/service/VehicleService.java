@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class VehicleService {
 
+    private final com.project.rampway.members.admin.service.AdminScopeService bookingScopes;
     private final VehicleRepository vehicleRepository;
     private final VehicleModelRepository vehicleModelRepository;
     private final MemberRepository memberRepository;
@@ -39,8 +40,10 @@ public class VehicleService {
             VehicleRepository vehicleRepository,
             VehicleModelRepository vehicleModelRepository,
             MemberRepository memberRepository,
-            BookingVehicleLookupProperties lookupProperties
+            BookingVehicleLookupProperties lookupProperties,
+            com.project.rampway.members.admin.service.AdminScopeService bookingScopes
     ) {
+        this.bookingScopes = bookingScopes;
         this.vehicleRepository = vehicleRepository;
         this.vehicleModelRepository = vehicleModelRepository;
         this.memberRepository = memberRepository;
@@ -93,13 +96,21 @@ public class VehicleService {
 
     // 관리자 예약용 차량 마스터 조회. 고객용 소유권 조회와 승인 번호판 설정을 사용하지 않는다.
     public VehicleDtos.AdminBookingVehicle lookupForAdminBooking(long actor, VehicleDtos.Lookup request) {
+        return lookupForAdminBooking(actor, request, null);
+    }
+
+    public VehicleDtos.AdminBookingVehicle lookupForAdminBooking(long actor, VehicleDtos.Lookup request, Long boardingStopId) {
+        // ADMIN/SUPER_ADMIN은 전체, FIELD_MANAGER/VESSEL_MANAGER는 선택 기항지의 활성 배정을 확인한다.
+        // 차량 소유자의 회원 권한을 관리자 예약자에게 넘기거나 도서민 자격을 부여하지 않는다.
         if (actor <= 0) throw ApiException.forbidden();
         memberRepository.findById(actor)
                 .filter(m -> "ACTIVE".equals(m.getStatus()) && m.getDeletedAt() == null
-                        && (m.getRole() == Role.ADMIN || m.getRole() == Role.SUPER_ADMIN))
+                    && java.util.Set.of(Role.ADMIN, Role.SUPER_ADMIN, Role.FIELD_MANAGER, Role.VESSEL_MANAGER).contains(m.getRole()))
                 .orElseThrow(ApiException::forbidden);
+        bookingScopes.requireBookingLookup(actor, boardingStopId);
         String plate = normalizePlate(request.plateNumber());
         var matches = vehicleRepository.findForAdminBooking(plate, PageRequest.of(0, 2));
+        // 최대 두 건만 조회해 미등록과 중복 등록을 구분한다. 중복 번호판에서 임의 차량을 고르지 않는다.
         if (matches.isEmpty()) return VehicleDtos.AdminBookingVehicle.unmatched();
         if (matches.size() > 1) throw new AdminRequestException(
                 HttpStatus.CONFLICT, "VEHICLE_PLATE_AMBIGUOUS",
@@ -109,6 +120,7 @@ public class VehicleService {
         if (model == null) throw new AdminRequestException(
                 HttpStatus.CONFLICT, "VEHICLE_MODEL_NOT_LINKED",
                 "차량은 등록되어 있지만 모델이 연결되지 않았습니다. 차량 마스터를 확인해 주세요.");
+        // matched는 차량·모델 연결 성공이다. maxWeightKg가 비어 있으면 이후 예약 검사는 계속 거절된다.
         return new VehicleDtos.AdminBookingVehicle(true, vehicle.getId(), plate, model.getId(), model.getModelName(),
                 vehicle.getVehicleType(), vehicle.getLengthMm(), vehicle.getWidthMm(), vehicle.getHeightMm(),
                 vehicle.getCurbWeightKg(), model.getMaxWeightKg(), model.getFareClassCode());

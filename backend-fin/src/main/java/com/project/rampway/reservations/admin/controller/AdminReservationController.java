@@ -65,11 +65,14 @@ public class AdminReservationController {
     public ResponseEntity<Map<String, Object>> reservation(@PathVariable @Positive long id) {
         return noStore(reservations.reservation(id));
     }
-    // 기존 관리자 인증의 회원 ID로 차량 마스터를 조회한다.
-    @PostMapping("/reservations/vehicle-lookup")
+    // 기존 경로와 관리자 공통 경로는 같은 JSON 계약과 범위 검사를 사용한다.
+    // 현장·선박 관리자는 query의 boardingStopId가 필수다. 일반·최고관리자는 생략 가능하다.
+    // 본문의 plateNumber로 조회하며 예약 저장·금액 계산·자리 확보는 하지 않는다.
+    @PostMapping({"/reservations/vehicle-lookup", "/vehicle-reservations/vehicle-lookup"})
     public ResponseEntity<VehicleDtos.AdminBookingVehicle> vehicleLookup(
             Principal actor,
-            @Valid @RequestBody VehicleDtos.Lookup input) {
-        return noStore(vehicles.lookupForAdminBooking(Long.parseLong(actor.getName()), input));
+            @Valid @RequestBody VehicleDtos.Lookup input,
+            @RequestParam(required = false) @Positive Long boardingStopId) {
+        return noStore(vehicles.lookupForAdminBooking(Long.parseLong(actor.getName()), input, boardingStopId));
     }
 }

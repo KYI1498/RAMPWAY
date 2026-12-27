@@ -60,6 +60,9 @@ rampway:
       approved-vehicles:
         - plate-number: TEST001
           vehicle-model-id: 1
+        # FINAL SQL의 가상 테스트 모델. 실제 차량 13종의 미입력 최대중량은 계속 차단한다.
+        - plate-number: DEMO20261229
+          vehicle-model-id: 18
   reservations:
     load:
       passenger-weight-kg: ${RAMPWAY_PASSENGER_WEIGHT_KG:70}
@@ -81,7 +84,7 @@ rampway:
   # 관리자 백엔드에서 저장한 첨부파일을 읽는 공유 디렉터리다.
   attachments:
     storage-root: ${RAMPWAY_ATTACHMENTS_ROOT:uploads}
-  # 토스 서버 인증 키는 환경변수로만 주입한다.
+  # 사용자·관리자 승인과 환불이 공유하는 토스 서버 키다. TOSS_PAYMENTS_SECRET_KEY 한 곳에서 주입한다.
   payments:
     toss-secret-key: ${TOSS_PAYMENTS_SECRET_KEY:}
   ferry-route:

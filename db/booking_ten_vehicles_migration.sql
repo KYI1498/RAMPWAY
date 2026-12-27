@@ -58,20 +58,12 @@ DROP TRIGGER IF EXISTS reservation_vehicle_00_model_snapshot ON public.reservati
 CREATE TRIGGER reservation_vehicle_00_model_snapshot BEFORE INSERT OR UPDATE OF vehicle_model_id ON public.reservation_vehicles
 FOR EACH ROW EXECUTE FUNCTION public.snapshot_booking_vehicle_model();
 
-CREATE OR REPLACE FUNCTION public.enforce_booking_vehicle_count() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    -- Same parent row serializes concurrent inserts into a reservation.
-    PERFORM id FROM public.reservations WHERE id IN (NEW.reservation_id,
-        CASE WHEN TG_OP = 'UPDATE' THEN OLD.reservation_id ELSE NEW.reservation_id END) ORDER BY id FOR UPDATE;
-    IF (SELECT count(*) FROM public.reservation_vehicles WHERE reservation_id = NEW.reservation_id AND id <> NEW.id) >= 10 THEN
-        RAISE EXCEPTION 'A reservation allows at most 10 vehicles' USING ERRCODE = '23514', CONSTRAINT = 'booking_vehicle_count_limit';
-    END IF;
-    RETURN NEW;
-END;
-$$;
+-- No fixed per-reservation or vehicle-group count caps. Vessel capacity checks remain in services/engine.
 DROP TRIGGER IF EXISTS reservation_vehicle_count_limit ON public.reservation_vehicles;
-CREATE TRIGGER reservation_vehicle_count_limit BEFORE INSERT OR UPDATE OF reservation_id ON public.reservation_vehicles
-FOR EACH ROW EXECUTE FUNCTION public.enforce_booking_vehicle_count();
+DROP FUNCTION IF EXISTS public.enforce_booking_vehicle_count();
+CREATE OR REPLACE FUNCTION public.booking_vehicle_group_limit_reached(candidate text, medium_count bigint,
+    large_count bigint, mixer_count bigint, tanker_count bigint) RETURNS boolean
+LANGUAGE sql IMMUTABLE AS $$ SELECT FALSE; $$;
 
 CREATE OR REPLACE FUNCTION public.enforce_booking_large_vehicle_limit() RETURNS trigger
     LANGUAGE plpgsql
@@ -179,4 +171,25 @@ DROP TRIGGER IF EXISTS reservation_vehicle_placement_revision ON public.reservat
 CREATE TRIGGER reservation_vehicle_placement_revision AFTER INSERT OR DELETE OR UPDATE OF status, actual_weight_kg,
     actual_position, allocated_space_pool, length_mm, width_mm, height_mm, weight_kg, vehicle_model_id
 ON public.reservation_vehicles FOR EACH ROW EXECUTE FUNCTION public.bump_booking_placement_revision();
+-- All administrator booking APIs reuse ONSITE and created_by. No new tables/channels.
+-- Keep the booking scope at INSERT even if an alternate writer bypasses the service.
+CREATE OR REPLACE FUNCTION public.guard_admin_booking_scope() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE actor_role text;
+BEGIN
+    IF NEW.booking_channel <> 'ONSITE' THEN RETURN NEW; END IF;
+    SELECT role INTO actor_role FROM public.members WHERE id=NEW.created_by AND status='ACTIVE' AND deleted_at IS NULL;
+    IF actor_role IN ('ADMIN','SUPER_ADMIN') THEN RETURN NEW; END IF;
+    IF actor_role='FIELD_MANAGER' AND EXISTS (SELECT 1 FROM public.stop_assignments
+        WHERE member_id=NEW.created_by AND voyage_stop_id=NEW.boarding_stop_id AND ended_at IS NULL) THEN RETURN NEW; END IF;
+    IF actor_role='VESSEL_MANAGER' AND EXISTS (SELECT 1 FROM public.vessel_assignments a
+        JOIN public.voyages v ON v.vessel_id=a.vessel_id WHERE a.member_id=NEW.created_by
+        AND a.ended_at IS NULL AND v.id=NEW.voyage_id) THEN RETURN NEW; END IF;
+    RAISE EXCEPTION 'Administrator booking scope is not assigned' USING ERRCODE='23514';
+END;
+$$;
+DROP TRIGGER IF EXISTS reservation_admin_booking_scope ON public.reservations;
+CREATE TRIGGER reservation_admin_booking_scope BEFORE INSERT ON public.reservations
+FOR EACH ROW EXECUTE FUNCTION public.guard_admin_booking_scope();
+COMMENT ON COLUMN public.reservations.created_by IS 'Administrator who accepted the booking; role snapshot in fare_snapshot.createdByRole';
+
 COMMIT;
