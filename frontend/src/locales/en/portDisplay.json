@@ -1,0 +1,20 @@
+{
+  "portDisplay": {
+    "title": "Sailing information",
+    "arrival": "Scheduled arrival",
+    "next": "Next scheduled port",
+    "nextArrival": "Scheduled arrival at next port",
+    "calls": "Vehicle boarding calls",
+    "notLinked": "Boarding calls not connected",
+    "fullscreen": "Full screen",
+    "fullscreenError": "Full screen unavailable.",
+    "status": {
+      "SCHEDULED": "Scheduled",
+      "BOARDING": "Boarding",
+      "SAILING": "Sailing",
+      "CANCELLED": "Cancelled",
+      "COMPLETED": "Completed",
+      "UNKNOWN": "Status unavailable"
+    }
+  }
+}

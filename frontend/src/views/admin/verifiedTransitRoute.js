@@ -1,3 +1,4 @@
+// 1. 화면 · verifiedTransitRoute
 export function verifiedTransitRoute({ proof, plan, vehicleId, action, stopOrder, dimensions }) {
   if (!plan || !plan.routeProofCurrent || !plan.animationEligible
     || !proof?.animationEligible || proof.planId !== plan.id

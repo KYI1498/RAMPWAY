@@ -1,0 +1,20 @@
+{
+  "portDisplay": {
+    "title": "運航案内",
+    "arrival": "到着予定",
+    "next": "次の寄港地",
+    "nextArrival": "次の寄港地到着予定",
+    "calls": "車両乗船案内",
+    "notLinked": "乗船案内未連携",
+    "fullscreen": "全画面",
+    "fullscreenError": "全画面を利用できません。",
+    "status": {
+      "SCHEDULED": "出港予定",
+      "BOARDING": "乗船中",
+      "SAILING": "運航中",
+      "CANCELLED": "欠航",
+      "COMPLETED": "運航終了",
+      "UNKNOWN": "運航状況不明"
+    }
+  }
+}

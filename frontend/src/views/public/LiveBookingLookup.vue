@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · LiveBookingLookup
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -343,6 +344,9 @@ function submitRefund() {
       </section>
       <section v-if="detail" class="booking-card">
         <h2>{{ detail.reservationNumber }}</h2>
+        <RouterLink class="auth-outline" :to="{ name: 'personal-boarding', params: { reservationId: detail.id } }">
+          {{ t('personalBoarding.open') }}
+        </RouterLink>
         <p>{{ routeLabel(detail) }} · {{ dateLabel(detail) }}</p>
         <p>{{ t('booking.total') }} · {{ money(detail.totalAmount) }}</p>
         <dl class="booking-lookup-summary">

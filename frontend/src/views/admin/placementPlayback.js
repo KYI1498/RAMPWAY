@@ -1,3 +1,4 @@
+// 1. 화면 · placementPlayback
 import { normalizeVehicleSpec } from './vehicleModelDefinitions.js'
 
 // 시연은 조회된 배치의 복사본만 사용한다. 좌표와 제원을 재배정하지 않는다.

@@ -1,3 +1,4 @@
+// 1. 화면 · placementPreviewAdapter
 import { resolveSceneVisualModel } from './sceneVisualModel.js'
 import {
   getVehicleModelDefinition,

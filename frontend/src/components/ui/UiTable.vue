@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · UiTable
 defineProps({
   columns: { type: Array, required: true },
   rows: { type: Array, default: () => [] },

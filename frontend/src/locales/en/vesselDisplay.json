@@ -1,0 +1,9 @@
+{
+  "vesselDisplay": {
+    "title": "Onboard sailing information",
+    "current": "Current port",
+    "alighting": "Disembarkation",
+    "instruction": "Follow crew instructions when disembarking.",
+    "notLinked": "Vehicle disembarkation calls not connected"
+  }
+}

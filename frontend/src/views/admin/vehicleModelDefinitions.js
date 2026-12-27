@@ -1,3 +1,4 @@
+// 1. 화면 · vehicleModelDefinitions
 // RAMPWAY 차량 3D 모델 정의
 // 차량 29종의 외형 구성, DB 모델 매핑 및 차량 제원 변환을 관리한다.
 // 실제 Three.js 객체 생성은 vehicleFactory.js에서 담당한다.

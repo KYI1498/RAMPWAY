@@ -1,3 +1,4 @@
+// 1. 선박 장면과 배치 관리 API 연결
 import { http } from './http'
 import { useAdminAuthStore } from '../stores/adminAuth'
 
@@ -28,10 +29,12 @@ export const markVehicleNoShow = (id, voyageStopId, key) => http.patch(
   `/reservation-vehicles/${id}/no-show`, { voyageStopId },
   { headers: { ...headers(), 'Idempotency-Key': key } })
 export const getVesselPlacementJobStatus = (id, signal) => get(`/placement-jobs/${id}`, signal)
+export const getVesselPlacementGenerationProgress = (id, signal) => get(`/placement-jobs/${id}/progress`, signal)
+export const getActiveVesselPlacementGeneration = (stop, signal) => get(`/voyage-stops/${stop}/placement-generation`, signal)
 export const getVesselPlacementJobResult = (id, signal) => get(`/placement-jobs/${id}/result`, signal)
 export async function createVesselPlacementJob(id, signal, mode = 'FINAL') {
-  return (await http.post(`/voyage-stops/${id}/placement-jobs`, null, {
-    signal, timeout: 180000, params: { mode, async: false }, headers: headers(),
+  return (await http.post(`/voyage-stops/${id}/placement-generation`, null, {
+    signal, timeout: 30000, params: { mode }, headers: headers(),
   })).data
 }
 export async function diagnoseVesselPlacement(id, mode = 'FINAL') {

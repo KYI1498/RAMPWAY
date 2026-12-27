@@ -1,3 +1,4 @@
+// 1. 화면 · vehicleWeightColor
 export const WEIGHT_STYLES = Object.freeze([
   Object.freeze({
     minKg: 0,

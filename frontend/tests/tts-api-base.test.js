@@ -5,7 +5,8 @@ import { boardingAnnouncementText, spokenVehiclePlate, ttsApiBase } from '../src
 test('TTS uses the AI origin unless explicitly overridden', () => {
   assert.equal(ttsApiBase({ VITE_AI_API_BASE_URL: 'http://ai:8001/' }), 'http://ai:8001')
   assert.equal(ttsApiBase({ VITE_AI_API_BASE_URL: 'http://ai', VITE_TTS_API_BASE_URL: 'http://voice/' }), 'http://voice')
-  assert.equal(ttsApiBase({}), 'http://localhost:8001')
+  assert.equal(ttsApiBase({ DEV: true }), 'http://localhost:8001')
+  assert.equal(ttsApiBase({}), '')
 })
 
 test('vehicle plate digits are read individually in Korean', () => {

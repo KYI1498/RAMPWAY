@@ -1,3 +1,4 @@
+// 1. 화면 · placementInputComparison
 const comparedFields = [
   'reservationId', 'status', 'checkedInAt', 'actualWeightKg', 'weightKg',
   'boardingStopOrder', 'alightingStopOrder', 'yardState', 'vehicleModelId',

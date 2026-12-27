@@ -1,3 +1,4 @@
+// 1. 화면 · vesselLoadingPreviewData
 import { DB_VEHICLE_CATALOG_SNAPSHOT, getDemoVehicleModelKey } from './vehicleDbCatalog.js'
 import { getVehicleModelDefinition } from './vehicleModelDefinitions.js'
 import { createEqualLoadingZones } from './vesselPlacement.js'

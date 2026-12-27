@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · BoardingCallPanel
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { getBoardingCall, callBoarding, listBoardingAlerts, decideBoarding } from '../../services/boardingCalls'
 import { createBoardingPoller } from './boardingPoller.js'

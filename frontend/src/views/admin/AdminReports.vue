@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · AdminReports
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { computed, onMounted, ref } from 'vue'
 import { adminError } from '../../services/adminData'

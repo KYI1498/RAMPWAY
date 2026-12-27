@@ -1,14 +1,13 @@
-import sys,unittest,importlib.util
+import sys,unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import numpy as np
 root=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(root));sys.path.insert(0,str(root/'plate_quality_review'))
+sys.path.insert(0,str(root))
 import camera_runtime as app
-import run_quality_review as runner
-from plate_quality_review import FrameTracker,QualityConfig,assess_quality
-from rampway_review import RampwayReview
+from camera_runtime import FrameTracker,QualityConfig,assess_quality,RampwayReview
+runner = app
 class QualityWebTests(unittest.TestCase):
  def test_dark_warning_while_ocr_still_runs(self):
   frame=np.zeros((100,240,3),np.uint8);det={'bbox':[20,20,180,70],'detection_confidence':.9,'polygon':None}

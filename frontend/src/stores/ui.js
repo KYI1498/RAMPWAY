@@ -1,3 +1,4 @@
+// 1. 공유 상태 · ui
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 

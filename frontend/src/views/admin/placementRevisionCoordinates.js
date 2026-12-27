@@ -1,3 +1,4 @@
+// 1. 화면 · placementRevisionCoordinates
 // DB 경계가 0부터 시작하거나 중심 기준 음수 좌표여도 같은 중심을 사용한다.
 export function deckCoordinateCenter(dimensions) {
   const points = dimensions.layout?.boundary

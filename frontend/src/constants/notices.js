@@ -1,3 +1,4 @@
+// 1. 공통 상수 · notices
 export const NOTICE_CATEGORIES = ['GENERAL', 'BOOKING', 'VOYAGE', 'VEHICLE', 'REFUND']
 
 export function noticeRoute(id) {

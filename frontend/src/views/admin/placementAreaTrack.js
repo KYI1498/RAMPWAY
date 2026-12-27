@@ -1,3 +1,4 @@
+// 1. 화면 · placementAreaTrack
 /** Original policy segments stay fixed. Released area remains inside its original segment. */
 export function placementAreaTrack(pools) {
   const amount = value => Math.max(0, Number(value) || 0)

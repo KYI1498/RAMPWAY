@@ -1,3 +1,4 @@
+/* 1. vessel 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트, 움직임, 입력과 접근성 */
 .rw-loading-header {
   display: flex;
   align-items: flex-end;

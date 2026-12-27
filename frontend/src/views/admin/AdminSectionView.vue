@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · AdminSectionView
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
@@ -47,7 +48,22 @@ async function loadSection(requestedPage = 0) {
   loading.value = true
   apiError.value = ''
   try {
-    if (postKind.value) postRows.value = (await adminList(postPath())).map(normalizePost)
+    if (postKind.value) {
+      // 게시물은 서버에서 검색과 상태 필터를 적용한 페이지 하나만 받는다.
+      const result = await adminRequest('get', postPath(), {
+        params: {
+          page: requestedPage,
+          size: postPageSize,
+          ...(appliedKeyword.value.trim() ? { keyword: appliedKeyword.value.trim() } : {}),
+          ...(status.value ? { status: ({ '초안': 'DRAFT', '게시 중': 'PUBLISHED', '공개': 'PUBLISHED', '비공개': 'HIDDEN' })[status.value] } : {}),
+        },
+      })
+      if (request !== sectionRequest) return
+      postRows.value = (result.content ?? []).map(normalizePost)
+      postPage.value = result.page ?? requestedPage
+      postPages.value = result.totalPages ?? 0
+      postTotal.value = result.totalElements ?? 0
+    }
     else if (props.section === 'inquiries') {
       const inquiryStatus = { '답변 완료': 'ANSWERED', '답변 대기': 'RECEIVED' }
       await inquiries.load(requestedPage, {
@@ -82,6 +98,8 @@ async function loadSection(requestedPage = 0) {
 
 const postPage = ref(0)
 const postPageSize = 10
+const postPages = ref(0)
+const postTotal = ref(0)
 const postDraft = ref(null)
 const attachmentFile = ref(null)
 const attachmentError = ref('')
@@ -147,7 +165,9 @@ const tabs = computed(() => {
   return []
 })
 const tab = computed(() => tabs.value.find(item => item.value === route.query.filter)?.value ?? '')
-const statusOptions = computed(() => [...new Set(page.value.rows.map(row => row.status))])
+const statusOptions = computed(() => postKind.value
+  ? (props.section === 'faq' ? ['공개', '비공개'] : ['초안', '게시 중', '비공개'])
+  : [...new Set(page.value.rows.map(row => row.status))])
 const categoryOptions = computed(() => [...new Set(page.value.rows.map(row => row.category).filter(Boolean))])
 const paymentOptions = computed(() => [...new Set(reservations.rows.map(row => row.payment))])
 const hasDates = computed(() => ['reservations', 'members'].includes(props.section))
@@ -182,40 +202,53 @@ const rows = computed(() => {
       if (payment.value && row.payment !== payment.value) return false
     }
     if (props.section === 'inquiries' && !tab.value && status.value && row.status !== status.value) return false
-    if (props.section !== 'inquiries' && status.value && (isRefunds.value ? row.refund : row.status) !== status.value) return false
-    if (category.value && row.category !== category.value) return false
+    if (!postKind.value && props.section !== 'inquiries' && status.value && (isRefunds.value ? row.refund : row.status) !== status.value) return false
+    if (!postKind.value && category.value && row.category !== category.value) return false
 
     const date = row.date.slice(0, 10).replaceAll('.', '-')
     if (startDate.value && date < startDate.value) return false
     if (endDate.value && date > endDate.value) return false
-    if (['inquiries', 'reservations'].includes(props.section)) return true
+    if (postKind.value || ['inquiries', 'reservations'].includes(props.section)) return true
     return [row.id, row.title, row.name, row.email, row.reservationNumber].some(value => value?.toLocaleLowerCase().includes(term))
   })
 })
-const totalPostPages = computed(() => Math.ceil(rows.value.length / postPageSize))
-const visibleRows = computed(() => postKind.value
-  ? rows.value.slice(postPage.value * postPageSize, (postPage.value + 1) * postPageSize)
-  : rows.value)
-watch([() => props.section, appliedKeyword, status, category], () => { postPage.value = 0 })
-watch(totalPostPages, count => { postPage.value = Math.min(postPage.value, Math.max(0, count - 1)) })
+const totalPostPages = computed(() => postPages.value)
+const visibleRows = computed(() => rows.value)
 const dropdownOptions = values => [{ label: '전체', value: '' }, ...values.map(value => ({ label: value, value }))]
 const selected = computed(() => visibleRows.value.find(row => row.id === selectedId.value) ?? visibleRows.value[0])
 const memberHistory = ref([])
 const historyError = ref('')
-watch([() => selected.value?.id, memberTab], async ([id, tab], _, onCleanup) => {
-  memberHistory.value = []
+const historyPage = ref(0)
+const historyPages = ref(0)
+
+async function loadMemberHistory(target = 0, signal) {
+  const id = selected.value?.id
+  const tab = memberTab.value
+  if (!id || tab === 'profile') return
   historyError.value = ''
-  if (props.section !== 'members' || !id || tab === 'profile') return
-  let active = true
-  onCleanup(() => { active = false })
   try {
-    const data = tab === 'reservations'
-      ? await adminList('/reservations', { memberId: id })
-      : (await adminList('/inquiries')).filter(row => String(row.memberId) === id)
-    if (active) memberHistory.value = data.map(row => ({
+    // 회원 ID를 서버에 전달해 해당 회원의 이력만 조회한다.
+    const result = await adminRequest('get', tab === 'reservations' ? '/reservations' : '/inquiries', {
+      signal, params: { memberId: id, page: target, size: 10 },
+    })
+    if (signal?.aborted || selected.value?.id !== id || memberTab.value !== tab) return
+    memberHistory.value = (result.content ?? []).map(row => ({
       id: String(row.id), title: row.title ?? row.reservationNumber, status: row.status,
     }))
-  } catch (e) { if (active) historyError.value = adminError(e) }
+    historyPage.value = result.page ?? target
+    historyPages.value = result.totalPages ?? 0
+  } catch (e) { if (!signal?.aborted) historyError.value = adminError(e) }
+}
+
+watch([() => selected.value?.id, memberTab], ([id, tab], _, onCleanup) => {
+  memberHistory.value = []
+  historyError.value = ''
+  historyPage.value = 0
+  historyPages.value = 0
+  if (props.section !== 'members' || !id || tab === 'profile') return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  void loadMemberHistory(0, controller.signal)
 })
 const detailFields = computed(() => {
   if (isRefunds.value) return [['paymentId', '결제 번호'], ['amount', '취소 금액'], ['fee', '수수료'], ['refundAmount', '환불 금액'], ['refund', '환불 상태']]
@@ -275,6 +308,7 @@ function pending(label) {
   feedback.value = label + ' 기능은 서버 연동 준비 중이에요.'
 }
 
+// 2. 회원 상태 열기
 async function openMemberStatus(row) {
   memberStatusTarget.value = { id: row.id, name: row.name, next: row.status === '정지' ? '정상' : '정지' }
   memberStatusError.value = ''
@@ -431,10 +465,33 @@ async function loadSelectedDetail(id) {
   } catch (e) { if (sequence === detailRequest.value) feedback.value = adminError(e) }
 }
 watch(() => selected.value?.id, loadSelectedDetail, { immediate: true })
-function exportCsv() {
-  downloadAdminCsv('rampway-' + props.section, columns.value, rows.value)
+async function exportCsv() {
+  if (!postKind.value) {
+    downloadAdminCsv('rampway-' + props.section, columns.value, rows.value)
+    return
+  }
+  // 전체 CSV 요청에서만 모든 게시물 페이지를 읽는다.
+  try {
+    const data = []
+    let page = 0
+    let pages = 1
+    while (page < pages) {
+      const result = await adminRequest('get', postPath(), {
+        params: {
+          page, size: 100,
+          ...(appliedKeyword.value.trim() ? { keyword: appliedKeyword.value.trim() } : {}),
+          ...(status.value ? { status: ({ '초안': 'DRAFT', '게시 중': 'PUBLISHED', '공개': 'PUBLISHED', '비공개': 'HIDDEN' })[status.value] } : {}),
+        },
+      })
+      data.push(...(result.content ?? []).map(normalizePost))
+      pages = result.totalPages ?? 0
+      page += 1
+    }
+    downloadAdminCsv('rampway-' + props.section, columns.value, data)
+  } catch (error) { feedback.value = adminError(error) }
 }
 
+// 3. 이력 열기
 function openHistory(row) {
   router.push({
     name: route.name,
@@ -463,7 +520,7 @@ watch(() => route.query.item, (id) => {
     <div class="admin-panel admin-filters" aria-label="검색 필터">
       <UiSearchBar v-model="keyword" class="admin-search" :placeholder="page.search"
           @search="appliedKeyword = keyword" />
-      <label v-if="categoryOptions.length">
+      <label v-if="!postKind && categoryOptions.length">
         분류
         <UiDropdown v-model="category" :label="category || '전체'" :options="dropdownOptions(categoryOptions)" />
       </label>
@@ -491,14 +548,14 @@ watch(() => route.query.item, (id) => {
         <VIcon icon="mdi-plus" size="18" /> {{ page.action }}
       </button>
     </div>
-    <p v-if="apiError" class="admin-panel admin-feedback" role="alert">{{ apiError }} <button class="admin-outline" @click="loadSection">다시 조회</button></p>
+    <p v-if="apiError" class="admin-panel admin-feedback" role="alert">{{ apiError }} <button class="admin-outline" @click="loadSection()">다시 조회</button></p>
     <p v-if="dateError" role="alert">종료일은 시작일과 같거나 이후여야 해요.</p>
     <p v-if="feedback" class="admin-panel admin-feedback" role="status">{{ feedback }}</p>
 
     <div class="admin-section-grid" :class="{ 'admin-with-detail': hasDetails && (selected || postDraft) }">
       <section class="admin-panel">
         <div class="admin-panel-heading">
-          <h2>{{ isRefunds ? '환불 목록' : page.title }} <small>{{ ['inquiries', 'reservations'].includes(section) ? serverPage.total.toLocaleString('ko-KR') : rows.length }}건</small></h2>
+          <h2>{{ isRefunds ? '환불 목록' : page.title }} <small>{{ ['inquiries', 'reservations'].includes(section) ? serverPage.total.toLocaleString('ko-KR') : postKind ? postTotal.toLocaleString('ko-KR') : rows.length }}건</small></h2>
           <button class="admin-outline" type="button" :disabled="loading || !rows.length" @click="exportCsv">CSV 다운로드</button>
         </div>
         <div class="admin-table-scroll">
@@ -549,7 +606,7 @@ watch(() => route.query.item, (id) => {
           :first="serverPage.page === 0 || loading" :last="serverPage.page + 1 >= serverPage.totalPages || loading"
           @change-page="loadSection" />
         <PaginationBar v-else-if="postKind && totalPostPages > 1" :page="postPage" :total-pages="totalPostPages"
-          :first="postPage === 0" :last="postPage >= totalPostPages - 1" @change-page="postPage = $event" />
+          :first="postPage === 0" :last="postPage >= totalPostPages - 1" @change-page="loadSection" />
       </section>
 
       <section v-if="hasDetails && selected && !postDraft" class="admin-panel admin-detail">
@@ -563,7 +620,7 @@ watch(() => route.query.item, (id) => {
           <template v-if="selected.answer && !editingAnswer">
             <h3>답변 내용</h3>
             <p class="admin-post-body">{{ selected.answer }}</p>
-            <p class="admin-detail-meta">등록된 답변 수정은 서버에서 아직 지원하지 않습니다.</p>
+            <button type="button" class="admin-outline" @click="openAnswerEditor">답변 수정</button>
           </template>
           <form v-else class="admin-answer" @submit.prevent="submitAnswer">
             <label>
@@ -640,6 +697,9 @@ watch(() => route.query.item, (id) => {
             </li>
           </ul>
           <p v-else>{{ historyError || '표시할 이력이 없어요.' }}</p>
+          <PaginationBar v-if="section === 'members' && memberTab !== 'profile' && historyPages > 1"
+            :page="historyPage" :total-pages="historyPages" :first="historyPage === 0"
+            :last="historyPage + 1 >= historyPages" @change-page="loadMemberHistory" />
           <button v-if="section === 'members'" type="button"
             :class="selected.status === '정지' ? 'admin-outline' : 'admin-outline admin-delete'"
             @click="openMemberStatus(selected)">

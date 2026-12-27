@@ -1,0 +1,9 @@
+{
+  "vesselDisplay": {
+    "title": "船内航运信息",
+    "current": "当前停靠港",
+    "alighting": "下船指引",
+    "instruction": "下船时请遵循工作人员的指引。",
+    "notLinked": "车辆下船呼叫信息尚未接入。"
+  }
+}

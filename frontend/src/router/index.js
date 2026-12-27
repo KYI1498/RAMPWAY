@@ -1,3 +1,4 @@
+// 1. 해당 폴더의 진입점 또는 공통 설정
 import { routeScrollPosition } from './scrollPosition.js'
 import { adminReturnTarget } from '../utils/adminNavigation'
 import { createRouter, createWebHistory } from 'vue-router'
@@ -21,6 +22,38 @@ async function requireAdmin(role, to) {
 export default createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    {
+      path: '/display',
+      name: 'display-select',
+      component: () => import('../views/display/DisplaySelectView.vue'),
+    },
+    {
+      path: '/display/port/:portId(\\d+)',
+      name: 'display-port',
+      component: () => import('../views/display/PortDisplayView.vue'),
+      meta: { displayBoard: true },
+    },
+    {
+      path: '/display/vessel/:vesselId(\\d+)',
+      name: 'display-vessel',
+      component: () => import('../views/display/VesselDisplayView.vue'),
+      meta: { displayBoard: true },
+    },
+    {
+      path: '/voyages/:voyageId(\\d+)/tracking',
+      name: 'voyage-tracking',
+      component: () => import('../views/display/VoyageTrackingView.vue'),
+    },
+    {
+      path: '/my/boarding/:reservationId(\\d+)',
+      name: 'personal-boarding',
+      component: () => import('../views/guidance/PersonalBoardingView.vue'),
+    },
+    {
+      path: '/my/boarding/:reservationId(\\d+)/deck',
+      name: 'personal-deck',
+      component: () => import('../views/guidance/PersonalDeckView.vue'),
+    },
     {
       path: '/admin',
       name: 'site-admin',

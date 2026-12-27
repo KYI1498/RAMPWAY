@@ -1,3 +1,4 @@
+// 1. 차종별 Three.js 차량 모델 생성과 정리
 
 import {
   Box3,
@@ -1467,7 +1468,8 @@ export function createVehicleModel(vehicle = {}, options = {}) {
   }
 
   const definition = resolveVehicleModel({
-    modelKey: Object.hasOwn(vehicle, 'visualModelKey') ? (typeof vehicle.visualModelKey === 'string' ? vehicle.visualModelKey.trim() : null)
+    modelKey: Object.hasOwn(vehicle, 'visualModelKey')
+      ? (typeof vehicle.visualModelKey === 'string' ? vehicle.visualModelKey.trim() : null)
       : isWhitelistCargoDisplay(vehicle) ? 'parcel_truck' : vehicle.modelKey,
     vehicleModelId: vehicle.vehicleModelId,
   });

@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · notices
 import { http } from './http'
 
 export async function getNotices(params, { demo, signal }) {

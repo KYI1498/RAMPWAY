@@ -1,3 +1,5 @@
+import { aiApiBase } from './aiEndpoints.js'
+// 1. 서버 요청 및 응답 · ttsService
 // 음성 서버를 별도로 지정하지 않으면 카메라와 같은 AI 서버를 사용한다.
 const KOREAN_DIGITS = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구']
 
@@ -14,14 +16,15 @@ export function boardingAnnouncementText(plate, reminder = false) {
 }
 
 export function ttsApiBase(env = import.meta.env ?? {}) {
-  return (env.VITE_TTS_API_BASE_URL || env.VITE_AI_API_BASE_URL || 'http://localhost:8001').replace(/\/+$/, '')
+  return (env.VITE_TTS_API_BASE_URL || aiApiBase(env)).replace(/\/+$/, '')
 }
 
-// 브라우저 음성을 기본으로 사용하고 설정된 음성 서버 장애 시에도 같은 문구를 읽는다.
+// 서버 음성을 우선 사용하고 연결 실패 시 브라우저 음성으로 안내한다.
 export class TtsService {
-  constructor({ socketUrl = '', onError = () => {} } = {}) {
+  constructor({ socketUrl = '', onError = () => {}, onState = () => {} } = {}) {
     this.socketUrl = socketUrl
     this.onError = onError
+    this.onState = onState
     this.queue = []
     this.muted = true
     this.running = false
@@ -39,9 +42,12 @@ export class TtsService {
     this.queue.push(text)
     void this.drain()
   }
-  enqueuePlate(plate, reminder = false) {
+  enqueuePlate(plate, reminder = false, entry = false) {
     if (this.muted || !plate) return
-    this.queue.push({ plate, reminder, text: boardingAnnouncementText(plate, reminder) })
+    const text = entry
+      ? `차량번호 ${spokenVehiclePlate(plate)} 님, ${reminder ? '다시 ' : ''}입장해 주세요.`
+      : boardingAnnouncementText(plate, reminder)
+    this.queue.push({ plate, reminder, entry, text })
     void this.drain()
   }
   async announce(item, generation) {
@@ -49,7 +55,7 @@ export class TtsService {
     if (!base || !item.plate) throw new Error('TTS endpoint unavailable')
     const response = await fetch(base.replace(/\/$/, '') + '/tts/announce', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ plate: item.plate, reminder: item.reminder }),
+      body: JSON.stringify({ plate: item.plate, reminder: item.reminder, entry: Boolean(item.entry) }),
       signal: AbortSignal.timeout(8000),
     })
     if (!response.ok) throw new Error('TTS request failed')
@@ -78,12 +84,21 @@ export class TtsService {
         const text = typeof item === 'string' ? item : item.text
         let played = false
         if (typeof item === 'object' && ttsApiBase() && (import.meta.env ?? {}).VITE_TTS_BROWSER_ONLY !== 'true') {
-          try { await this.announce(item, generation); played = true } catch { /* 브라우저 음성으로 재시도 */ }
+          try {
+            await this.announce(item, generation)
+            played = true
+            if (generation === this.generation) this.onState('server')
+          } catch {
+            if (generation === this.generation) this.onState('fallback')
+          }
         }
         if (!played && this.socketUrl) {
           try { await this.stream(text, generation); played = true } catch { /* 브라우저 음성으로 재시도 */ }
         }
-        if (!played && !this.muted && generation === this.generation) await this.speak(text)
+        if (!played && !this.muted && generation === this.generation) {
+          this.onState('browser')
+          await this.speak(text)
+        }
       }
     } finally {
       this.running = false

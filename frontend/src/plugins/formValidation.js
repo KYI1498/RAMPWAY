@@ -1,3 +1,4 @@
+// 1. 앱 설정 · formValidation
 import i18n from './i18n'
 
 const notices = new WeakMap()
@@ -44,6 +45,7 @@ function showError(field) {
   notice.message.textContent = messageFor(field)
 }
 
+// 2. 오류 초기화
 function clearError(field) {
   const notice = notices.get(field)
   if (!notice) return

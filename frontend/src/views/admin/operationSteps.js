@@ -1,3 +1,4 @@
+// 1. 화면 · operationSteps
 // Derive the next action from server state and the existing operation guards.
 export function operationSteps({ progress, stopId, stop, plan, rows, rampOpen, rampFinalized }) {
   if (!progress || !stop) return null

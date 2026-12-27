@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · kakaoMaps
 let sdk
 
 export function loadKakaoMaps(key) {

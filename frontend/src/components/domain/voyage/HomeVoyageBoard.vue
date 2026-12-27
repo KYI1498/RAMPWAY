@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · HomeVoyageBoard
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiTable from '../../ui/UiTable.vue'
@@ -32,6 +33,7 @@ function formatTime(value) {
   }).format(new Date(value))
 }
 
+// 2. 승선 불러오기
 async function loadBoard() {
   requestController?.abort()
   const current = requestController = new AbortController()

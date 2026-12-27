@@ -1,3 +1,4 @@
+// 1. 화면 · admin-pages
 export const adminPages = {
   // 1. 예약 목록
   reservations: {

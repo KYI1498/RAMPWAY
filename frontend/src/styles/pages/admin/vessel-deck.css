@@ -1,3 +1,4 @@
+/* 1. vessel-deck 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트, 움직임, 입력과 접근성 */
 .rw-deck-wrapper {
   display: flex;
   flex-direction: column;
@@ -532,3 +533,12 @@
   border-radius: 3px;
   border: 1px solid #cbd5e1;
 }
+.rw-swatch--light-blue { background: #bfdbfe; border-color: #93c5fd; }
+.rw-swatch--blue { background: #60a5fa; border-color: #3b82f6; }
+.rw-swatch--strong-blue { background: #2563eb; border-color: #1d4ed8; }
+.rw-swatch--dark-blue { background: #1d4ed8; border-color: #1e3a8a; }
+.rw-swatch--gray { background: #94a3b8; }
+.rw-swatch--white { background: #fff; border-color: #cbd5e1; }
+.rw-swatch--light-red { background: #fca5a5; border-color: #f87171; }
+.rw-swatch--red { background: #ef4444; border-color: #dc2626; }
+.rw-swatch--dark-red { background: #991b1b; border-color: #7f1d1d; }

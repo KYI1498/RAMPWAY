@@ -6,8 +6,52 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from plate_transformer_engine import PlateTransformer, PlateTransformerV4, PlateTransformerOCR
-from run_quality_review import TrOCRReader
+from camera_runtime import PlateTransformerOCR, TrOCRReader
+import torch.nn as nn
+
+
+def _make_conv(cin, cout, stride):
+    return nn.Sequential(nn.Conv2d(cin, cout, 3, stride, 1, bias=False), nn.BatchNorm2d(cout), nn.ReLU(inplace=True))
+
+
+class PlateTransformer(nn.Module):
+    def __init__(self, classes, dim, layers):
+        super().__init__()
+        self.cnn = nn.Sequential(
+            _make_conv(3, 32, (2, 2)), _make_conv(32, 64, (2, 2)),
+            _make_conv(64, 128, (2, 1)), _make_conv(128, 192, (2, 1)),
+            _make_conv(192, 256, (2, 1)), nn.Conv2d(256, dim, 1),
+        )
+        self.position = nn.Parameter(torch.zeros(1, 128, dim))
+        layer = nn.TransformerEncoderLayer(dim, 4, 4 * dim, dropout=.1, activation='gelu', batch_first=True)
+        self.encoder = nn.TransformerEncoder(layer, layers, enable_nested_tensor=False)
+        self.head = nn.Linear(dim, classes)
+
+    def forward(self, images):
+        x = self.cnn(images).flatten(2).transpose(1, 2)
+        return self.head(self.encoder(x + self.position))
+
+
+class PlateTransformerV4(nn.Module):
+    def __init__(self, classes, dim, layers, width=256, dropout=.15):
+        super().__init__()
+        self.time_steps = width // 4
+        self.cnn = nn.Sequential(
+            _make_conv(3, 32, (2, 2)), _make_conv(32, 64, (2, 2)),
+            _make_conv(64, 128, (2, 1)), _make_conv(128, 192, (2, 1)),
+            _make_conv(192, 256, (2, 1)), nn.Conv2d(256, dim, 1),
+        )
+        self.proj = nn.Sequential(nn.Linear(dim * 2, dim), nn.LayerNorm(dim))
+        self.position = nn.Parameter(torch.zeros(1, self.time_steps, dim))
+        layer = nn.TransformerEncoderLayer(dim, 4, 4 * dim, dropout=dropout, activation='gelu', batch_first=True)
+        self.encoder = nn.TransformerEncoder(layer, layers, enable_nested_tensor=False)
+        self.head = nn.Linear(dim, classes)
+
+    def forward(self, images):
+        f = self.cnn(images)
+        b, c, h, w = f.shape
+        x = self.proj(f.permute(0, 3, 1, 2).reshape(b, w, c * h))
+        return self.head(self.encoder(x + self.position[:, :w, :]))
 
 
 class LightReaderTests(unittest.TestCase):
@@ -43,7 +87,6 @@ class LightReaderTests(unittest.TestCase):
                     'layers': 1, 'arch': 'col_concat', 'width': 256, 'height': 64,
                     'preprocess': 'warp_letterbox', 'margin': .08}, path)
         reader = TrOCRReader(path, 'cpu')
-        self.assertIsInstance(reader.model, PlateTransformerV4)
         self.assertEqual(reader.model.position.shape[1], 64)
         self.assertEqual(reader.light_reader.preprocess, 'warp_letterbox')
         self.assertEqual(reader.crop_margin, .08)

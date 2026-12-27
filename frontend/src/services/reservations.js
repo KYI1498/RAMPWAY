@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · reservations
 import { http } from './http'
 
 const auth = token => ({ Authorization: `Bearer ${token}` })
@@ -11,6 +12,10 @@ export const listMyReservations = (token, page, signal) => read('/reservations',
 export const getReservation = (token, id, signal) => read(idPath(id), token, undefined, signal)
 export const listReservationPassengers = (token, id, page, signal) => read(idPath(id) + '/passengers', token, { page, size: 10 }, signal)
 export const listReservationVehicles = (token, id, page, signal) => read(idPath(id) + '/vehicles', token, { page, size: 10 }, signal)
+export const getVehicleDeckPosition = (token, id, vehicle, signal) =>
+  read(idPath(id) + '/vehicles/' + encodeURIComponent(vehicle) + '/deck-position', token, undefined, signal)
+export const getVehicleCallStatus = (token, id, vehicle, signal) =>
+  read(idPath(id) + '/vehicles/' + encodeURIComponent(vehicle) + '/call-status', token, undefined, signal)
 export const getGuestSession = (token, signal) => read('/auth/guest/session', token, undefined, signal)
 export const getGuestReservation = (token, signal) => read('/guest/reservations/me', token, undefined, signal)
 export async function lookupGuestReservation(reservationNumber) {
@@ -40,11 +45,13 @@ export async function endGuestSession(token) {
   await http.delete('/auth/guest/session', { headers: auth(token) })
 }
 
+// 2. 예약 취소
 export async function cancelReservation(token, id, reason) {
   const { data } = await http.post(idPath(id) + '/cancel', reason ? { reason } : {}, { headers: auth(token) })
   return data
 }
 
+// 3. 예약 순서 취소
 export async function cancelReservationOrder(token, orderNumber, key) {
   const path = '/reservations/orders/' + encodeURIComponent(orderNumber) + '/cancel'
   const { data } = await http.post(path, {}, {

@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · bookingPayment
 import { http } from './http'
 
 const clientKey = import.meta.env.VITE_TOSS_PAYMENTS_CLIENT_KEY
@@ -16,6 +17,7 @@ export function requireCheckoutConfig() {
   if (!/^(test|live)_(gck|ck)_/.test(clientKey ?? '')) throw new CheckoutError('paymentSetupMissing')
 }
 
+// 2. 예약 결제 시작
 export async function startBookingPayment(reservation, token, idempotencyKey) {
   requireCheckoutConfig()
   const { data } = await http.post(`/reservations/${reservation.id}/payments`, { paymentMethod: 'CARD' }, {

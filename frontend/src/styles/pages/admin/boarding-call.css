@@ -1,3 +1,4 @@
+/* 1. boarding-call 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트 */
 .boarding-display { display:flex; flex-wrap:wrap; align-items:center; gap:16px; background:#10233b; color:#fef08a; padding:20px; border-radius:10px; margin:12px 0; }
 .boarding-display strong { font-size:clamp(24px, 3vw, 42px); }
 .boarding-display span { font-size:18px; }

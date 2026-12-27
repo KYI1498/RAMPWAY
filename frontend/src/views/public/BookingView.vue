@@ -1,4 +1,5 @@
 <script setup>
+// 1. 운항 검색, 예약자 입력, 예약 및 결제 화면
 import { apiErrorMessage } from '../../services/http'
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -18,12 +19,15 @@ import {
   CheckoutError, checkoutReturnUrl, openTossCheckout, saveCheckout, startBookingPayment,
 } from '../../services/bookingPayment'
 import { useAuthStore } from '../../stores/auth'
+import { formatPhoneNumber, tripKey } from './bookingPresentation.js'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const demo = ref(false)
+// 일반 예약 DTO의 차량 목록 상한과 동일하다.
+const bookingVehicleLimit = 1
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' }).format()
 const portKeys = DESTINATIONS.map(({ key }) => key)
 const portCodeKeys = {
@@ -96,24 +100,8 @@ function portName(port) {
   return key ? t(`island.${key}`) : String(port ?? '—')
 }
 
-function formatPhoneNumber(value) {
-  const digits = String(value ?? '').replace(/\D/g, '').slice(0, 11)
-  if (digits.startsWith('02')) {
-    if (digits.length <= 2) return digits
-    if (digits.length <= 6) return `02-${digits.slice(2)}`
-    return `02-${digits.slice(2, -4)}-${digits.slice(-4)}`
-  }
-  if (digits.length <= 3) return digits
-  if (digits.length <= 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`
-  return `${digits.slice(0, 3)}-${digits.slice(3, -4)}-${digits.slice(-4)}`
-}
-
 function updateBookerPhone(event) {
   booker.phone = formatPhoneNumber(event.target.value)
-}
-
-function tripKey(trip) {
-  return `${trip.id}:${trip.boardingStopId}:${trip.alightingStopId}`
 }
 
 function tripCapacity(trip) {
@@ -132,6 +120,7 @@ function tripAvailabilityText(trip) {
   return t('booking.capacityAvailable')
 }
 
+// 1. 조회한 운항 구간별로 백엔드 수용량을 확인한다.
 async function refreshTripCapacities(legs, current) {
   const tripsToCheck = legs.flatMap(leg => leg.content ?? [])
   capacityByTrip.value = Object.fromEntries(tripsToCheck.map(trip => [tripKey(trip), { state: 'loading' }]))
@@ -180,6 +169,7 @@ function invalidateTrips() {
   surchargeLegs.value = []
 }
 
+// 2. 편도와 왕복의 검색 조건을 구성해 운항 API를 호출한다.
 async function searchTrips() {
   if (pending.value) return
   invalidateTrips()
@@ -257,6 +247,7 @@ function moveTo(next) {
   step.value = next
 }
 
+// 2. 상세 열기
 function openDetails() {
   if (trips.value.length === 2) {
     const [outbound, returning] = trips.value
@@ -288,6 +279,7 @@ function addPassenger() {
   status.value = ''
 }
 
+// 3. 여객 제거
 function removePassenger(index) {
   if (passengers.value.length <= 1) return
   passengers.value.splice(index, 1)
@@ -303,7 +295,7 @@ function removePassenger(index) {
 }
 
 function addVehicle() {
-  const maxVehicles = demo.value ? 4 : 1
+  const maxVehicles = bookingVehicleLimit
   if (vehicles.value.length >= maxVehicles) return
   vehicles.value.push({ plate: '', driver: representativePassengerIndex.value, rate: 0, match: null, fare: null, status: '' })
   filters.vehicleCount = vehicles.value.length
@@ -311,6 +303,7 @@ function addVehicle() {
   status.value = ''
 }
 
+// 4. 차량 제거
 function removeVehicle(index) {
   if (!vehicles.value[index]) return
   clearVehicle(vehicles.value[index])
@@ -320,6 +313,7 @@ function removeVehicle(index) {
   status.value = ''
 }
 
+// 5. 차량 초기화
 function clearVehicle(vehicle) {
   clearTimeout(lookupTimers.get(vehicle))
   lookupTimers.delete(vehicle)
@@ -341,6 +335,7 @@ watch(() => booker.phone, value => {
   if (formatted !== value) booker.phone = formatted
 }, { flush: 'sync' })
 
+// 3. 비회원 이메일 인증번호를 요청한다.
 async function sendGuestCode() {
   if (guestEmail.busy) return
   const email = booker.email.trim().toLowerCase()
@@ -371,6 +366,7 @@ async function sendGuestCode() {
   }
 }
 
+// 4. 인증 응답의 토큰과 이메일을 확인한 뒤 차량 조회를 이어 간다.
 async function verifyGuestCode() {
   if (guestEmail.busy) return
   const challenge = guestEmail.challenge
@@ -424,6 +420,7 @@ onBeforeUnmount(() => {
   lookupTimers.clear()
 })
 
+// 5. 번호판을 조회하고 이전 요청의 응답은 무시한다.
 async function lookupVehicle(vehicle) {
   clearVehicle(vehicle)
   const plate = vehicle.plate.replace(/[\s-]+/g, '').toUpperCase()
@@ -475,6 +472,7 @@ async function lookupVehicle(vehicle) {
   }
 }
 
+// 6. 조회된 차량과 운항 구간으로 백엔드 운임을 계산한다.
 async function priceVehicle(vehicle) {
   if (!vehicle.match) return
 
@@ -533,6 +531,7 @@ async function reviewBooking() {
 }
 
 // 견적 확인 버튼을 누른 시점의 입력을 예약 API의 편도 요청 DTO에 맞춰 전달한다.
+// 7. 인증 및 운임 확인 후 예약 API 응답을 결제 단계에 전달한다.
 async function createReservation() {
   if (demo.value || pending.value || created.value || reservationUncertain.value || !quote.value) return
   status.value = ''
@@ -595,6 +594,7 @@ async function createReservation() {
   }
 }
 
+// 8. 생성된 예약의 결제 요청을 시작한다.
 async function beginPayment() {
   if (!created.value || paymentPending.value) return
   status.value = ''
@@ -687,7 +687,7 @@ const buttonText = useButtonText()
             </label>
             <label class="auth-field">
               {{ t('booking.vehicleCount') }}
-              <input v-model.number="filters.vehicleCount" type="number" min="0" :max="demo ? 4 : 1" required @input="invalidateTrips" />
+              <input v-model.number="filters.vehicleCount" type="number" min="0" :max="bookingVehicleLimit" required @input="invalidateTrips" />
             </label>
             <button class="auth-primary" type="submit">{{ buttonText('searchBookings', 'booking.search') }}</button>
           </fieldset>
@@ -882,10 +882,10 @@ const buttonText = useButtonText()
             </p>
           </section>
           <div class="booking-collection-actions">
-            <button class="auth-outline" type="button" :disabled="vehicles.length >= (demo ? 4 : 1)" @click="addVehicle">
+            <button class="auth-outline" type="button" :disabled="vehicles.length >= bookingVehicleLimit" @click="addVehicle">
               {{ t('booking.addVehicle') }}
             </button>
-            <small>{{ t('booking.vehicleLimit', { count: demo ? 4 : 1 }) }}</small>
+            <small>{{ t('booking.vehicleLimit', { count: bookingVehicleLimit }) }}</small>
           </div>
           <div class="booking-actions">
             <button class="auth-outline" type="button" @click="moveTo(0)">{{ buttonText('back', 'auth.back') }}</button>

@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock
 import numpy as np
-from plate_quality_review import assess_quality, recognize_original, OcrConfig
+from camera_runtime import assess_quality, recognize_original, OcrConfig
 
 class OrdinaryOcrTests(unittest.TestCase):
     def test_ordinary_ocr_is_called_once(self):

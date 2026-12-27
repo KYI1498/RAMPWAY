@@ -1,3 +1,4 @@
+// 1. 회원 인증 상태 또는 인증 API 관리
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { http } from '../services/http'

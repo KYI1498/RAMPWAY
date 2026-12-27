@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · LivePlatePanel
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import PlateCropThumbnail from '../../components/domain/support/PlateCropThumbnail.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
@@ -26,6 +27,8 @@ const CAMERA_ACTIONS = [
 const props = defineProps({
   mode: { type: String, default: 'field' },
   voyageStopId: { type: Number, default: null },
+  voyageId: { type: Number, default: null },
+  portId: { type: Number, default: null },
   entryTools: Boolean,
 })
 
@@ -314,7 +317,14 @@ async function runCameraAction(path) {
     if (path === 'on') connectStream()
     if (path === 'off') disconnectStream()
 
-    const status = await cameraAction(requestedId, path)
+    const body = path === 'recognition/start' && props.portId && props.voyageId && props.voyageStopId
+      ? {
+          port_id: Number(props.portId),
+          voyage_id: Number(props.voyageId),
+          voyage_stop_id: Number(props.voyageStopId),
+        }
+      : undefined
+    const status = await cameraAction(requestedId, path, body)
     if (cameraId.value.trim() !== requestedId) return
 
     // 명령 이전 상태를 조회하던 응답이 최신 상태를 덮어쓰지 않게 한다.

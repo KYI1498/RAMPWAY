@@ -1,3 +1,4 @@
+// 1. 앱 설정 · i18n
 import { watch } from 'vue'
 import { createI18n } from 'vue-i18n'
 

@@ -1,3 +1,4 @@
+// 1. 재사용 상태 로직 · useDropdown
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
