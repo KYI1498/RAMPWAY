@@ -24,7 +24,7 @@ public class CustomerPlacementPreviewController {
     }
 
     /**
-     * 온라인 다중 차량: leg + 승객 수(passengers) + 차량 배열(vehicles, 최대 10대)을 전달한다.
+     * 온라인 다중 차량: leg + 승객 수(passengers) + 차량 배열(vehicles, 고정 대수 상한 없이 선박 잔여 용량 기준)을 전달한다.
      * 응답 previewId는 차량 전체에 대한 하나의 판정이며 10분 동안 유효하고 한 번만 사용한다.
      * 차량·운전자·승객 수·구간·인증 세션이 달라지면 같은 판정을 재사용하지 말고 다시 요청한다.
      * 여유 공간/차종 한도 초과는 HTTP 오류로도 반환되므로 available 값만 확인해서는 안 된다.

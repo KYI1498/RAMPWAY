@@ -82,7 +82,7 @@ public class BatchVehicleBookingService {
             List<ReservationDtos.VehicleInput> inputs, boolean onsite) {
         if (actor == null || leg == null || leg.voyageId() == null || leg.boardingStopId() == null
                 || leg.alightingStopId() == null || passengers < 1 || passengers > 100
-                || inputs == null || inputs.isEmpty() || inputs.size() > 10) throw invalid();
+                || inputs == null || inputs.isEmpty()) throw invalid();
         var resolved = new ArrayList<Vehicle>();
         var plates = new HashSet<String>();
         var drivers = new HashSet<Integer>();

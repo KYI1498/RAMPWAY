@@ -164,7 +164,7 @@ public class ReservationCreationService {
 
     // 잠긴 구간의 수용량·AI 판정·운임을 검증하며, 이 단계에서는 예약 행을 쓰지 않는다.
     private PreparedLeg prepare(SessionPrincipal actor, ReservationDtos.Create request, LegRoute route) {
-        if (request.vehicles() == null || request.vehicles().size() > 10) throw invalidInput();
+        if (request.vehicles() == null) throw invalidInput();
         // 기존 단일 차량 판정 계약을 유지하고 2~10대는 전체 차량에 묶인 batch previewId로 검증한다.
         if (request.vehicles().size() > 1) return prepareBatch(actor, request, route);
         BookingVehicle vehicle = request.vehicles().isEmpty() ? null : resolveVehicle(actor, request);

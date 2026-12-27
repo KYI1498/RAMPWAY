@@ -6,6 +6,24 @@ import com.project.rampway.stowage.v74.StowageEngine.Vehicle;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RootLayoutSearchTest {
+    @Test void elevenVehicleBookingHasACompleteReplayableLayout() {
+        var vehicles = new ArrayList<Vehicle>();
+        for (int i = 1; i <= 11; i++) vehicles.add(new Vehicle(i, VehicleType.MEDIUM, PriorityType.GENERAL,
+                4800, 1850, 1500, 2000, 0, 1));
+        var fixture = fixture(vehicles);
+        var result = RootLayoutSearch.search(fixture, LegPlanner.grid(3,4,24000,0), vehicles);
+        assertNotNull(result.schedule());
+        FreeSpaceVoyage.verifyReplay(fixture, result.schedule(), result.proof());
+        assertEquals(11, result.schedule().frames().getFirst().cars().size());
+    }
+
+    @Test void defaultPolicyAllowsGroupsBeyondFormerCountCaps() {
+        var vehicles = new ArrayList<Vehicle>();
+        for (int i=0; i<5; i++) vehicles.add(new Vehicle(i+1, VehicleType.BUS,
+                PriorityType.GENERAL,4000,1800,1500,2000,0,1));
+        assertTrue(LoadingGroupPolicy.DEFAULT.allows(vehicles));
+    }
+
     private static ReservationWitness.Fixture fixture(List<Vehicle> vehicles) {
         var visits=new ArrayList<MultiStopPlanner.Stop>();
         for(int i=0;i<=4;i++) {

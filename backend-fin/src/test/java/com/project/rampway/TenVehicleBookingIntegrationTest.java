@@ -165,9 +165,18 @@ class TenVehicleBookingIntegrationTest {
         assertEquals(6000, count("select total_amount from reservations where id = ?", created.id()));
     }
 
-    @Test void elevenAndDuplicateDriversOrPlatesAreRejectedBeforeSaving() {
+    @Test void onlineAndOnsiteCreateElevenAndMissingWeightIsStillRejected() {
+        var onlineCreated = creation.create(actor, online(11));
+        assertEquals(11, count("select count(*) from reservation_vehicles where reservation_id = ?", onlineCreated.id()));
+        var field = onsite.create(admin, "eleven-field", onsiteRequest(11, 33000L));
+        assertEquals(11, count("select count(*) from reservation_vehicles where reservation_id = ?", field.reservationId()));
+        jdbc.update("update vehicle_models set max_weight_kg = null where id = ?", model);
+        assertThrows(ApiException.class, () -> batches.prepare(actor, leg(), 1, inputs(1)));
+    }
+
+    @Test void elevenIsAllowedButDuplicateDriversOrPlatesAreRejected() {
         var inputs = inputs(11);
-        assertThrows(ApiException.class, () -> batches.prepare(actor, leg(), 11, inputs));
+        assertEquals(11, batches.prepare(actor, leg(), 11, inputs).vehicles().size());
         var duplicate = new ArrayList<>(inputs(2)); duplicate.set(1, duplicate.getFirst());
         assertThrows(ApiException.class, () -> batches.prepare(actor, leg(), 2, duplicate));
         duplicate.set(1, new ReservationDtos.VehicleInput("OTHER", model, null, 0, 0));
@@ -175,14 +184,14 @@ class TenVehicleBookingIntegrationTest {
         assertEquals(0, jdbc.queryForObject("select count(*) from reservations", Integer.class));
     }
 
-    @Test void aggregateSpaceAndGroupLimitsIncludeEarlierVehiclesInTheSameRequest() {
+    @Test void aggregateSpaceStillLimitsVehiclesButFixedGroupCapsAreRemoved() {
         jdbc.update("update voyages set vehicle_space_policy_snapshot = '{\"whitelistPercent\":10,\"islandResidentPercent\":20,\"decks\":[{\"usableVehicleAreaMm2\":20000000}]}'::jsonb where id = ?", voyage);
         assertThrows(ApiException.class, () -> batches.prepare(actor, leg(), 2, inputs(2)));
         jdbc.update("update voyages set vehicle_space_policy_snapshot = '{\"whitelistPercent\":10,\"islandResidentPercent\":20,\"decks\":[{\"usableVehicleAreaMm2\":477240000}]}'::jsonb where id = ?", voyage);
-        long large = newModel("Test bus", "BUS", 18000);
+        long large = newModel("Test bus", "BUS", 6000);
         var inputs = List.of(new ReservationDtos.VehicleInput("BUS1", large, null, 0, 0),
                 new ReservationDtos.VehicleInput("BUS2", large, null, 1, 0), new ReservationDtos.VehicleInput("BUS3", large, null, 2, 0));
-        assertEquals("VEHICLE_GROUP_SEGMENT_LIMIT", assertThrows(ApiException.class, () -> batches.prepare(actor, leg(), 3, inputs)).getCode());
+        assertEquals(3, batches.prepare(actor, leg(), 3, inputs).vehicles().size());
     }
 
     @Test void totalVehicleWeightIsCheckedForTheWholeBatch() {
@@ -232,10 +241,9 @@ class TenVehicleBookingIntegrationTest {
         }
     }
 
-    @Test void onsiteRejectsElevenVehiclesAndChangedQuoteWithoutSaving() {
+    @Test void onsiteAllowsElevenAndRejectsChangedQuoteWithoutSaving() {
         long before = jdbc.queryForObject("select count(*) from reservations where voyage_id = ?", Long.class, voyage);
-        assertThrows(com.project.rampway.common.exception.AdminRequestException.class,
-                () -> onsite.availability(admin, onsiteRequest(11, 33000L)));
+        assertEquals(33000, onsite.availability(admin, onsiteRequest(11, 33000L)).totalAmount());
         var failure = assertThrows(com.project.rampway.common.exception.AdminRequestException.class,
                 () -> onsite.create(admin, "wrong-quote", onsiteRequest(2, 1L)));
         assertEquals("FARE_CHANGED", failure.code());
@@ -259,18 +267,18 @@ class TenVehicleBookingIntegrationTest {
         assertThrows(ApiException.class, () -> batches.preview(actor, new ReservationDtos.BatchPlacementPreviewRequest(leg(), 2, inputs(2))));
     }
 
-    @Test void sqlRejectsEleventhVehicleAndRechecksModelOnlyChanges() {
+    @Test void sqlAllowsEleventhVehicleAndMoreThanTwoLargeVehicles() {
         var created = creation.create(actor, online(10));
         long passenger = jdbc.queryForObject("insert into passengers(reservation_id,fare_id,name,birth_date,passenger_type,estimated_weight_kg,fare_amount) values (?,?,'Extra','1990-01-01','ADULT',70,1000) returning id", Long.class, created.id(), passengerFare);
-        failsInSavepoint(() -> jdbc.update("""
-            insert into reservation_vehicles(reservation_id,driver_passenger_id,fare_id,plate_number,vehicle_type,length_mm,width_mm,height_mm,weight_kg,fare_amount,voyage_id,booker_type,vehicle_model_id,allocated_space_pool)
-            values (?,?,?,'ELEVEN','PASSENGER_CAR',4000,1800,1500,2000,2000,?,'MEMBER',?,'GENERAL')
-            """, created.id(), passenger, vehicleFare, voyage, model));
-        long large = newModel("Test bus", "BUS", 18000);
+        jdbc.update("""
+            insert into reservation_vehicles(reservation_id,driver_passenger_id,fare_id,plate_number,vehicle_type,length_mm,width_mm,height_mm,weight_kg,fare_amount,voyage_id,booker_type,member_id,vehicle_model_id,allocated_space_pool)
+            values (?,?,?,'ELEVEN','PASSENGER_CAR',4000,1800,1500,2000,2000,?,'MEMBER',?,?, 'GENERAL')
+            """, created.id(), passenger, vehicleFare, voyage, user, model);
+        long large = newModel("Test bus", "BUS", 6000);
         var ids = jdbc.queryForList("select id from reservation_vehicles where reservation_id = ? order by id", Long.class, created.id());
         jdbc.update("update reservation_vehicles set vehicle_model_id = ? where id in (?,?)", large, ids.get(0), ids.get(1));
-        failsInSavepoint(() -> jdbc.update("update reservation_vehicles set vehicle_model_id = ? where id = ?", large, ids.get(2)));
-        assertEquals(10, count("select count(*) from reservation_vehicles where reservation_id = ?", created.id()));
+        jdbc.update("update reservation_vehicles set vehicle_model_id = ? where id = ?", large, ids.get(2));
+        assertEquals(11, count("select count(*) from reservation_vehicles where reservation_id = ?", created.id()));
     }
 
     @Test void sqlRejectsMissingModelsAndStaleModelSpecifications() {

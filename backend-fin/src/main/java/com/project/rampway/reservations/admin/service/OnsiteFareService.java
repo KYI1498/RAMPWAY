@@ -94,7 +94,6 @@ public class OnsiteFareService {
                 || input.passengers().isEmpty()
                 || input.passengers().size() > 100
                 || input.vehicles() == null
-                || input.vehicles().size() > 10
                 || PhoneNumbers.normalize(input.bookerPhone()) == null) {
             throw invalidRequest();
         }
