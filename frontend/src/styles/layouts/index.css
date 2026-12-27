@@ -8,6 +8,7 @@
 }
 .header-inner {
   display: grid;
+  width: min(calc(100% - 48px), 1800px);
   grid-template-columns: auto minmax(max-content, 1fr) auto;
   align-items: center;
   min-height: 80px;
@@ -221,13 +222,13 @@ a.header-navigation__item:focus-visible {
   font-size: 12px;
   opacity: 0.68;
 }
-@media (min-width: 1280px) {
+@media (min-width: 1251px) {
   .header-inner {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   }
 }
 
-@media (max-width: 1152px) {
+@media (max-width: 1250px) {
   .header-inner {
     grid-template-columns: 160px 1fr auto;
   }

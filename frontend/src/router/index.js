@@ -28,6 +28,12 @@ export default createRouter({
       component: () => import('../views/display/DisplaySelectView.vue'),
     },
     {
+      path: '/display/boarding/:stopId(\\d+)',
+      name: 'display-boarding',
+      component: () => import('../views/display/BoardingDisplayView.vue'),
+      meta: { displayBoard: true },
+    },
+    {
       path: '/display/port/:portId(\\d+)',
       name: 'display-port',
       component: () => import('../views/display/PortDisplayView.vue'),

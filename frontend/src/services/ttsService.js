@@ -12,7 +12,7 @@ export function spokenVehiclePlate(plate) {
 }
 
 export function boardingAnnouncementText(plate, reminder = false) {
-  return `차량번호 ${spokenVehiclePlate(plate)}번 차량은 ${reminder ? '다시 ' : ''}승선해 주세요.`
+  return `차량번호 ${spokenVehiclePlate(plate)}님, ${reminder ? '다시 안내드립니다. ' : ''}지금 승선해 주세요.`
 }
 
 export function ttsApiBase(env = import.meta.env ?? {}) {
@@ -44,9 +44,7 @@ export class TtsService {
   }
   enqueuePlate(plate, reminder = false, entry = false) {
     if (this.muted || !plate) return
-    const text = entry
-      ? `차량번호 ${spokenVehiclePlate(plate)} 님, ${reminder ? '다시 ' : ''}입장해 주세요.`
-      : boardingAnnouncementText(plate, reminder)
+    const text = boardingAnnouncementText(plate, reminder)
     this.queue.push({ plate, reminder, entry, text })
     void this.drain()
   }

@@ -1,10 +1,11 @@
 <script setup>
 // 1. 화면 · VesselDisplayView
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { fetchGuidanceBoardVoyages, fetchGuidanceVessel } from '../../services/guidance'
 import VoyageTimeline from '../../components/guidance/VoyageTimeline.vue'
+import DisplayFooter from '../../components/guidance/DisplayFooter.vue'
 import PublicVehicleGuidance from '../../components/guidance/PublicVehicleGuidance.vue'
 import { getVoyageProgress, voyageStatusKey } from '../../utils/voyageProgress.js'
 
@@ -24,6 +25,18 @@ const date = computed(() => {
 })
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
 const clock = computed(() => format(now.value, true))
+// 바로가기의 기항지는 해당 선박의 당일 항차에 속할 때만 표시한다.
+const requestedStopId = computed(() => /^#boarding-calls-(\d+)$/.exec(route.hash)?.[1] ?? null)
+function callStop(row) {
+  const requested = row.progress.route.find(stop => String(stop.id) === requestedStopId.value)
+  return requested ?? (row.voyage.status === 'BOARDING' ? row.progress.currentStop : null)
+}
+watch(() => [route.hash, rows.value.some(row => callStop(row) && String(callStop(row).id) === requestedStopId.value)],
+  async ([hash, found]) => {
+    if (!found || !requestedStopId.value) return
+    await nextTick()
+    root.value?.querySelector(hash)?.scrollIntoView({ block: 'start' })
+  }, { immediate: true })
 function format(value, seconds = false) {
   if (!value || !Number.isFinite(new Date(value).getTime())) return '—'
   return new Intl.DateTimeFormat(locale.value, {
@@ -114,15 +127,20 @@ watch(() => [route.params.vesselId, date.value], ([id, day], _, cleanup) => {
         </dl>
         <VoyageTimeline :stops="row.progress.route" :segments="row.voyage.segments" :status="row.voyage.status" />
         <p class="board-meta">{{ t('guidance.approx') }}</p>
-        <PublicVehicleGuidance v-if="row.progress.currentStop?.id" :stop-id="row.progress.currentStop.id" kind="alighting" />
+        <PublicVehicleGuidance
+          v-if="callStop(row)?.id"
+          :id="`boarding-calls-${callStop(row).id}`"
+          :stop-id="callStop(row).id"
+          kind="boarding"
+        />
       </article>
     </main>
-    <footer class="board-footer">
-      <span>{{ t('guidance.notice') }}</span>
-      <span>{{ t('guidance.updated') }} {{ format(updated) }}</span>
-      <button type="button" @click="fullscreen">{{ t('portDisplay.fullscreen') }}</button>
-      <span v-if="fullscreenError" role="alert">{{ t('portDisplay.fullscreenError') }}</span>
-    </footer>
+    <DisplayFooter
+      :updated="format(updated)"
+      :show-voice="false"
+      :fullscreen-error="fullscreenError"
+      @fullscreen="fullscreen"
+    />
   </section>
 </template>
 

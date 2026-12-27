@@ -79,7 +79,12 @@ onBeforeUnmount(() => {
 
 <template>
   <article class="info-panel home-voyage-board" aria-live="polite">
-    <header><h2>{{ t('homeVoyageBoard.title') }}</h2></header>
+    <header>
+      <h2>{{ t('guidance.title') }}</h2>
+      <RouterLink :to="{ name: 'display-select' }">
+        {{ t('guidance.detail') }} <span aria-hidden="true">›</span>
+      </RouterLink>
+    </header>
     <p class="home-voyage-note"><time :datetime="displayedDate">{{ displayedDate }}</time></p>
     <p v-if="loading && !rows.length">{{ t('supportPages.loading') }}</p>
     <p v-else-if="error" role="alert">{{ t('homeVoyageBoard.loadError') }}</p>

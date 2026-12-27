@@ -90,10 +90,15 @@ public final class StowageEngineService {
             String status = row.path("status").asString();
             require(!status.equals("LOADED"), "UNSUPPORTED_RETAINED_STATE",
                     "Loaded vehicles need a verified position ledger.");
-            if (mode.equals("FINAL") && board == 0)
-                require(status.equals("CHECKED_IN") && row.path("actualWeightKg").isNumber() &&
-                        !row.path("yardState").asString().equals("TEMP_EXIT"),
-                        "MEASUREMENT_REQUIRED", "Current vehicles need completed check-in and weighing.");
+            if (mode.equals("FINAL") && board == 0
+                    && (!status.equals("CHECKED_IN") || !row.path("actualWeightKg").isNumber()
+                        || row.path("yardState").asString().equals("TEMP_EXIT"))) {
+                String reason = !status.equals("CHECKED_IN") ? "CHECK_IN_REQUIRED"
+                        : row.path("yardState").asString().equals("TEMP_EXIT") ? "VEHICLE_OFF_SITE" : "WEIGHT_REQUIRED";
+                throw new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT, "MEASUREMENT_REQUIRED",
+                        "Current vehicles need completed check-in and weighing.", Map.of("vehicleDiagnostics",
+                        List.of(Map.of("reservationVehicleId", id, "reasonCode", reason))));
+            }
             JsonNode kinds = contract.path("vehicleTypes");
             JsonNode modelId = row.path("vehicleModelId");
             String model = modelId.isString() ? modelId.asString()
@@ -112,11 +117,30 @@ public final class StowageEngineService {
                 default -> throw rejected("UNMAPPED_PRIORITY", "Unknown allocation pool.");
             };
             JsonNode weight = mode.equals("FINAL") && board == 0 ? row.path("actualWeightKg") : row.path("weightKg");
-            require(weight.isNumber() && weight.asDouble() > 0, "INVALID_WEIGHT", "Vehicle weight required.");
+            if (!weight.isNumber() || weight.asDouble() <= 0) {
+                throw new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_WEIGHT",
+                        "Vehicle weight required.", Map.of("vehicleDiagnostics", List.of(
+                        Map.of("reservationVehicleId", id, "reasonCode", "WEIGHT_REQUIRED"))));
+            }
             vehicles.add(new StowageEngine.Vehicle(id, type, priority,
                     number(row,"lengthMm"), number(row,"widthMm"), number(row,"heightMm"),
                     weight.asDouble(), board, exit));
         }
+        var limits = new ArrayList<Map<String, Object>>();
+        double maxWeight = deck.path("maxWeightKg").asDouble(Double.POSITIVE_INFINITY);
+        for (var vehicle : vehicles) {
+            if (vehicle.height() > HeightZoneProfile.JOB.openMaxHeightMm) {
+                limits.add(Map.of("reservationVehicleId", vehicle.id(), "reasonCode", "HEIGHT_LIMIT",
+                        "heightMm", vehicle.height(), "limitMm", HeightZoneProfile.JOB.openMaxHeightMm));
+            }
+            if (vehicle.kg() > maxWeight) {
+                limits.add(Map.of("reservationVehicleId", vehicle.id(), "reasonCode", "WEIGHT_LIMIT",
+                        "weightKg", vehicle.kg(), "limitKg", maxWeight));
+            }
+        }
+        if (!limits.isEmpty()) throw new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT,
+                "VEHICLE_LIMIT_EXCEEDED", "차량이 갑판 높이 또는 중량 한도를 초과합니다.",
+                Map.of("vehicleDiagnostics", limits));
         var stops = IntStream.range(0, visits.size()).mapToObj(i ->
                 new MultiStopPlanner.Stop(i, String.valueOf(integer(visits.get(i),"id")),
                         vehicles.stream().filter(v -> v.board() == i).toList())).toList();
@@ -179,7 +203,20 @@ public final class StowageEngineService {
                     + ", groupOrWeightPruned=" + seed.groupOrWeightPruned() + ")"
                     + "; root=" + rootStatus
                     + (noPoseIds.isEmpty() ? "" : "; noStaticPoseVehicleIds=" + noPoseIds);
-            throw rejected("NO_VALID_PLAN_FOUND", detail);
+            var vehicleDiagnostics = new ArrayList<Map<String, Object>>();
+            for (long id : noPoseIds) {
+                vehicleDiagnostics.add(Map.of("reservationVehicleId", id, "reasonCode", "NO_STATIC_POSE"));
+            }
+            // 탐색 중 관측한 차량은 물리적 불가능으로 단정하지 않는다.
+            if (seed.failureVehicleId() != null && seed.failureVehicleId().matches("[0-9]+")
+                    && seed.failureReason() != null && !seed.failureReason().isBlank()) {
+                long id = Long.parseLong(seed.failureVehicleId());
+                if (!noPoseIds.contains(id)) vehicleDiagnostics.add(Map.of(
+                        "reservationVehicleId", id, "reasonCode", "SEARCH_DIAGNOSTIC",
+                        "detail", seed.failureReason()));
+            }
+            throw new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT, "NO_VALID_PLAN_FOUND", detail,
+                    Map.of("category", failureCategory, "vehicleDiagnostics", vehicleDiagnostics));
         }
         return candidate;
     }

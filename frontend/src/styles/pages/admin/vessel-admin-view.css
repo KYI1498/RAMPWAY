@@ -1,7 +1,1 @@
 /* 1. vessel-admin-view 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 움직임, 입력과 접근성 */
-.demo-animation-setting { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.demo-switch { width: 40px; height: 22px; padding: 3px; border: 0; border-radius: 20px; background: #a5b0bf; cursor: pointer; }
-.demo-switch span { display: block; width: 16px; height: 16px; border-radius: 50%; background: white; transition: transform .15s; }
-.demo-switch.is-on { background: #2468e8; }
-.demo-switch.is-on span { transform: translateX(18px); }
-.demo-animation-setting small { opacity: .75; }

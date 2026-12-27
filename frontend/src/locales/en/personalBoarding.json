@@ -1,5 +1,9 @@
 {
   "personalBoarding": {
+    "plateSearch": "Vehicle plate number",
+    "search": "Find location",
+    "plateNotFound": "No matching vehicle in your verified reservation.",
+    "locationLink": "Find vehicle location",
     "placementChanged": "Placement or loading order changed.",
     "before": "Previous",
     "after": "Current",

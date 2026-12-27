@@ -1,12 +1,13 @@
 <script setup>
 // 1. 화면 · PortDisplayView
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { fetchGuidanceBoardVoyages, fetchGuidancePort } from '../../services/guidance'
 import VoyageTimeline from '../../components/guidance/VoyageTimeline.vue'
+import DisplayFooter from '../../components/guidance/DisplayFooter.vue'
 import PublicVehicleGuidance from '../../components/guidance/PublicVehicleGuidance.vue'
-import { TtsService } from '../../services/ttsService'
+import { useBoardingVoice } from '../../composables/useBoardingVoice'
 import { getVoyageProgress, voyageStatusKey } from '../../utils/voyageProgress.js'
 
 const route = useRoute()
@@ -18,52 +19,22 @@ const connected = ref(false)
 const updated = ref(null)
 const error = ref(false)
 const root = ref(null)
+watch(() => [route.hash, rows.value.some(row => route.hash === `#boarding-calls-${row.stop.id}`)], async ([hash, found]) => {
+  if (!found) return
+  if (!/^#boarding-calls-\d+$/.test(hash)) return
+  await nextTick()
+  root.value?.querySelector(hash)?.scrollIntoView({ block: 'start' })
+}, { immediate: true })
 const fullscreenError = ref(false)
-const voiceEnabled = ref(false)
-const voiceError = ref('')
-const voiceState = ref('')
-const voice = new TtsService({
-  onError: message => { voiceError.value = message },
-  onState: state => { voiceState.value = state },
-})
-const currentCalls = new Map()
-const spoken = new Map()
-const announcementPhases = new Set(['CALLED', 'REMINDER_1', 'REMINDER_2', 'REMINDER_3'])
-function announceCall(call) {
-  if (!voiceEnabled.value || !call?.plateNumber || !announcementPhases.has(call.phase)) return
-  const key = [call.plateNumber, call.calledAt, call.phase].join('|')
-  if (spoken.get(call.stop) === key) return
-  spoken.set(call.stop, key)
-  voice.enqueuePlate(call.plateNumber, call.phase.startsWith('REMINDER'), true)
-}
-function updateCall(call) {
-  if (!call.plateNumber) {
-    currentCalls.delete(call.stop)
-    spoken.delete(call.stop)
-    return
-  }
-  currentCalls.set(call.stop, call)
-  announceCall(call)
-}
-function toggleVoice() {
-  voiceEnabled.value = !voiceEnabled.value
-  voiceError.value = ''
-  voice.setMuted(!voiceEnabled.value)
-  if (voiceEnabled.value) currentCalls.forEach(announceCall)
-  else spoken.clear()
-}
-onBeforeUnmount(() => voice.stop())
-watch(() => [route.params.portId, date.value], () => {
-  currentCalls.clear()
-  spoken.clear()
-  voice.stop()
-})
 const date = computed(() => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(route.query.date ?? ''))) return route.query.date
   return now.value.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
 })
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
 const clock = computed(() => format(now.value, true))
+const { voiceEnabled, voiceError, voiceState, updateCall, toggleVoice } =
+  useBoardingVoice(() => [route.params.portId, date.value])
+
 function format(value, seconds = false) {
   if (!value || !Number.isFinite(new Date(value).getTime())) return '—'
   return new Intl.DateTimeFormat(locale.value, {
@@ -150,22 +121,18 @@ watch(() => [route.params.portId, date.value], ([id, day], _, cleanup) => {
           <section><dt>{{ t('portDisplay.nextArrival') }}</dt><dd>{{ format(row.next?.arrivalAt) }}</dd></section>
         </dl>
         <VoyageTimeline :stops="row.ordered" :segments="row.segments" :status="row.voyage.status" />
-        <PublicVehicleGuidance :stop-id="row.stop.id" kind="boarding" @boarding-update="updateCall" />
+        <PublicVehicleGuidance :id="`boarding-calls-${row.stop.id}`" :stop-id="row.stop.id" kind="boarding" @boarding-update="updateCall" />
       </article>
     </main>
-    <footer class="board-footer">
-      <span>{{ t('guidance.notice') }}</span>
-      <span>{{ t('guidance.updated') }} {{ format(updated) }}</span>
-      <button type="button" @click="fullscreen">{{ t('portDisplay.fullscreen') }}</button>
-      <button type="button" :aria-pressed="voiceEnabled" @click="toggleVoice">
-        {{ voiceEnabled ? '음성 끄기' : '음성 켜기' }}
-      </button>
-      <span v-if="voiceEnabled && voiceState" role="status">
-        {{ ({ server: '서버 음성 재생', fallback: '서버 음성 연결 실패', browser: '브라우저 음성 사용' })[voiceState] }}
-      </span>
-      <span v-if="voiceError" role="alert">{{ voiceError }}</span>
-      <span v-if="fullscreenError" role="alert">{{ t('portDisplay.fullscreenError') }}</span>
-    </footer>
+    <DisplayFooter
+      :updated="format(updated)"
+      :voice-enabled="voiceEnabled"
+      :voice-state="voiceState"
+      :voice-error="voiceError"
+      :fullscreen-error="fullscreenError"
+      @fullscreen="fullscreen"
+      @toggle-voice="toggleVoice"
+    />
   </section>
 </template>
 

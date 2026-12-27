@@ -121,6 +121,9 @@ class V74PlacementAdapterTest {
         var deck = (tools.jackson.databind.node.ObjectNode) input.path("decks").get(0);
         var layout = (tools.jackson.databind.node.ObjectNode) deck.path("layoutData");
         ((tools.jackson.databind.node.ObjectNode) layout.path("v74")).put("sourceContract", "RAMPWAY_SIGNED_VIRTUAL_V1");
+        ((tools.jackson.databind.node.ObjectNode) layout.path("v74").path("vehicleTypes")).put("5", "BUS");
+        ((tools.jackson.databind.node.ObjectNode) layout.path("v74")).putObject("vehicleDimensions")
+                .putObject("5").put("lengthMm", 11395).put("widthMm", 2500).put("heightMm", 3780);
         layout.put("virtual_deck", true);
         layout.putObject("weight_budget").put("vehicle_limit_kg", 175277);
         layout.set("boundary", json.readTree("[[-6400,0],[6400,0],[6400,50200],[-6400,50200]]"));
@@ -183,8 +186,8 @@ class V74PlacementAdapterTest {
         layout.set("areas",json.readTree("{\"usable_parking_area_mm2\":477240000,\"bow_parking_area_mm2\":272832000,\"stern_parking_area_mm2\":204408000}"));
         assertDoesNotThrow(() -> adapter.verifyNativeCentered(input));
         var vehicles = (tools.jackson.databind.node.ArrayNode) input.path("vehicles");
-        vehicles.addObject().put("vehicleModelId", 6).put("lengthMm", 12610).put("widthMm", 2490).put("heightMm", 2870);
-        var truck = vehicles.addObject().put("vehicleModelId", 7).put("lengthMm", 12630).put("widthMm", 2495).put("heightMm", 2980);
+        vehicles.addObject().put("vehicleModelId", 6).put("vehicleType", "TRUCK").put("lengthMm", 12610).put("widthMm", 2490).put("heightMm", 2870);
+        var truck = vehicles.addObject().put("vehicleModelId", 7).put("vehicleType", "TRUCK").put("lengthMm", 12630).put("widthMm", 2495).put("heightMm", 2980);
         assertDoesNotThrow(() -> adapter.verifyNativeCentered(input));
         vehicles.addObject().put("vehicleModelId", 1001).put("vehicleType", "PASSENGER_CAR")
                 .put("lengthMm", 3595).put("widthMm", 1595).put("heightMm", 1460);
@@ -196,10 +199,17 @@ class V74PlacementAdapterTest {
         var contract = ((tools.jackson.databind.node.ObjectNode) layout.path("v74"))
                 .put("sourceContract", "RAMPWAY_SIGNED_VIRTUAL_V1");
         ((tools.jackson.databind.node.ObjectNode) contract.path("vehicleTypes"))
-                .put("14", "SMALL").put("15", "MEDIUM").put("5", "BUS");
-        var small = vehicles.addObject().put("vehicleModelId", 14).put("lengthMm", 3595).put("widthMm", 1595).put("heightMm", 1460);
-        vehicles.addObject().put("vehicleModelId", 15).put("lengthMm", 4845).put("widthMm", 1835).put("heightMm", 1455);
-        vehicles.addObject().put("vehicleModelId", 5).put("lengthMm", 11395).put("widthMm", 2500).put("heightMm", 3780);
+                .put("14", "SMALL").put("15", "MEDIUM").put("5", "BUS")
+                .put("6", "TRUCK_18T").put("7", "TRUCK_25T");
+        var dimensions = contract.putObject("vehicleDimensions");
+        dimensions.putObject("14").put("lengthMm", 3595).put("widthMm", 1595).put("heightMm", 1460);
+        dimensions.putObject("15").put("lengthMm", 4845).put("widthMm", 1835).put("heightMm", 1455);
+        dimensions.putObject("5").put("lengthMm", 11395).put("widthMm", 2500).put("heightMm", 3780);
+        dimensions.putObject("6").put("lengthMm", 12610).put("widthMm", 2490).put("heightMm", 2870);
+        dimensions.putObject("7").put("lengthMm", 12630).put("widthMm", 2495).put("heightMm", 2980);
+        var small = vehicles.addObject().put("vehicleModelId", 14).put("vehicleType", "PASSENGER_CAR").put("lengthMm", 3595).put("widthMm", 1595).put("heightMm", 1460);
+        vehicles.addObject().put("vehicleModelId", 15).put("vehicleType", "PASSENGER_CAR").put("lengthMm", 4845).put("widthMm", 1835).put("heightMm", 1455);
+        vehicles.addObject().put("vehicleModelId", 5).put("vehicleType", "BUS").put("lengthMm", 11395).put("widthMm", 2500).put("heightMm", 3780);
         assertDoesNotThrow(() -> adapter.verifyNativeCentered(input));
         small.put("widthMm", 1596);
         assertEquals("VEHICLE_MODEL_DIMENSIONS_MISMATCH",

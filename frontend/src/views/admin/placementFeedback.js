@@ -4,6 +4,14 @@ export function placementGenerationError(error) {
   const response = error.response
   const code = response?.data?.code
 
+  if (code === 'UNMAPPED_VEHICLE_TYPE') {
+    return response.data?.detail || '배치 유형이 등록되지 않은 차량이 있습니다. 차량 모델과 제원을 확인해 주세요.'
+  }
+
+  if (code === 'NO_READY_VEHICLES' || code === 'INVALID_VEHICLE_SET') {
+    return response.data?.detail || '운영 배치 좌표가 없습니다. 차량 체크인·계근 후 운영 배치를 다시 생성해 주세요. 시연은 시연용 메뉴를 이용해 주세요.'
+  }
+
   // 2. 탐색 실패는 백엔드가 제공한 진단 내용을 우선 표시한다.
   if (code === 'NO_VALID_PLAN_FOUND') {
     return response.data?.detail

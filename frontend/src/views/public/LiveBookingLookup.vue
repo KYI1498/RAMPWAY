@@ -2,7 +2,7 @@
 // 1. 화면 · LiveBookingLookup
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import ReservationChanges from '../../components/domain/member/ReservationChanges.vue'
 import { useButtonText } from '../../composables/useButtonText'
@@ -12,29 +12,29 @@ import { apiErrorMessage } from '../../services/http'
 import { cancelOrderLeg } from '../../services/reservationChanges'
 import {
   cancelReservation, cancelReservationOrder, endGuestSession, getGuestReservation, getRefund, getReservation, getReservationOrder,
-  listMyReservations, listPaymentRefunds, listReservationPassengers, listReservationVehicles, lookupGuestReservation,
-  requestGuestOrderCode, requestGuestReservationCode, requestRefund,
+  listMyReservations, listPaymentRefunds, listReservationPassengers, listReservationVehicles,
+  requestGuestPlateCode, requestRefund,
 } from '../../services/reservations'
 import { useAuthStore } from '../../stores/auth'
 import { formatDisplayDate } from '../../utils/displayDate'
+import { CheckoutError, checkoutReturnUrl, openTossCheckout, saveCheckout, startBookingPayment } from '../../services/bookingPayment'
 
 const { t, locale } = useI18n()
 const buttonText = useButtonText()
 const auth = useAuthStore()
 const route = useRoute()
+const router = useRouter()
 const mode = computed(() => auth.loginId ? 'member' : 'guest')
 const lookupNumber = ref('')
+const lookupDate = ref('')
 const managementEmail = ref(null)
 const email = ref('')
 const code = ref('')
 const challenge = ref(null)
 const guest = ref(null)
 const guestResult = ref(null)
-const guestSummary = ref(null)
 const detail = ref(null)
 const activeOrder = ref(null)
-const managementOrder = ref('')
-const requestedOrder = ref('')
 const showChanges = ref(false)
 const legOnly = ref(false)
 const error = ref(null)
@@ -45,6 +45,9 @@ const refundReason = ref('')
 const refundReceipt = ref(null)
 const paymentId = ref(null)
 const refundDetail = ref(null)
+const showRefundForm = ref(false)
+const checkoutStatus = ref('')
+const paymentKeys = new Map()
 const refundPager = usePagination(async ({ page }, signal) => {
   const id = paymentId.value
   return listPaymentRefunds(await activeToken(), id, page, signal)
@@ -58,11 +61,36 @@ const entries = computed(() => mode.value === 'member' ? content.value : guestRe
 const money = amount => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'KRW' }).format(amount)
 const routeLabel = entry => [entry.boarding?.portName, entry.alighting?.portName].filter(Boolean).join(' → ')
 const dateLabel = entry => formatDisplayDate(entry.boarding?.scheduledAt, locale.value, { dateStyle: 'medium', timeStyle: 'short' })
+const statusTone = value => ({
+  CONFIRMED: 'success', PAID: 'success', COMPLETED: 'success', REFUNDED: 'success',
+  PENDING: 'pending', REQUESTED: 'pending', PROCESSING: 'pending', PARTIALLY_CANCELLED: 'pending',
+  PARTIALLY_REFUNDED: 'pending', CANCELLED: 'cancelled', EXPIRED: 'cancelled',
+  FAILED: 'cancelled', REJECTED: 'cancelled',
+})[value] ?? 'neutral'
+function statusText(kind, value) {
+  if (!value) return '—'
+  const key = kind === 'reservation'
+    ? `personalBoarding.reservationStatus.${value}`
+    : `bookingLookup.statusLabels.${kind}.${value}`
+  return t(key, value)
+}
 const activeToken = () => mode.value === 'member' ? auth.ensureMemberAccessToken() : guest.value?.accessToken
 const roundTrip = computed(() => Boolean(detail.value?.roundTripRootId || (activeOrder.value?.reservations.length ?? 0) > 1))
 const refundablePayment = computed(() => !roundTrip.value && detail.value?.payments?.find(payment =>
   ['PAID', 'PARTIALLY_REFUNDED'].includes(payment.paymentStatus),
 ))
+const paymentRefunds = computed(() => (detail.value?.refunds ?? [])
+  .filter(refund => refund.paymentId === refundablePayment.value?.id))
+const refundInProgress = computed(() => paymentRefunds.value.some(refund =>
+  ['REQUESTED', 'PROCESSING'].includes(refund.refundStatus)))
+const refundableAmount = computed(() => Math.max(0, (refundablePayment.value?.amount ?? 0)
+  - paymentRefunds.value.filter(refund => ['REQUESTED', 'PROCESSING', 'COMPLETED'].includes(refund.refundStatus))
+    .reduce((sum, refund) => sum + refund.cancellationAmount, 0)))
+
+function toggleRefundForm() {
+  showRefundForm.value = !showRefundForm.value
+  if (showRefundForm.value) refundAmount.value = refundableAmount.value
+}
 const detailPager = usePagination(async ({ page: index }, signal) => {
   const fetch = activeDetailList.value === 'passengers' ? listReservationPassengers : listReservationVehicles
   const id = detail.value.id
@@ -77,6 +105,7 @@ watch(() => detail.value?.id, () => {
   paymentId.value = null
   refundDetail.value = null
   refundAttempt = undefined
+  showRefundForm.value = false
 })
 
 function reset() {
@@ -87,10 +116,8 @@ function reset() {
   challenge.value = null
   code.value = ''
   guestResult.value = null
-  guestSummary.value = null
   detail.value = null
   activeOrder.value = null
-  requestedOrder.value = ''
   showChanges.value = false
   error.value = null
   busy.value = false
@@ -104,7 +131,7 @@ watch(email, () => {
   challenge.value = null
   code.value = ''
 }, { flush: 'sync' })
-watch(managementOrder, () => {
+watch(lookupDate, () => {
   challenge.value = null
   code.value = ''
 }, { flush: 'sync' })
@@ -131,22 +158,13 @@ async function run(task) {
 
 function sendCode() {
   return run(async (active) => {
-    // 이메일은 변경·취소를 위한 인증번호 요청에서만 필요하다.
     if (!managementEmail.value?.reportValidity()) return
-    const number = managementOrder.value.trim()
-    const request = number ? requestGuestOrderCode : requestGuestReservationCode
-    const result = await request(number || lookupNumber.value.trim(), email.value.trim(), challenge.value?.challengeId)
+    const result = await requestGuestPlateCode(
+      lookupNumber.value.trim(), email.value.trim(), lookupDate.value, challenge.value?.challengeId,
+    )
     if (active()) {
       challenge.value = result
-      requestedOrder.value = number
     }
-  })
-}
-
-function lookupGuest() {
-  return run(async (active) => {
-    const result = await lookupGuestReservation(lookupNumber.value.trim())
-    if (active()) guestSummary.value = result
   })
 }
 
@@ -161,9 +179,7 @@ function verify() {
     }
     if (session.session?.purpose !== 'MANAGE') throw Error('Unexpected guest scope')
     guest.value = session
-    const result = requestedOrder.value
-      ? await getReservationOrder(session.accessToken, requestedOrder.value)
-      : { reservations: [await getGuestReservation(session.accessToken)] }
+    const result = { reservations: [await getGuestReservation(session.accessToken)] }
     if (active()) guestResult.value = result
   })
 }
@@ -282,6 +298,38 @@ function submitRefund() {
     }
   })
 }
+
+// 최신 예약의 만료 시각과 서버 결제 주문을 확인한 뒤 기존 토스 결제창을 연다.
+function continuePayment(entry) {
+  checkoutStatus.value = ''
+  return run(async (active) => {
+    const token = await activeToken()
+    const current = mode.value === 'guest' ? await getGuestReservation(token) : await getReservation(token, entry.id)
+    const root = current.roundTripRootId
+      ? await getReservation(token, current.roundTripRootId)
+      : current
+    if (!active()) return
+    if (root.reservationStatus !== 'PENDING' || !(Date.parse(root.expiresAt) > Date.now())) {
+      checkoutStatus.value = 'paymentExpired'
+      return
+    }
+    try {
+      const existing = root.payments?.find(payment =>
+        payment.purpose === 'INITIAL' && payment.paymentStatus === 'PENDING')
+      // 기존 대기 주문은 서버가 같은 주문을 반환하도록 키 없이 재조회한다.
+      if (!paymentKeys.has(root.id)) paymentKeys.set(root.id, crypto.randomUUID())
+      const order = await startBookingPayment(root, token, existing ? null : paymentKeys.get(root.id), true)
+      const checkout = saveCheckout({
+        ...root,
+        roundTripRootId: order.amount > root.totalAmount ? root.id : root.roundTripRootId,
+      }, order, token)
+      await openTossCheckout(checkout, (outcome, id) => checkoutReturnUrl(router, outcome, id))
+    } catch (reason) {
+      if (reason instanceof CheckoutError) checkoutStatus.value = reason.status
+      else throw reason
+    }
+  })
+}
 </script>
 
 <template>
@@ -290,23 +338,18 @@ function submitRefund() {
       <h1>{{ t('bookingLookup.title') }}</h1>
       <section v-if="mode === 'guest' && !guestResult" class="booking-card booking-guest-card">
         <h2>{{ t('bookingLookup.guestLookup') }}</h2>
-        <form class="booking-layout" @submit.prevent="challenge ? verify() : lookupGuest()">
+        <form class="booking-layout" @submit.prevent="challenge ? verify() : sendCode()">
           <label class="auth-field">
-            {{ t('mypage.bookingNumber') }}
-            <input v-model.trim="lookupNumber" maxlength="50" required />
+            {{ t('personalBoarding.plateSearch') }}
+            <input v-model.trim="lookupNumber" maxlength="30" :disabled="!!challenge" required />
           </label>
-          <label v-if="guestSummary" class="auth-field">
+          <label class="auth-field">
             {{ t('bookingLookup.bookingEmail') }}
-            <input ref="managementEmail" v-model.trim="email" type="email" maxlength="255" required />
+            <input ref="managementEmail" v-model.trim="email" type="email" maxlength="255" :disabled="!!challenge" required />
           </label>
-          <div v-if="guestSummary" role="status">
-            <strong>{{ guestSummary.reservationNumber }}</strong>
-            <p>{{ routeLabel(guestSummary) }} · {{ dateLabel(guestSummary) }}</p>
-            <p>{{ t('bookingLookup.reservationStatus') }} · {{ guestSummary.reservationStatus }}</p>
-          </div>
-          <label v-if="guestSummary" class="auth-field">
-            {{ t('reservationChanges.orderManagement') }}
-            <input v-model.trim="managementOrder" maxlength="64" :disabled="busy" />
+          <label v-if="!challenge" class="auth-field">
+            {{ t('bookingLookup.departureDateOptional') }}
+            <input v-model="lookupDate" type="date" />
           </label>
           <p v-if="challenge">{{ t('bookingLookup.emailHelp') }}</p>
           <label v-if="challenge" class="auth-field">
@@ -314,15 +357,14 @@ function submitRefund() {
             <input v-model.trim="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required />
           </label>
           <div class="booking-actions">
-            <button v-if="!guestSummary || challenge" class="auth-primary" type="submit" :disabled="busy">
-              {{ buttonText('lookupBooking', 'action.lookup') }}
-            </button>
-            <button v-else
-              class="auth-outline" type="button" :disabled="busy" @click="sendCode">
-              {{ t('reservationChanges.manage') }}
+            <button class="auth-primary" type="submit" :disabled="busy">
+              {{ challenge ? buttonText('lookupBooking', 'action.lookup') : buttonText('sendCode', 'bookingLookup.sendCode') }}
             </button>
             <button v-if="challenge" class="auth-outline" type="button" :disabled="busy" @click="sendCode">
               {{ buttonText('sendCode', 'bookingLookup.sendCode') }}
+            </button>
+            <button v-if="challenge" class="auth-outline" type="button" :disabled="busy" @click="reset">
+              {{ t('bookingLookup.lookupAgain') }}
             </button>
           </div>
         </form>
@@ -331,29 +373,61 @@ function submitRefund() {
         <p v-if="mode === 'member' && isLoading">{{ t('supportPages.loading') }}</p>
         <p v-else-if="mode === 'member' && listError" role="alert">{{ apiErrorMessage(listError, t('bookingLookup.error')) }}</p>
         <p v-else-if="!entries.length">{{ t('mypage.empty') }}</p>
-        <ul v-else>
-          <li v-for="entry in entries" :key="entry.id" class="mypage-row">
-            <span>{{ entry.reservationNumber }} · {{ routeLabel(entry) }} · {{ dateLabel(entry) }}</span>
-            <button type="button" class="auth-outline" :disabled="busy" @click="select(entry)">
-              {{ buttonText('viewDetails', 'bookingLookup.details') }}
-            </button>
+        <ul v-else class="booking-lookup-list">
+          <li v-for="entry in entries" :key="entry.id" class="booking-lookup-item">
+            <div class="booking-lookup-item-info">
+              <div class="booking-lookup-item-title">
+                <strong>{{ entry.reservationNumber }}</strong>
+                <span class="booking-status-tag" :class="'booking-status-tag--' + statusTone(entry.reservationStatus)">
+                  {{ statusText('reservation', entry.reservationStatus) }}
+                </span>
+              </div>
+              <span>{{ routeLabel(entry) }} · {{ dateLabel(entry) }}</span>
+            </div>
+            <div class="booking-lookup-item-actions">
+              <button v-if="entry.reservationStatus === 'PENDING'" type="button" class="auth-primary" :disabled="busy"
+                @click="continuePayment(entry)">
+                {{ t('booking.payNow') }}
+              </button>
+              <button type="button" class="auth-outline" :disabled="busy" @click="select(entry)">
+                {{ buttonText('viewDetails', 'bookingLookup.details') }}
+              </button>
+            </div>
           </li>
         </ul>
         <PaginationBar v-if="mode === 'member' && totalPages > 1" :page="page" :total-pages="totalPages" :first="first" :last="last" @change-page="changePage" />
         <button v-if="guestResult" type="button" class="auth-outline" @click="reset">{{ buttonText('lookupBooking', 'bookingLookup.lookupAgain') }}</button>
       </section>
-      <section v-if="detail" class="booking-card">
+      <section v-if="detail" class="booking-card booking-lookup-detail">
         <h2>{{ detail.reservationNumber }}</h2>
-        <RouterLink class="auth-outline" :to="{ name: 'personal-boarding', params: { reservationId: detail.id } }">
-          {{ t('personalBoarding.open') }}
+        <RouterLink class="auth-outline" :to="{ name: 'personal-boarding', params: { reservationId: detail.id }, query: route.query.guide === 'deck' ? { guide: 'deck' } : {} }">
+          {{ route.query.guide === 'deck' ? t('personalBoarding.deck') : t('personalBoarding.open') }}
         </RouterLink>
         <p>{{ routeLabel(detail) }} · {{ dateLabel(detail) }}</p>
         <p>{{ t('booking.total') }} · {{ money(detail.totalAmount) }}</p>
         <dl class="booking-lookup-summary">
           <div v-for="[key, value] in [['reservationStatus', detail.reservationStatus], ['paymentStatus', detail.paymentStatus], ['refundStatus', detail.refundStatus]]" :key="key">
-            <dt>{{ t(`bookingLookup.${key}`) }}</dt><dd>{{ value ?? '—' }}</dd>
+            <dt>{{ t(`bookingLookup.${key}`) }}</dt>
+            <dd>
+              <span v-if="value" class="booking-status-tag" :class="'booking-status-tag--' + statusTone(value)">
+                {{ statusText(key === 'reservationStatus' ? 'reservation' : key === 'paymentStatus' ? 'payment' : 'refund', value) }}
+              </span>
+              <span v-else>—</span>
+            </dd>
           </div>
         </dl>
+        <div class="booking-actions booking-lookup-detail-actions">
+          <button v-if="detail.reservationStatus === 'PENDING'" type="button" class="auth-primary"
+            :disabled="busy" @click="continuePayment(detail)">
+            {{ t('booking.payNow') }}
+          </button>
+          <button v-if="refundablePayment && !refundReceipt && !refundInProgress && refundableAmount > 0"
+            type="button" class="auth-outline"
+            :aria-expanded="showRefundForm" :disabled="busy" @click="toggleRefundForm">
+            {{ t('bookingLookup.requestRefund') }}
+          </button>
+        </div>
+        <div class="booking-actions booking-lookup-detail-actions">
         <button
           v-if="(!roundTrip || activeOrder) && ['PENDING', 'CONFIRMED', 'PARTIALLY_CANCELLED'].includes(detail.reservationStatus)"
           class="auth-outline"
@@ -371,9 +445,10 @@ function submitRefund() {
           class="auth-outline" type="button" :aria-expanded="showChanges" @click="showChanges = !showChanges">
           {{ t('reservationChanges.title') }}
         </button>
+        </div>
         <ReservationChanges v-if="showChanges" :key="detail.id" :leg="detail" :order="activeOrder" :get-token="activeToken"
           @applied="refreshChange" />
-        <div class="booking-actions">
+        <div class="booking-actions booking-lookup-detail-actions">
           <button type="button" class="auth-outline" @click="showManifest('passengers')">{{ t('bookingLookup.passengerList') }}</button>
           <button type="button" class="auth-outline" @click="showManifest('vehicles')">{{ t('mypage.vehicles') }}</button>
         </div>
@@ -435,10 +510,10 @@ function submitRefund() {
           </dl>
         </template>
         <p v-if="refundReceipt" role="status">{{ t('mypage.refundRequested') }}</p>
-        <form v-else-if="refundablePayment" class="booking-layout" @submit.prevent="submitRefund">
+        <form v-else-if="refundablePayment && showRefundForm" class="booking-layout" @submit.prevent="submitRefund">
           <label class="auth-field">
             {{ t('bookingLookup.refundAmount') }}
-            <input v-model.number="refundAmount" type="number" min="1" :max="refundablePayment.amount" step="1" required />
+            <input v-model.number="refundAmount" type="number" min="1" :max="refundableAmount" step="1" required />
           </label>
           <label class="auth-field">
             {{ t('bookingLookup.refundReason') }}
@@ -447,9 +522,10 @@ function submitRefund() {
           <button type="submit" class="auth-outline" :disabled="busy">{{ t('bookingLookup.requestRefund') }}</button>
         </form>
       </section>
+      <p v-if="checkoutStatus" role="status">{{ t(`booking.${checkoutStatus}`) }}</p>
       <p v-if="error" role="alert">{{ apiErrorMessage(error, t('bookingLookup.error')) }}</p>
     </div>
-    <dialog ref="confirmation" class="mypage-dialog">
+    <dialog ref="confirmation" class="mypage-dialog booking-lookup-confirm">
       <p>{{ roundTrip ? t(legOnly ? 'reservationChanges.confirmLeg' : 'reservationChanges.confirmOrder') : t('mypage.cancelBookingConfirm') }}</p>
       <div class="booking-actions">
         <button type="button" class="auth-outline" @click="$refs.confirmation.close()">{{ buttonText('back', 'auth.back') }}</button>

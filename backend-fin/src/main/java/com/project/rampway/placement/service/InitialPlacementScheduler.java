@@ -32,6 +32,10 @@ public class InitialPlacementScheduler {
                 and scheduled_departure_at is not null order by stop_order limit 1) first_stop on true
             where v.vehicle_space_policy_snapshot is not null and v.online_booking_closes_at <= now()
               and v.scheduled_departure_at > now() and v.status in ('SCHEDULED','BOARDING','DELAYED')
+              -- 시연 및 테스트 항차는 운영 자동 배치 작업에 등록하지 않는다.
+              and coalesce(v.status_reason, '') <> 'STERN_40_DEMO'
+              and v.voyage_number <> '에스트래픽호-20261230-0750'
+              and v.voyage_number not like 'TEST-V74-DAILY-%'
             on conflict (request_key) do nothing
             """);
     }

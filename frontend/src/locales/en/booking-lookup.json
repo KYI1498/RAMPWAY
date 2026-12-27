@@ -1,5 +1,7 @@
 {
   "bookingLookup": {
+    "departureDateOptional": "Departure date (optional)",
+    "statusLabels": {"payment": {"PENDING": "Payment pending", "PAID": "Paid", "FAILED": "Payment failed", "PARTIALLY_REFUNDED": "Partially refunded", "REFUNDED": "Refunded", "CANCELLED": "Payment cancelled"}, "refund": {"REQUESTED": "Refund requested", "PROCESSING": "Refund processing", "COMPLETED": "Refund completed", "FAILED": "Refund failed", "REJECTED": "Refund rejected"}},
     "title": "Find or cancel a booking",
     "demo": "Development demo for lookup and cancellation",
     "member": "Member bookings",

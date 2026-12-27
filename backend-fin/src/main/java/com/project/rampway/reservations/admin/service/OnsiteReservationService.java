@@ -23,10 +23,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.UUID;
 
-// 현장 예약 가능 여부를 확인하고 AI 배치 검증 후 운임·입력을 재확인하여 예약을 생성한다.
+// 현장·모든 관리자 역할의 접수를 공유한다. 범위 검사 → 운임/전체 차량 판정 → 잠금 후 재검사 → 저장 순서다.
+// 일반 고객의 온라인 예약 서비스와 분리하며, 관리자 접수의 기존 ONSITE 채널·마감 정책을 유지한다.
 @Service
 public class OnsiteReservationService {
     private final AdminScopeService scopes;
+    private final com.project.rampway.reservations.service.BatchVehicleBookingService batches;
     private final OnsiteFareService fares;
     private final OnsiteReservationStore reservations;
     private final PlacementEngineClient engine;
@@ -40,8 +42,9 @@ public class OnsiteReservationService {
             OnsiteReservationStore reservations,
             PlacementEngineClient engine,
             ObjectMapper json,
-            PlatformTransactionManager manager) {
+            PlatformTransactionManager manager, com.project.rampway.reservations.service.BatchVehicleBookingService batches) {
         this.scopes = scopes;
+        this.batches = batches;
         this.fares = fares;
         this.reservations = reservations;
         this.engine = engine;
@@ -55,6 +58,7 @@ public class OnsiteReservationService {
     // 담당 기항지·구간별 정원·중량·운임과 가상 배치 가능 여부를 확인한다.
     // 이 단계에서는 예약을 저장하지 않는다.
     public Quote availability(long actor, Booking input) {
+        // 읽기 스냅샷에서 운임·공간·배치 입력을 모은 뒤 배치 계산을 수행한다. 아직 예약 행은 생성하지 않는다.
         var snapshot = snapshotTransaction.execute(status -> snapshot(actor, input));
         validatePlacement(snapshot);
         return snapshot.quote();
@@ -90,21 +94,26 @@ public class OnsiteReservationService {
                     if (existing != null) {
                         return existing;
                     }
-                    scopes.requireStop(actor, input.boardingStopId(), true);
+                    scopes.requireBookingStop(actor, input.boardingStopId());
                     reservations.lockVoyage(input.voyageId());
                     reservations.lockLayout(input.voyageId());
+                    // lock=true는 온라인과 같은 구간 행을 용량 계산 전에 잠근다. 조회 때 남았던 자리를 재사용하지 않는다.
                     var priced = fares.price(input, true);
-                    var current = reservations.placementInput(input, priced);
+                    var allocations = prepareVehicles(actor, input);
+                    var current = allocations == null ? reservations.placementInput(input, priced) : batches.engineInput(allocations);
+                    // 엔진 검증 이후 입력/운임/정책이 달라졌다면 ONSITE_INPUT_CHANGED로 재조회를 요구한다.
                     if (!snapshot.placement().equals(current)
-                            || snapshot.quote().totalAmount() != priced.quote().totalAmount()) {
+                            || snapshot.quote().totalAmount() != priced.quote().totalAmount()
+                            || !java.util.Objects.equals(snapshot.fingerprint(), allocations == null ? null : allocations.fingerprint())) {
                         throw conflict("ONSITE_INPUT_CHANGED", "예약이나 갑판 정보가 변경되었습니다. 다시 조회해 주세요.");
                     }
-                    return reservations.insert(actor, number, input, priced, request);
+                    return reservations.insert(actor, number, input, priced, request, allocations);
                 });
     }
 
     private Reservation replay(long actor, String number, Booking input, JsonNode request) {
-        scopes.requireStop(actor, input.boardingStopId(), true);
+        // 이미 성공한 요청이어도 배정 종료·권한 회수 후에는 결과를 재사용할 수 없다.
+        scopes.requireBookingStop(actor, input.boardingStopId());
         return reservations
                 .existing(number, request)
                 .map(
@@ -124,20 +133,24 @@ public class OnsiteReservationService {
     }
 
     private Snapshot snapshot(long actor, Booking input) {
+        // 승선 기항지는 권한 확인용이며, 항차·승하선 관계와 허용 여부는 운임/구간 검사에서 추가 확인한다.
         if (input == null || input.boardingStopId() == null) {
             throw AdminRequestExceptionFactory.invalidRequest();
         }
-        scopes.requireStop(actor, input.boardingStopId(), true);
+        scopes.requireBookingStop(actor, input.boardingStopId());
         var priced = fares.price(input, false);
-        return new Snapshot(
-                priced.quote(),
-                reservations.placementInput(input, priced),
-                priced.vehicles().size());
+        var allocations = prepareVehicles(actor, input);
+        return new Snapshot(priced.quote(), allocations == null ? reservations.placementInput(input, priced) : batches.engineInput(allocations),
+                priced.vehicles().size(), allocations == null ? null : allocations.fingerprint());
     }
 
     // 추가 차량이 모두 포함된 추천 후보를 찾아 제약조건 검증까지 통과해야 현장 예약 가능으로 판단한다.
     private void validatePlacement(Snapshot snapshot) {
         if (snapshot.newVehicles() == 0) {
+            return;
+        }
+        if (snapshot.placement().has("batchVehicleIds")) {
+            batches.validatePlacement(snapshot.placement());
             return;
         }
         JsonNode response = engine.request("recommend", snapshot.placement());
@@ -171,5 +184,17 @@ public class OnsiteReservationService {
         throw conflict("ONSITE_PLACEMENT_UNAVAILABLE", "차량이 배치 제약조건을 충족하지 못합니다.");
     }
 
-    private record Snapshot(Quote quote, ObjectNode placement, int newVehicles) {}
+    private com.project.rampway.reservations.service.BatchVehicleBookingService.Prepared prepareVehicles(long actor, Booking input) {
+        if (input.vehicles().isEmpty()) return null;
+        // 현장 예약은 비회원으로 검증한다. 개인 회원 소유 차량이나 도서민 자격을 임의로 연결하지 않는다.
+        // 소유 회원이 없는 기관 화이트리스트 차량만 번호판·모델·유효기간 확인 후 보호 공간을 사용할 수 있다.
+        var guest = new com.project.rampway.security.SessionPrincipal(null, null, com.project.rampway.security.Role.GUEST,
+                "CREATE", input.bookerEmail(), null);
+        var vehicles = input.vehicles().stream().map(v -> new com.project.rampway.reservations.dto.ReservationDtos.VehicleInput(
+                v.plateNumber(), v.vehicleModelId(), null, v.driverPassengerIndex(), 0)).toList();
+        return batches.prepareOnsite(guest, new com.project.rampway.reservations.dto.ReservationDtos.LegSelection(
+                input.voyageId(), input.boardingStopId(), input.disembarkingStopId()), input.passengers().size(), vehicles);
+    }
+
+    private record Snapshot(Quote quote, ObjectNode placement, int newVehicles, String fingerprint) {}
 }

@@ -48,7 +48,7 @@ class ReservationPaymentConfirmationServiceTest {
     void setUp() {
         when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         when(payments.findReservationId(11L)).thenReturn(Optional.of(42L));
-        when(reservations.findAuthorized(actor, 42L, true)).thenReturn(reservation);
+        when(reservations.findForPayment(actor, 42L, true)).thenReturn(reservation);
         when(payments.findForUpdateByIdAndReservationId(11L, 42L)).thenReturn(Optional.of(payment));
         when(reservation.getStatus()).thenReturn("PENDING");
         when(reservation.getRoundTripRootId()).thenReturn(null);
@@ -118,7 +118,7 @@ class ReservationPaymentConfirmationServiceTest {
     @Test
     void confirmsOneAdditionalPaymentForRoundTripChanges() {
         var guest = new SessionPrincipal(null, 1L, Role.GUEST, "MANAGE", "guest@example.test", 42L);
-        when(reservations.findAuthorized(guest, 42L, true)).thenReturn(reservation);
+        when(reservations.findForPayment(guest, 42L, true)).thenReturn(reservation);
         payment.setPurpose("ADDITIONAL");
         var inbound = mock(Reservation.class);
         when(reservation.getStatus()).thenReturn("CONFIRMED");
@@ -228,7 +228,7 @@ class ReservationPaymentConfirmationServiceTest {
     @Test
     void guestCannotConfirmAnotherReservation() {
         var guest = new SessionPrincipal(null, 1L, Role.GUEST, "MANAGE", "guest@example.com", 99L);
-        when(reservations.findAuthorized(guest, 42L, true)).thenThrow(ApiException.forbidden());
+        when(reservations.findForPayment(guest, 42L, true)).thenThrow(ApiException.forbidden());
 
         assertEquals(403, assertThrows(ApiException.class, () -> service.confirm(guest, 11L, request)).getStatus().value());
         verify(payments, never()).findForUpdateByIdAndReservationId(anyLong(), anyLong());

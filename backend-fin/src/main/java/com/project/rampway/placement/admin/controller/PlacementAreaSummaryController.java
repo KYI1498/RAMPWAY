@@ -20,7 +20,7 @@ public class PlacementAreaSummaryController {
     }
 
     @GetMapping("/api/placement-plans/area-summary")
-    public ResponseEntity<ReservationSpacePolicy.AreaSummary> summary(
+    public ResponseEntity<com.project.rampway.placement.admin.dto.PlacementDtos.AreaSummary> summary(
             @RequestParam long voyageStopId, Principal actor) {
         scope.requireStop(Long.parseLong(actor.getName()), voyageStopId, false);
         var result = policy.areaSummary(voyageStopId);

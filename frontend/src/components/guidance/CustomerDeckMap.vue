@@ -36,7 +36,7 @@ const geometry = computed(() => {
   <svg v-if="geometry" class="customer-deck-map" :viewBox="geometry.viewBox" role="img"
     :aria-label="t('personalBoarding.deck')">
     <polygon :points="geometry.polygon" fill="#e4effb" stroke="#4775a7" stroke-width="2" vector-effect="non-scaling-stroke" />
-    <rect :x="geometry.x" :y="geometry.y" :width="geometry.length" :height="geometry.width"
+    <rect class="selected-vehicle" :x="geometry.x" :y="geometry.y" :width="geometry.length" :height="geometry.width"
       fill="#2165e8" stroke="#103d99" stroke-width="2" vector-effect="non-scaling-stroke" />
     <text :x="geometry.x + geometry.length / 2" :y="geometry.y + geometry.width / 2"
       :font-size="geometry.labelSize" fill="white" text-anchor="middle" dominant-baseline="middle">

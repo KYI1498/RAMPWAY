@@ -10,6 +10,7 @@ import com.project.rampway.vehicles.repository.VehicleModelRepository;
 import com.project.rampway.voyages.entity.VoyageStop;
 import com.project.rampway.voyages.repository.VoyageRepository;
 import com.project.rampway.voyages.repository.VoyageStopRepository;
+import com.project.rampway.voyages.service.CustomerVoyageVisibility;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -27,13 +28,16 @@ public class ReservationQuoteService {
     private final VoyageStopRepository stops;
     private final VehicleModelRepository models;
     private final FareRepository fares;
+    private final CustomerVoyageVisibility visibility;
 
     public ReservationQuoteService(VoyageRepository voyages, VoyageStopRepository stops,
-                                   VehicleModelRepository models, FareRepository fares) {
+                                   VehicleModelRepository models, FareRepository fares,
+                                   CustomerVoyageVisibility visibility) {
         this.voyages = voyages;
         this.stops = stops;
         this.models = models;
         this.fares = fares;
+        this.visibility = visibility;
     }
 
     // 같은 분류명이 있더라도 여객 운임과 차량 운임을 구분해 찾는다.
@@ -96,7 +100,7 @@ public class ReservationQuoteService {
         if (Boolean.TRUE.equals(trip.surcharge())) {
             throw unsupportedPolicy();
         }
-        var voyage = voyages.findById(trip.voyageId()).filter(row -> !row.isAdminTestVoyage()).orElseThrow(this::notFound);
+        var voyage = voyages.findById(trip.voyageId()).filter(row -> !visibility.isHidden(row)).orElseThrow(this::notFound);
         if (trip.date() != null && !trip.date().equals(voyage.getOperationDate())) {
             throw invalidInput();
         }

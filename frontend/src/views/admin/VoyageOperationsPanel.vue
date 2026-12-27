@@ -22,6 +22,7 @@ import { stepNavigation } from './operationStepNavigation.js'
 import BoardingCallPanel from './BoardingCallPanel.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import { runOperationBatch } from '../../services/passengerOperations'
+import { hasStoredPlacementCoordinates } from './placementReadiness.js'
 
 // ---------------------------------------------------------------------------
 // Props & Emits
@@ -51,6 +52,9 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['progress', 'generate-placement', 'approve-plan'])
+
+// 승하선 숫자는 처리 전에도 0일 수 있으므로 저장된 좌표를 기준으로 확정 가능 여부를 판단한다.
+const hasPlacementCoordinates = computed(() => hasStoredPlacementCoordinates(props.plan))
 
 // ---------------------------------------------------------------------------
 // 상태 및 상수
@@ -800,6 +804,9 @@ onBeforeUnmount(() => {
         <p v-if="plan && String(plan.voyageStopId) === String(stopId)" role="status">
           현재 배치 상태 · {{ plan.status }}
         </p>
+        <p v-if="plan?.status === 'DRAFT' && planReady && !hasPlacementCoordinates" role="status" class="workflow-note">
+          저장된 차량 좌표가 없습니다. 현장 체크인과 계근을 확인하고 배치를 다시 생성해 주세요.
+        </p>
         <p v-if="placementFeedback" :role="placementFeedback.error ? 'alert' : 'status'" class="workflow-note">
           {{ placementFeedback.message }}
         </p>
@@ -822,6 +829,7 @@ onBeforeUnmount(() => {
               busy
               || placementBusy
               || placementDirty
+              || !hasPlacementCoordinates
               || displayedWorkflow?.action !== 'approve'
               || plan?.status !== 'DRAFT'
             "

@@ -1,5 +1,9 @@
 {
   "personalBoarding": {
+    "plateSearch": "车牌号码",
+    "search": "查询位置",
+    "plateNotFound": "已验证的预约中没有匹配的车辆。",
+    "locationLink": "查询车辆位置",
     "placementChanged": "配载位置或顺序已更改。",
     "before": "之前",
     "after": "现在",

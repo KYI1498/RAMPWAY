@@ -10,6 +10,23 @@ import org.springframework.data.jpa.repository.Query;
 
 // members 영속 데이터에 접근한다.
 public interface MemberRepository extends JpaRepository<Member, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Member> {
+    @Query(value = """
+        select cast(proof->>'verifiedAt' as timestamptz) as "verifiedAt", cast(proof->>'verifiedBy' as bigint) as "verifiedBy"
+        from (select island_resident_verification as proof from members
+              where id = :memberId and status = 'ACTIVE' and deleted_at is null) m
+        where cast(proof->>'portId' as bigint) in (:boardingPort,:alightingPort)
+          and cast(proof->>'validUntil' as date) >= cast(now() at time zone 'Asia/Seoul' as date)
+          and cast(proof->>'verifiedAt' as timestamptz) <= now()
+          and exists (select 1 from members admin where admin.id = cast(proof->>'verifiedBy' as bigint)
+              and admin.role in ('ADMIN','SUPER_ADMIN','FIELD_MANAGER'))
+        """, nativeQuery = true)
+    java.util.List<BookingResident> findBookingResident(Long memberId, Long boardingPort, Long alightingPort);
+
+    interface BookingResident {
+        java.time.Instant getVerifiedAt(); Long getVerifiedBy();
+    }
+
+
     // 회원 행의 최신 알림 배열에 추가해 동시에 진행한 읽음 처리를 덮어쓰지 않는다.
     @Modifying
     @Query(value = """

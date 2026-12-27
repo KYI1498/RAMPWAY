@@ -1,5 +1,7 @@
 {
   "bookingLookup": {
+    "departureDateOptional": "出航日（任意）",
+    "statusLabels": {"payment": {"PENDING": "決済待ち", "PAID": "決済完了", "FAILED": "決済失敗", "PARTIALLY_REFUNDED": "一部返金", "REFUNDED": "返金完了", "CANCELLED": "決済取消"}, "refund": {"REQUESTED": "返金申請", "PROCESSING": "返金処理中", "COMPLETED": "返金完了", "FAILED": "返金失敗", "REJECTED": "返金却下"}},
     "title": "予約照会・取消",
     "demo": "開発用の照会・取消デモ",
     "member": "会員予約",

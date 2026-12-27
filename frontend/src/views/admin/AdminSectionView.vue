@@ -15,6 +15,7 @@ import { useAdminReservations } from './adminReservations'
 const props = defineProps({
   section: { type: String, required: true },
   siteAdmin: { type: Boolean, default: false },
+  fieldAdmin: { type: Boolean, default: false },
 })
 const route = useRoute()
 const router = useRouter()
@@ -88,7 +89,7 @@ async function loadSection(requestedPage = 0) {
         await reservations.loadReservations(requestedPage, {
           ...(status.value ? { status: reservationStatus[status.value] ?? status.value } : {}),
           ...(appliedKeyword.value.trim() ? { keyword: appliedKeyword.value.trim() } : {}),
-        })
+        }, props.fieldAdmin)
       }
       apiError.value = reservations.error || (isRefunds.value ? reservations.refundError : '')
     }
@@ -119,8 +120,8 @@ const page = computed(() => {
   return definition
 })
 const bookingTabs = computed(() => [
-  { label: '전체 예약', value: '' },
-  ...(!props.siteAdmin ? [
+  { label: props.fieldAdmin ? '담당 기항지 예약' : '전체 예약', value: '' },
+  ...(!props.siteAdmin && !props.fieldAdmin ? [
     { label: '취소 요청', value: 'cancellations' },
     { label: '환불 관리', value: 'refunds' },
   ] : []),
@@ -282,7 +283,7 @@ watch([() => selected.value?.id, isRefunds], async ([id, refunds], _, onCleanup)
   let active = true
   onCleanup(() => { active = false })
   try {
-    const detail = await adminRequest('get', '/reservations/' + id)
+    const detail = await adminRequest('get', (props.fieldAdmin ? '/field-reservations/' : '/reservations/') + id)
     if (active) reservationDetail.value = detail
   } catch (e) { if (active) feedback.value = adminError(e) }
 }, { immediate: true })
@@ -705,7 +706,7 @@ watch(() => route.query.item, (id) => {
             @click="openMemberStatus(selected)">
             {{ selected.status === '정지' ? '정지 해제' : '회원 정지' }}
           </button>
-          <button v-if="section === 'reservations' && !siteAdmin && selected.status === '취소 요청'"
+          <button v-if="section === 'reservations' && !siteAdmin && !fieldAdmin && selected.status === '취소 요청'"
             class="admin-action" type="button" @click="approveCancellation(selected)">
             취소 승인
           </button>

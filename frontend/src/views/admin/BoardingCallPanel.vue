@@ -116,6 +116,9 @@ onBeforeUnmount(() => { generation++; poller.stop(); voice.stop(); emit('alerts'
         <button type="button" class="admin-outline" :disabled="busy || current?.phase !== 'NO_SHOW_ALERTED'" @click="action('no-show')">미탑승 확정</button>
       </template>
       <button type="button" class="admin-outline" @click="boardOpen = true">전광판 보기</button>
+      <!-- 고객용 전광판은 같은 기항지의 공개 호출 정보를 조회한다. -->
+      <RouterLink class="admin-outline" :to="{ name: 'display-boarding', params: { stopId } }"
+        target="_blank" rel="noopener">고객용 승선 안내</RouterLink>
       <button type="button" class="admin-outline" :aria-pressed="!muted" @click="toggleVoice">{{ muted ? '음성 켜기' : '음성 끄기' }}</button>
     </div>
     <Teleport to="body">

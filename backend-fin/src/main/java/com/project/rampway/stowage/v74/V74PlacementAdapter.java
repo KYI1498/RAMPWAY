@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 /** Strict DB-to-V7.4 contract gate. Synthetic STERN_40 only; no fingerprint-only trust. */
 @Component
 public final class V74PlacementAdapter {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(V74PlacementAdapter.class);
     private static final long AREA_MM2 = 324_538_000L;
     private static final long REFERENCE_KG = 175_277L;
     private static final String COORDINATE_CONTRACT = "X_FROM_PORT_6400_Y_FROM_BOW";
@@ -66,6 +67,8 @@ public final class V74PlacementAdapter {
             if (layout == null || !"STERN_40".equals(layout.path("profile").asString(""))) continue;
             ObjectNode contract = object(layout.path("v74"));
             if (contract == null) continue;
+            // 서버가 만든 계약은 DB ID를 추정해 덮어쓰지 않는다.
+            if ("RAMPWAY_SIGNED_VIRTUAL_V1".equals(contract.path("sourceContract").asString())) continue;
             ObjectNode types = object(contract.path("vehicleTypes"));
             if (types == null) types = contract.putObject("vehicleTypes");
             addMappedVehicleTypes(types, copy.path("vehicles"));
@@ -147,13 +150,9 @@ public final class V74PlacementAdapter {
                 && layout.path("areas").path("bow_parking_area_mm2").asLong()==272832000
                 && layout.path("areas").path("stern_parking_area_mm2").asLong()==204408000,
                 "STERN40_AREA_MISMATCH");
-        for(JsonNode vehicle:input.path("vehicles")) {
-            int model=(int)integer(vehicle,"vehicleModelId");
-            var spec = nativeModel(model, vehicle, layout.path("v74"));
-            require(spec != null, "UNMAPPED_VEHICLE_TYPE");
-            require(integer(vehicle,"lengthMm")==spec.length() && integer(vehicle,"widthMm")==spec.width()
-                    && integer(vehicle,"heightMm")==spec.height(),"VEHICLE_MODEL_DIMENSIONS_MISMATCH");
-        }
+        // 현재 승선 대상뿐 아니라 다음 기항지까지의 전체 목록도 같은 DB 계약으로 검증한다.
+        verifyVehicleModelContract(input.path("vehicles"), layout.path("v74"));
+        verifyVehicleModelContract(input.path("fullManifest"), layout.path("v74"));
     }
 
     private record NativeModel(String type, int length, int width, int height) {}
@@ -180,7 +179,14 @@ public final class V74PlacementAdapter {
         if (length == 3595 && width == 1595 && height == 1460) {
             return new NativeModel("SMALL", length, width, height);
         }
+        // 등록 차량의 실제 제원을 유지하면서 V7.4 소형·중형 분류에 연결한다.
+        if (length == 3595 && width == 1595 && height == 1485) {
+            return new NativeModel("SMALL", length, width, height);
+        }
         if (length == 4845 && width == 1835 && height == 1455) {
+            return new NativeModel("MEDIUM", length, width, height);
+        }
+        if ((length == 4910 || length == 4905) && width == 1860 && height == 1445) {
             return new NativeModel("MEDIUM", length, width, height);
         }
         return null;
@@ -189,15 +195,23 @@ public final class V74PlacementAdapter {
     // Seeded model IDs can differ between databases. Resolve them through the
     // server-built model contract, then verify dimensions at the call site.
     private static NativeModel nativeModel(int id, JsonNode vehicle, JsonNode contract) {
-        NativeModel existing = nativeModel(id, vehicle);
-        if (existing != null) return existing;
-        if (!"RAMPWAY_SIGNED_VIRTUAL_V1".equals(contract.path("sourceContract").asString())) return null;
-        return switch (contract.path("vehicleTypes").path(Integer.toString(id)).asString("")) {
-            case "SMALL" -> new NativeModel("SMALL", 3595, 1595, 1460);
-            case "MEDIUM" -> new NativeModel("MEDIUM", 4845, 1835, 1455);
-            case "BUS" -> new NativeModel("BUS", 11395, 2500, 3780);
-            default -> null;
-        };
+        if ("RAMPWAY_SIGNED_VIRTUAL_V1".equals(contract.path("sourceContract").asString())) {
+            try {
+                var type = VehicleType.valueOf(contract.path("vehicleTypes").path(Integer.toString(id)).asString(""));
+                if (!V74VehicleModelClassifier.compatible(type, vehicle.path("vehicleType").asString(""))) return null;
+                JsonNode dimensions = contract.path("vehicleDimensions").path(Integer.toString(id));
+                if (!dimensions.isObject()) return null;
+                int length = Math.toIntExact(integer(dimensions, "lengthMm"));
+                int width = Math.toIntExact(integer(dimensions, "widthMm"));
+                int height = Math.toIntExact(integer(dimensions, "heightMm"));
+                if (length <= 0 || width <= 0 || height <= 0) return null;
+                return new NativeModel(type.name(), length, width, height);
+            } catch (IllegalArgumentException | ArithmeticException invalid) {
+                return null;
+            }
+        }
+        // 명시적 DB 계약이 없는 구형 입력에만 기존 고정 매핑을 사용한다.
+        return nativeModel(id, vehicle);
     }
 
     private void verifyPolygon(JsonNode polygon,int[][] expected,String code){
@@ -232,11 +246,16 @@ public final class V74PlacementAdapter {
         ObjectNode protectedZones=deck.putObject("protectedVehicleZones");
         protectedZones.put("basis","V74_CASING_CLEARANCE");
         protectedZones.set("zones",json.readTree("[{\"id\":\"CASING_CLEARANCE\",\"x_min_mm\":5000,\"x_max_mm\":7800,\"z_min_mm\":41900,\"z_max_mm\":50200}]"));
-        verify(copy);
+        // 엔진 좌표계로 변환한 뒤에도 모델 검증에는 원본 DB 계약을 사용한다.
+        verify(copy, sourceContract);
         return copy;
     }
 
     void verify(JsonNode input) {
+        verify(input, null);
+    }
+
+    private void verify(JsonNode input, JsonNode modelContract) {
         JsonNode vessel = input.path("vessel");
         require(integer(vessel, "lengthMm") == 56_470 && integer(vessel, "widthMm") == 13_500,
                 "STERN40_VESSEL_DIMENSIONS_MISMATCH");
@@ -275,8 +294,12 @@ public final class V74PlacementAdapter {
         require("STERN_40".equals(text(layout, "profile")) && "mm".equals(text(layout, "unit")),
                 "STERN40_PROFILE_OR_UNIT_MISMATCH");
         verifyAxes(layout.path("coordinate_system"));
-        verifyVehicleModelContract(input.path("vehicles"), v74);
-        verifyVehicleModelContract(input.path("fullManifest"), v74);
+        // 정규화된 형상과 모델 계약은 별도로 검증해 DB별 모델 ID 충돌을 방지한다.
+        JsonNode vehicleContract = modelContract != null
+                && "RAMPWAY_SIGNED_VIRTUAL_V1".equals(modelContract.path("sourceContract").asString())
+                ? modelContract : v74;
+        verifyVehicleModelContract(input.path("vehicles"), vehicleContract);
+        verifyVehicleModelContract(input.path("fullManifest"), vehicleContract);
         if (signedVirtual) {
             verifySignedVirtualLayout(layout, deck.path("protectedVehicleZones"));
         } else {
@@ -324,12 +347,12 @@ public final class V74PlacementAdapter {
         }
     }
 
-    private static void verifyVehicleModelContract(JsonNode vehicles, JsonNode v74) {
+    static void verifyVehicleModelContract(JsonNode vehicles, JsonNode v74) {
         if (!vehicles.isArray()) return;
         for (JsonNode vehicle : vehicles) {
             int modelId = (int) integer(vehicle, "vehicleModelId");
             NativeModel model = nativeModel(modelId, vehicle, v74);
-            require(model != null, "UNMAPPED_VEHICLE_TYPE");
+            if (model == null) throw unmapped(vehicle);
             String configuredType = v74.path("vehicleTypes").path(Integer.toString(modelId)).asString("");
             require(configuredType.isEmpty() || model.type().equals(configuredType),
                     "VEHICLE_TYPE_CONTRACT_MISMATCH");
@@ -502,6 +525,22 @@ public final class V74PlacementAdapter {
                     case "VEHICLE_MODEL_DIMENSIONS_MISMATCH" -> "차량 제원이 V7.4 모델 계약과 다릅니다.";
                     default -> "DB 형상 또는 제원이 V7.4 STERN_40 계약과 다릅니다.";
                 });
+    }
+
+    private static AdminRequestException unmapped(JsonNode vehicle) {
+        String modelId = diagnosticValue(vehicle.path("vehicleModelId"));
+        String vehicleId = diagnosticValue(vehicle.path("id"));
+        String type = vehicle.path("vehicleType").asString("missing");
+        log.warn("V7.4 차량 매핑 실패 vehicleModelId={}, vehicleId={}, vehicleType={}", modelId, vehicleId, type);
+        return new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT, "UNMAPPED_VEHICLE_TYPE",
+                "V7.4 차량 모델 분류를 확인할 수 없습니다. vehicleModelId=" + modelId
+                        + ", vehicleId=" + vehicleId + ", vehicleType=" + type,
+                java.util.Map.of("vehicleModelId", modelId, "vehicleId", vehicleId, "vehicleType", type));
+    }
+
+    private static String diagnosticValue(JsonNode value) {
+        if (value.isIntegralNumber()) return value.toString();
+        return value.asString("missing");
     }
 }
 

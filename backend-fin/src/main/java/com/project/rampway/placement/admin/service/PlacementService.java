@@ -4,6 +4,7 @@ import com.project.rampway.common.dto.AdminPage;
 import com.project.rampway.common.exception.AdminRequestException;
 import com.project.rampway.members.repository.MemberRepository;
 import com.project.rampway.placement.admin.dto.PlacementJobResponse;
+import com.project.rampway.placement.admin.dto.PlacementGenerationProgress;
 import com.project.rampway.placement.admin.dto.UnplacedVehicleResponse;
 import com.project.rampway.security.AdminRole;
 import com.project.rampway.voyages.entity.VoyageSegment;
@@ -48,8 +49,10 @@ public class PlacementService {
     private final com.project.rampway.reservations.service.ReservationSpacePolicy reservationSpacePolicy;
     private final UnplacedVehicleService unplacedVehicles;
     private final PlacementEngineClient engine;
+    private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
     private final Validator validator;
     private final boolean queueEnabled;
+    private static final boolean allowUnverifiedRampApproval = false;
     private final TransactionTemplate transaction;
 
     PlacementService(
@@ -61,6 +64,7 @@ public class PlacementService {
             PlacementInputService inputs,
             com.project.rampway.reservations.service.ReservationSpacePolicy reservationSpacePolicy,
             PlacementEngineClient engine,
+            com.project.rampway.voyages.service.DemoVoyageGuard modeGuard,
             Validator validator,
             PlatformTransactionManager transactionManager,
             @Value("${rampway.placement.queue-enabled:false}") boolean queueEnabled) {
@@ -72,6 +76,7 @@ public class PlacementService {
         this.reservationSpacePolicy = reservationSpacePolicy;
         this.unplacedVehicles = unplacedVehicles;
         this.engine = engine;
+        this.modeGuard = modeGuard;
         this.validator = validator;
         this.queueEnabled = queueEnabled;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -110,7 +115,7 @@ public class PlacementService {
 
     // 담당 선박의 제원·활성 갑판·예약 차량을 배치 입력으로 조회한다.
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public com.project.rampway.reservations.service.ReservationSpacePolicy.WhitelistSpaceStatus whitelistSpaceStatus(long actor, long stopId) {
+    public com.project.rampway.placement.admin.dto.PlacementDtos.WhitelistSpaceStatus whitelistSpaceStatus(long actor, long stopId) {
         Stop stop = scope(actor, stopId);
         return reservationSpacePolicy.whitelistSpaceStatus(stop.voyage(), stop.id());
     }
@@ -129,12 +134,64 @@ public class PlacementService {
         return result;
     }
 
+    // Both single and batch previews use the same vehicle snapshot contract.
+    public static ObjectNode appendPreviewVehicle(tools.jackson.databind.node.ArrayNode rows, long id, Long modelId,
+            com.project.rampway.reservations.entity.ReservationVehicle.Specifications specs, int boardingOrder, int alightingOrder) {
+        return rows.addObject().put("id", id).put("vehicleModelId", modelId).put("vehicleType", specs.vehicleType())
+                .put("lengthMm", specs.lengthMm()).put("widthMm", specs.widthMm()).put("heightMm", specs.heightMm())
+                .put("weightKg", specs.weightKg()).put("status", "RESERVED")
+                .put("boardingStopOrder", boardingOrder).put("alightingStopOrder", alightingOrder);
+    }
+
     public void attachPreviewContract(ObjectNode snapshot) {
         inputs.attachVirtualContract(snapshot.path("decks"), snapshot.path("vehicles"));
     }
 
     public JsonNode input(long actor, long stopId) {
         return snapshot(scope(actor, stopId));
+    }
+
+    // 시연은 예약 차량의 예상 제원으로만 계산하고 작업·배치·운항 상태를 변경하지 않는다.
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public JsonNode demoPreview(long actor, long stopId) {
+        var stop = scope(actor, stopId);
+        modeGuard.requireDemoStop(actor, stopId);
+        // 읽기 전용 시연에서는 고객 예약용 행 잠금 메서드를 호출하지 않는다.
+        var input = snapshot(stop).put("executionMode", "VIRTUAL");
+        var manifest = json.createArrayNode();
+        inputs.findVehicles(stop.voyage(), 0).forEach(manifest::add);
+        input.set("vehicles", manifest);
+        input.set("fullManifest", manifest.deepCopy());
+        inputs.attachVirtualContract(input.path("decks"), manifest);
+        if (input.path("vehicles").isEmpty()) {
+            throw conflict("NO_READY_VEHICLES", "이 항차에 시연할 유효 차량이 없습니다.");
+        }
+        var result = engine.request("recommend", input);
+        var candidates = result.path("candidates");
+        if (!candidates.isArray() || candidates.isEmpty() || !candidates.get(0).path("placements").isArray()) {
+            throw conflict("NO_VALID_PLAN_FOUND", "시연용 가상 배치 결과가 없습니다.");
+        }
+        // 현재 기항지의 신규 차량이 빠진 후보를 완성된 시연으로 표시하지 않는다.
+        var placed = new java.util.HashSet<Long>();
+        candidates.get(0).path("placements").forEach(row -> placed.add(row.path("reservationVehicleId").asLong(-1)));
+        for (var vehicle : manifest) {
+            if (vehicle.path("boardingStopOrder").asInt() == stop.order()
+                    && !placed.contains(vehicle.path("id").asLong())) {
+                throw conflict("INCOMPLETE_DEMO_PLACEMENT", "현재 기항지의 일부 차량이 가상 배치에 포함되지 않았습니다.");
+            }
+        }
+        // 시연도 동일 엔진으로 좌표와 차량 집합을 검증한다. 물리 램프 검증을 완료한 것으로 표시하지 않는다.
+        var validationInput = input.deepCopy();
+        validationInput.putObject("plan").set("placements", candidates.get(0).path("placements").deepCopy());
+        var validation = engine.request("validate", validationInput);
+        if (!validation.path("valid").asBoolean(false)) {
+            throw conflict("PLACEMENT_INVALID", "시연 배치 검증 실패 · " + validation.path("reason").asString("UNKNOWN"));
+        }
+        var response = json.createObjectNode();
+        response.set("placements", candidates.get(0).path("placements"));
+        response.set("validation", validation);
+        response.put("simulation", true);
+        return response;
     }
 
     // 같은 읽기 스냅샷에서 계획 좌표와 실제 기록 좌표를 구분하여 배치 화면을 구성한다.
@@ -387,35 +444,42 @@ public class PlacementService {
     // 최신 입력으로 AI 추천을 요청하고 저장 시 입력이 그대로인지 재검사한다.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public JsonNode recommend(long actor, long stopId, Mode mode) {
-        var input =
-                transaction.execute(
-                        status ->
-                                recommendationInput(writable(scopeForUpdate(actor, stopId)), mode));
-        JsonNode result;
+        var work = transaction.execute(status -> {
+            var stop = writable(scopeForUpdate(actor, stopId));
+            if ((mode == Mode.FINAL || mode == Mode.REARRANGEMENT)
+                    && jobs.findActiveForStop(stopId).isPresent()) {
+                throw conflict("PLACEMENT_GENERATION_CONFLICT",
+                        "같은 기항지의 배치 작업이 진행 중입니다. 작업 상태를 조회해 주세요.");
+            }
+            var input = recommendationInput(stop, mode);
+            requireReadyVehicles(input, mode);
+            long id = jobs.insertRunning(stop.id, stop.voyage, actor, input, mode.name());
+            return new PlacementJobService.QueuedJob(id, actor, stopId, mode.name(), input);
+        });
         try {
-            result = engine.request("recommend", input).path("candidates");
+            var result = engine.request("recommend", work.input()).path("candidates");
+            return transaction.execute(status -> {
+                finishQueued(actor, stopId, mode, work.id(), work.input(), result);
+                if (!"SUCCEEDED".equals(jobRow(work.id()).path("status").asString())) {
+                    throw conflict("PLACEMENT_JOB_FINISHED", "배치 작업이 취소되었거나 종료되었습니다.");
+                }
+                return jobResult(work.id());
+            });
         } catch (AdminRequestException failure) {
+            jobs.rememberFailure(work.id(), failure.properties());
+            jobs.failRunning(work.id(), failure.code());
             if ("NO_VALID_PLAN_FOUND".equals(failure.code())) {
                 try {
-                    LOGGER.info("Placement failure diagnostic saved to {}", PlacementDiagnosticFiles.write(json, input, mode.name()));
+                    LOGGER.info("Placement failure diagnostic saved to {}", PlacementDiagnosticFiles.write(json, work.input(), mode.name()));
                 } catch (IOException writeFailure) {
                     LOGGER.warn("Could not write placement failure diagnostic", writeFailure);
                 }
             }
             throw failure;
+        } catch (RuntimeException failure) {
+            jobs.failRunning(work.id(), "PLACEMENT_JOB_FAILED");
+            throw failure;
         }
-        return transaction.execute(
-                status -> {
-                    var stop = writable(scopeForUpdate(actor, stopId));
-                    var segment = lockReleaseSegment(stop, mode);
-                    requireSameInput(input, recommendationInput(stop, mode));
-                    long job =
-                            jobs.insertSucceeded(stop.id, stop.voyage, actor, input, mode.name());
-                    storeCandidates(actor, stop, mode, job, input, result);
-                    releaseAfterSave(segment, actor, result);
-                    refreshSavedRevisions(stop.voyage, job, input, segment);
-                    return jobResult(job);
-                });
     }
 
     /** Capture and replay the current request without inserting a job or plan. */
@@ -450,6 +514,21 @@ public class PlacementService {
         }
         var stop = writable(scopeForUpdate(actor, stopId));
         ObjectNode input = recommendationInput(stop, mode);
+        requireReadyVehicles(input, mode);
+        // scopeForUpdate locks the stop row for this transaction, including across managers.
+        // FINAL and REARRANGEMENT share the same physical stop and cannot run together.
+        if (mode == Mode.FINAL || mode == Mode.REARRANGEMENT) {
+            var activeId = jobs.findActiveForStop(stopId);
+            if (activeId.isPresent()) {
+                var active = jobRow(activeId.get());
+                if (mode.name().equals(active.path("executionMode").asString())
+                        && inputFingerprint(input).equals(inputFingerprint(active.path("inputSnapshot")))) {
+                    return active;
+                }
+                throw conflict("PLACEMENT_GENERATION_CONFLICT",
+                        "같은 기항지에서 다른 조건의 배치 작업이 진행 중입니다. 완료 후 다시 요청해 주세요.");
+            }
+        }
         long job = jobs.insertQueued(stop.id, stop.voyage, actor, input, mode.name());
         return jobRow(job);
     }
@@ -558,11 +637,22 @@ public class PlacementService {
             JsonNode proof = result.get(index).path("routeProof");
             if (proof.isObject()) {
                 ObjectNode envelope = json.createObjectNode();
-                envelope.put("valid", false).put("safe", false)
-                        .put("algorithmVersion", "V7.4")
-                        .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE")
-                        .put("physicalRampStatus", "UNVERIFIED")
-                        .put("animationEligible", false);
+                // 추천 후보에 검증 결과가 없으면 통과로 추정하지 않는다.
+                if (allowUnverifiedRampApproval) {
+                    envelope.put("valid", result.get(index).path("valid").asBoolean(false));
+                    PlacementValidationPolicy.applyVirtualResult(envelope);
+                    envelope.put("algorithmVersion", "V7.4");
+                    if (!result.get(index).path("valid").isBoolean())
+                        envelope.put("reason", "VALIDATION_REQUIRED");
+                    else if (!result.get(index).path("valid").asBoolean())
+                        envelope.put("reason", result.get(index).path("reason").asString("VALIDATION_FAILED"));
+                } else {
+                    envelope.put("valid", false).put("safe", false)
+                            .put("algorithmVersion", "V7.4")
+                            .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE")
+                            .put("physicalRampStatus", "UNVERIFIED")
+                            .put("animationEligible", false);
+                }
                 envelope.set("routeProof", bindRouteProof(proof, planId, plan(planId).revision(), input));
                 placementPlans.saveValidation(planId, envelope);
             }
@@ -613,6 +703,12 @@ public class PlacementService {
         return json.treeToValue(jobRow(id), PlacementJobResponse.class);
     }
 
+    public java.util.Optional<PlacementGenerationProgress> activeGeneration(long actor, long stop) {
+        scope(actor, stop);
+        return jobs.findActiveForStop(stop)
+                .map(id -> PlacementGenerationProgress.from(jobStatus(actor, id)));
+    }
+
     // 담당 범위의 AI 작업 결과와 추천 후보를 조회한다.
     public JsonNode result(long actor, long id) {
         scope(actor, jobStop(id));
@@ -640,7 +736,10 @@ public class PlacementService {
     }
 
     private Stop scopeForUpdate(long actor, long stop) {
-        return findScope(actor, stop, true);
+        var result = findScope(actor, stop, true);
+        // 시연은 읽기 전용 가상 재생으로만 실행한다.
+        modeGuard.requireOperational(actor, result.voyage());
+        return result;
     }
 
     private Stop findScope(long actor, long stop, boolean lockForUpdate) {
@@ -740,9 +839,15 @@ public class PlacementService {
     private ObjectNode unverifiedPlanValidation(JsonNode result, long planId) {
         ObjectNode current = (ObjectNode) result.deepCopy();
         var stored = placementPlans.findDetailRow(planId);
+        var currentPlan = plan(planId);
         if (current.path("routeProof").isObject()) {
             current.set("routeProof", bindRouteProof(current.path("routeProof"), planId,
-                    plan(planId).revision(), stored.path("inputSnapshot")));
+                    currentPlan.revision(), stored.path("inputSnapshot")));
+        }
+        if (allowUnverifiedRampApproval
+                || PlacementValidationPolicy.isVirtualPreview(currentPlan.mode().name(), stored.path("inputSnapshot"))) {
+            PlacementValidationPolicy.applyVirtualResult(current);
+            return current;
         }
         current.put("valid", false).put("safe", false)
                 .put("physicalRampStatus", "UNVERIFIED")
@@ -828,6 +933,10 @@ public class PlacementService {
     private JsonNode validateAndSave(long actor, long id, int revision, boolean approve) {
         // AI 응답 대기 중에는 DB 잠금을 유지하지 않고 저장 직전에 같은 입력인지 다시 확인한다.
         var input = transaction.execute(status -> validationInput(actor, id, revision, approve));
+        if (input.path("plan").path("placements").isEmpty()) {
+            // 빈 배치안은 AI 검증에 보내지 않고 현재 항차의 준비 상태를 함께 알려준다.
+            throw emptyPlacement(input, id);
+        }
         boolean manual = false;
         for (var row : input.path("plan").path("placements"))
             manual |= row.path("isManuallyModified").asBoolean(false);
@@ -839,13 +948,27 @@ public class PlacementService {
                     "배치 검증 결과에 valid 값이 없습니다.");
         }
         var currentValidation = validation.deepCopy();
-        if (currentValidation instanceof ObjectNode object && validation.path("routeProof").isObject()) {
-            object.set("routeProof", bindRouteProof(validation.path("routeProof"), id, revision,
-                    input.path("plan").path("inputSnapshot")));
-            object.put("physicalRampStatus", "UNVERIFIED").put("animationEligible", false);
-            if (validation.path("valid").asBoolean(false)) {
-                object.put("valid", false).put("safe", false)
-                        .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
+        if (currentValidation instanceof ObjectNode object) {
+            if (validation.path("routeProof").isObject()) {
+                object.set("routeProof", bindRouteProof(validation.path("routeProof"), id, revision,
+                        input.path("plan").path("inputSnapshot")));
+            }
+            // 플래그가 켜져도 엔진이 거절한 배치와 물리 애니메이션 차단은 유지한다.
+            boolean verified = "VERIFIED".equals(validation.path("physicalRampStatus").asString())
+                    && validation.path("animationEligible").asBoolean(false);
+            boolean virtual = PlacementValidationPolicy.isVirtualPreview(input.path("executionMode").asString(), input);
+            if (allowUnverifiedRampApproval) {
+                if (!verified || virtual) PlacementValidationPolicy.applyVirtualResult(object);
+            } else if (validation.path("routeProof").isObject()) {
+                if (virtual) {
+                    PlacementValidationPolicy.applyVirtualResult(object);
+                } else {
+                    object.put("physicalRampStatus", "UNVERIFIED").put("animationEligible", false);
+                    if (validation.path("valid").asBoolean(false)) {
+                        object.put("valid", false).put("safe", false)
+                                .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
+                    }
+                }
             }
         }
         return transaction.execute(
@@ -854,11 +977,18 @@ public class PlacementService {
                     boolean physicalRouteVerified = "VERIFIED".equals(
                                     validation.path("physicalRampStatus").asString())
                             && validation.path("animationEligible").asBoolean(false);
-                    if (approve && (!validation.path("valid").asBoolean() || !physicalRouteVerified)) {
+                    if (approve && !PlacementValidationPolicy.canApprove(validation.path("valid").asBoolean(),
+                            physicalRouteVerified, allowUnverifiedRampApproval)) {
                         throw conflict("PLACEMENT_INVALID", "배치안 검증 실패 · "
                                 + validation.path("reason").asString(
                                         physicalRouteVerified ? "검증 결과를 확인해 주세요."
                                                 : "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE"));
+                    }
+                    if (approve && !physicalRouteVerified && allowUnverifiedRampApproval) {
+                        // 운영상 예외 승인을 추적하되 물리 검증 완료로 표시하지 않는다.
+                        LOGGER.warn("물리 램프 미검증 예외 승인: planId={}, voyageStopId={}, reason={}",
+                                id, plan(id).stop, validation.path("physicalValidationReason")
+                                        .asString("PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE"));
                     }
                     placementPlans.saveValidation(id, currentValidation);
                     if (!approve) return currentValidation;
@@ -895,6 +1025,48 @@ public class PlacementService {
     // 실제 배치에는 계속 선적되는 차량과 현재 기항지의 접수·계근 완료 차량을 사용합니다.
     private ObjectNode recommendationInput(Stop stop, Mode mode) {
         return recommendationInput(stop, mode, true);
+    }
+
+    // 실제 운영 배치는 체크인·계근 차량이 없으면 빈 초안을 만들지 않는다.
+    private void requireReadyVehicles(JsonNode input, Mode mode) {
+        if (mode != Mode.VIRTUAL && input.path("vehicles").isEmpty()) {
+            throw emptyPlacement(input, null);
+        }
+    }
+
+    // 해당 기항지의 예약·체크인·계근 수와 저장된 좌표 수를 오류 응답과 로그에 남긴다.
+    private AdminRequestException emptyPlacement(JsonNode input, Long planId) {
+        int order = input.path("currentStopOrder").asInt();
+        int reserved = 0;
+        int checkedIn = 0;
+        int weighed = 0;
+        int loaded = 0;
+        for (var vehicle : input.path("fullManifest")) {
+            if ("LOADED".equals(vehicle.path("status").asString())) loaded++;
+            if (vehicle.path("boardingStopOrder").asInt() != order) continue;
+            if ("RESERVED".equals(vehicle.path("status").asString())) reserved++;
+            if ("CHECKED_IN".equals(vehicle.path("status").asString())) {
+                checkedIn++;
+                if (vehicle.path("actualWeightKg").isNumber()
+                        && vehicle.path("actualWeightKg").asDouble() > 0
+                        && !"TEMP_EXIT".equals(vehicle.path("yardState").asString())) weighed++;
+            }
+        }
+        var context = new java.util.LinkedHashMap<String, Object>();
+        context.put("voyageId", input.path("voyageId").asLong());
+        context.put("stopId", input.path("voyageStopId").asLong());
+        if (planId != null) context.put("planId", planId);
+        context.put("reservedCount", reserved);
+        context.put("checkedInCount", checkedIn);
+        context.put("weighedCount", weighed);
+        context.put("loadedCount", loaded);
+        context.put("placementCount", input.path("plan").path("placements").size());
+        LOGGER.warn("배치 준비 차량 또는 좌표 없음: {}", context);
+        String detail = planId == null
+                ? "체크인과 계근을 완료한 차량이 없어 운영 배치를 생성할 수 없습니다."
+                : "차량 좌표가 없는 배치안은 검증하거나 확정할 수 없습니다. 체크인과 계근을 확인한 후 배치를 다시 생성해 주세요.";
+        return new AdminRequestException(HttpStatus.CONFLICT, "NO_READY_VEHICLES",
+                detail, context);
     }
     private ObjectNode recommendationInput(Stop stop, Mode mode, boolean lockLayout) {
         if (lockLayout) inputs.lockLayout(stop.vessel);

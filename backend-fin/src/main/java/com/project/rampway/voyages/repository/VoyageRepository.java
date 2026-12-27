@@ -15,9 +15,38 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 // voyages 영속 데이터에 접근한다.
 public interface VoyageRepository extends JpaRepository<Voyage, Long>, JpaSpecificationExecutor<Voyage> {
+    @Query(value = """
+        select clock_timestamp() >= coalesce(online_booking_closes_at,
+            (date_trunc('day', scheduled_departure_at at time zone 'Asia/Seoul')
+             - interval '1 minute') at time zone 'Asia/Seoul')
+        from voyages where id = :voyageId
+        """, nativeQuery = true)
+    Boolean isOnlineBookingClosed(Long voyageId);
+
+    @Query(value = """
+        select cast(v.vehicle_space_policy_snapshot as text) as snapshot,
+               cast(m.length_mm as bigint) * m.width_mm as area, m.max_weight_kg as weight,
+               b.port_id as "boardingPort", a.port_id as "alightingPort", v.operation_date as "operationDate",
+               booking_vehicle_group(m.vehicle_type,m.max_weight_kg,m.model_name) as "groupCode"
+        from voyages v join voyage_stops b on b.id = :boardingStopId and b.voyage_id = v.id
+        join voyage_stops a on a.id = :alightingStopId and a.voyage_id = v.id
+        join vehicle_models m on m.id = :modelId where v.id = :voyageId
+        """, nativeQuery = true)
+    Optional<BookingSpacePolicy> findBookingSpacePolicy(Long voyageId, Long boardingStopId, Long alightingStopId, Long modelId);
+
+    interface BookingSpacePolicy {
+        String getSnapshot(); Long getArea(); java.math.BigDecimal getWeight();
+        Long getBoardingPort(); Long getAlightingPort(); java.time.LocalDate getOperationDate(); String getGroupCode();
+    }
+
+
     @org.springframework.data.jpa.repository.Query("""
             select v from Voyage v where (cast(:date as LocalDate) is null or v.operationDate = :date)
               and v.voyageNumber not like 'TEST-V74-DAILY-%'
+              and ((coalesce(v.statusReason, '') <> 'STERN_40_DEMO'
+                    and v.voyageNumber <> '에스트래픽호-20261230-0750')
+                   or (:allowEstrDemo = true and v.statusReason = 'STERN_40_DEMO'
+                       and v.voyageNumber = '에스트래픽호-20261230-0750'))
               and (cast(:portId as Long) is null or exists (
                 select s.id from VoyageStop s where s.voyageId = v.id
                   and s.portId = :portId and s.stopOrder = (
@@ -26,20 +55,36 @@ public interface VoyageRepository extends JpaRepository<Voyage, Long>, JpaSpecif
               ))
             order by v.operationDate desc, v.scheduledDepartureAt, v.id
             """)
-    org.springframework.data.domain.Page<Voyage> findStatusBoard(java.time.LocalDate date, Long portId,
-            org.springframework.data.domain.Pageable pageable);
+    org.springframework.data.domain.Page<Voyage> findVisibleStatusBoard(java.time.LocalDate date, Long portId,
+            boolean allowEstrDemo, org.springframework.data.domain.Pageable pageable);
+
+    // 기본 조회는 시연 항차를 공개하지 않는다.
+    default org.springframework.data.domain.Page<Voyage> findStatusBoard(java.time.LocalDate date, Long portId,
+            org.springframework.data.domain.Pageable pageable) {
+        return findVisibleStatusBoard(date, portId, false, pageable);
+    }
 
     // 출발·도착 항구 사이에 허용된 기항 순서가 있는 항차만 조회한다.
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "vesselIdReference")
     @org.springframework.data.jpa.repository.Query("""
-            select v from Voyage v where v.operationDate = :date and v.voyageNumber not like 'TEST-V74-DAILY-%' and exists (
+            select v from Voyage v where v.operationDate = :date and v.voyageNumber not like 'TEST-V74-DAILY-%'
+              and ((coalesce(v.statusReason, '') <> 'STERN_40_DEMO'
+                    and v.voyageNumber <> '에스트래픽호-20261230-0750')
+                   or (:allowEstrDemo = true and v.statusReason = 'STERN_40_DEMO'
+                       and v.voyageNumber = '에스트래픽호-20261230-0750')) and exists (
                 select b.id from VoyageStop b, VoyageStop a
                 where b.voyageId = v.id and a.voyageId = v.id
                   and b.portId = :fromPortId and a.portId = :toPortId
                   and b.stopOrder < a.stopOrder and b.boardingAllowed = true and a.alightingAllowed = true
             ) order by v.scheduledDepartureAt, v.id
             """)
-    org.springframework.data.domain.Page<Voyage> searchRoute(java.time.LocalDate date, Long fromPortId, Long toPortId,
-            org.springframework.data.domain.Pageable pageable);
+    org.springframework.data.domain.Page<Voyage> searchVisibleRoute(java.time.LocalDate date, Long fromPortId,
+            Long toPortId, boolean allowEstrDemo, org.springframework.data.domain.Pageable pageable);
+
+    default org.springframework.data.domain.Page<Voyage> searchRoute(java.time.LocalDate date, Long fromPortId,
+            Long toPortId, org.springframework.data.domain.Pageable pageable) {
+        return searchVisibleRoute(date, fromPortId, toPortId, false, pageable);
+    }
 
     // 관리자 업무에서 쓰던 검색과 잠금을 공용 저장소로 제공한다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

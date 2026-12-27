@@ -24,7 +24,7 @@ class ReservationAvailabilityServiceTest {
     private final VoyageStopRepository stops = mock(VoyageStopRepository.class);
     private final LoadCapacityService loadCapacity = mock(LoadCapacityService.class);
     private final ReservationAvailabilityService service = new ReservationAvailabilityService(
-            voyages, stops, loadCapacity, new ReservationCapacityService());
+            voyages, stops, loadCapacity, new ReservationCapacityService(), mock(com.project.rampway.voyages.service.CustomerVoyageVisibility.class));
     private final LegSelection leg = new LegSelection(1L, 20L, 40L);
     private final NewLoad newLoad = new NewLoad(1, 1, BigDecimal.valueOf(75), BigDecimal.valueOf(900));
     private final CapacityLimits limits = new CapacityLimits(10, 5, BigDecimal.valueOf(4000), BigDecimal.valueOf(5000));

@@ -236,7 +236,15 @@ public class FieldOperationService {
     private ReservationVehicle target(long actor, long vehicle, long stop, boolean lock) {
         field(actor, stop);
         var initial = vehicles.findById(vehicle).orElseThrow(FieldOperationService::missing);
-        if (lock) voyages.findByIdForUpdate(initial.getVoyageId()).orElseThrow();
+        if (lock) {
+            var voyage = voyages.findByIdForUpdate(initial.getVoyageId()).orElseThrow();
+            if (com.project.rampway.voyages.service.DemoVoyageGuard.hasDemoMarker(voyage)) {
+                org.slf4j.LoggerFactory.getLogger(FieldOperationService.class).warn(
+                        "시연 항차 현장 운영 차단 actor={}, voyageId={}, stopId={}", actor, voyage.getId(), stop);
+                throw new com.project.rampway.common.exception.AdminRequestException(
+                        org.springframework.http.HttpStatus.CONFLICT, "VOYAGE_MODE_MISMATCH", "시연 항차는 현장 운영 처리할 수 없습니다.");
+            }
+        }
         var r =
                 lock
                         ? reservations.findByIdForUpdate(initial.getReservationId()).orElseThrow()

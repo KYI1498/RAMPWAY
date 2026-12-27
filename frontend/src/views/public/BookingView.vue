@@ -2,7 +2,7 @@
 // 1. 운항 검색, 예약자 입력, 예약 및 결제 화면
 import { apiErrorMessage } from '../../services/http'
 import { useButtonText } from '../../composables/useButtonText'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
@@ -10,7 +10,7 @@ import PaginationBar from '../../components/ui/PaginationBar.vue'
 import { DESTINATIONS } from '../../constants/destinations'
 import { VEHICLE_CLASSES } from '../../constants/fares'
 import {
-  BookingSubmissionError, lookupBookingVehicle, quoteBooking, requestBookingEmailCode, searchBookingTrips,
+  BookingSubmissionError, checkBookingPlacement, lookupBookingVehicle, quoteBooking, requestBookingEmailCode, searchBookingTrips,
   submitBookingReservation, submitRoundTripReservation, verifyBookingEmailCode,
 } from '../../services/booking'
 import { getVoyageAvailability } from '../../services/catalogs'
@@ -71,6 +71,10 @@ const reservationUncertain = ref(false)
 const status = ref('')
 const requestError = ref(null)
 const pending = ref(false)
+const waitDialog = ref(null)
+const waitStage = ref('')
+const placementDialog = ref(null)
+const placementNotice = ref('')
 const surchargeLegs = ref([])
 const ports = computed(() => DESTINATIONS.map(({ key }) => ({ value: key, label: portName(key) })))
 const passengerTypes = computed(() => [
@@ -498,6 +502,33 @@ async function priceVehicle(vehicle) {
   }
 }
 
+// 배치 불가 또는 확인 실패 시 결제 단계 진입을 막고 차량 조회 단계로 돌아간다.
+async function showPlacementNotice(status) {
+  placementNotice.value = status === 'previewUnavailable' ? 'previewUnavailable' : 'vehiclePaymentUnavailable'
+  quote.value = null
+  moveTo(1)
+  await nextTick()
+  placementDialog.value?.showModal()
+}
+
+// 서버 응답을 기다리는 동안 안내창을 열고 중복 입력을 차단한다.
+async function showBookingWait(stage) {
+  waitStage.value = stage
+  await nextTick()
+  if (waitDialog.value && !waitDialog.value.open) waitDialog.value.showModal()
+}
+
+function closeBookingWait() {
+  waitDialog.value?.close()
+  waitStage.value = ''
+}
+
+// 안내를 닫으면 차량 번호 입력란으로 돌아간다.
+function focusVehicleLookup() {
+  const input = document.getElementById('booking-vehicle-lookup')?.querySelector('input')
+  input?.focus()
+}
+
 async function reviewBooking() {
   if (pending.value || !canContinue.value) return
 
@@ -512,6 +543,15 @@ async function reviewBooking() {
 
   pending.value = true
   try {
+    await showBookingWait('reviewingFare')
+    if (!demo.value && vehicles.value.length) {
+      const token = auth.loginId ? await auth.ensureMemberAccessToken() : lookupAccessToken()
+      await checkBookingPlacement(trips.value.map(trip => ({
+        voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId,
+      })), vehicles.value.map(vehicle => ({
+        vehicleModelId: vehicle.match.vehicleModelId, plateNumber: vehicle.plate,
+      })), passengers.value.length, token)
+    }
     quote.value = await quoteBooking({
       trips: trips.value.map(trip => ({ ...trip, surcharge: surchargeLegs.value.includes(trip.id) })),
       passengerTypes: passengers.value.map(passenger => passenger.type),
@@ -523,9 +563,15 @@ async function reviewBooking() {
     }
     moveTo(2)
   } catch (reason) {
+    if (reason instanceof BookingSubmissionError) {
+      closeBookingWait()
+      await showPlacementNotice(reason.status)
+      return
+    }
     requestError.value = reason
     status.value = 'error'
   } finally {
+    closeBookingWait()
     pending.value = false
   }
 }
@@ -564,6 +610,7 @@ async function createReservation() {
 
   pending.value = true
   try {
+    await showBookingWait('reserving')
     const token = isMember ? await auth.ensureMemberAccessToken() : guestToken
     created.value = inbound
       ? await submitRoundTripReservation({ outbound, inbound }, token)
@@ -574,6 +621,11 @@ async function createReservation() {
     if (created.value.totalAmount === quote.value?.total) void beginPayment()
   } catch (error) {
     if (error instanceof BookingSubmissionError) {
+      if (['placementUnavailable', 'capacityUnavailable', 'previewUnavailable'].includes(error.status)) {
+        closeBookingWait()
+        await showPlacementNotice(error.status)
+        return
+      }
       status.value = error.status
       reservationUncertain.value = error.status === 'reservationUncertain'
     } else if (error.response?.status === 401) {
@@ -590,6 +642,7 @@ async function createReservation() {
         ? 'vehicleReservationUnavailable' : 'error'
     }
   } finally {
+    closeBookingWait()
     pending.value = false
   }
 }
@@ -702,6 +755,7 @@ const buttonText = useButtonText()
               <thead>
                 <tr>
                   <th scope="col">{{ t('booking.select') }}</th>
+                  <th scope="col">{{ t('booking.vessel') }}</th>
                   <th scope="col">{{ t('booking.departure') }}</th>
                   <th scope="col">{{ t('booking.arrival') }}</th>
                   <th scope="col">{{ t('booking.availability') }}</th>
@@ -717,9 +771,10 @@ const buttonText = useButtonText()
                       :value="trip.id"
                       :name="`trip-${index}`"
                       :disabled="pending || !isTripAvailable(trip)"
-                      :aria-label="`${trip.departure} → ${trip.arrival}`"
+                      :aria-label="`${trip.vesselName ?? ''} ${trip.departure} → ${trip.arrival}`"
                     />
                   </td>
+                  <td>{{ trip.vesselName || '—' }}</td>
                   <td>
                     {{ tripTime(trip.departure) }}
                     <RouterLink v-if="!demo" :to="{ name: 'voyage-details', query: { id: trip.id, from: trip.from, to: trip.to } }">
@@ -835,7 +890,8 @@ const buttonText = useButtonText()
               {{ t('booking.addPassenger') }}
             </button>
           </div>
-          <section v-for="(vehicle, index) in vehicles" :key="index" class="booking-card booking-person-card">
+          <section v-for="(vehicle, index) in vehicles" :id="index === 0 ? 'booking-vehicle-lookup' : undefined"
+            :key="index" class="booking-card booking-person-card">
             <div class="booking-card-heading">
               <h2>{{ t('booking.vehicle', { number: index + 1 }) }}</h2>
               <button class="auth-outline" type="button" @click="removeVehicle(index)">
@@ -945,5 +1001,22 @@ const buttonText = useButtonText()
       </template>
       <p v-if="status" class="booking-status" role="status">{{ apiErrorMessage(requestError, t(`booking.${status}`)) }}</p>
     </div>
+    <dialog ref="waitDialog" class="booking-wait-dialog" aria-labelledby="booking-wait-title"
+      aria-describedby="booking-wait-help" @cancel.prevent>
+      <!-- 요청이 끝나면 자동으로 닫혀 다음 단계나 오류 안내를 보여준다. -->
+      <span class="booking-wait-spinner" aria-hidden="true"></span>
+      <h2 id="booking-wait-title" role="status" aria-live="polite">
+        {{ waitStage ? t(`booking.${waitStage}`) : '' }}
+      </h2>
+      <p id="booking-wait-help">{{ t('booking.waitHelp') }}</p>
+    </dialog>
+    <dialog ref="placementDialog" class="mypage-dialog" aria-labelledby="placement-notice-title" @close="focusVehicleLookup">
+      <h2 id="placement-notice-title">{{ t('booking.payment') }}</h2>
+      <p>{{ placementNotice ? t(`booking.${placementNotice}`) : '' }}</p>
+      <form method="dialog">
+        <!-- 버튼 카탈로그가 없을 때도 등록된 다국어 확인 문구를 사용한다. -->
+        <button class="auth-primary" type="submit">{{ buttonText('confirm', 'errors.confirm') }}</button>
+      </form>
+    </dialog>
   </section>
 </template>

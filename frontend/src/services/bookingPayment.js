@@ -4,6 +4,7 @@ import { http } from './http'
 const clientKey = import.meta.env.VITE_TOSS_PAYMENTS_CLIENT_KEY
 const storageKey = 'rampway-booking-checkout'
 let sdkPromise
+let stopCheckoutReturnListener
 
 export class CheckoutError extends Error {
   constructor(status) {
@@ -18,14 +19,14 @@ export function requireCheckoutConfig() {
 }
 
 // 2. 예약 결제 시작
-export async function startBookingPayment(reservation, token, idempotencyKey) {
+export async function startBookingPayment(reservation, token, idempotencyKey, allowCombinedAmount = false) {
   requireCheckoutConfig()
   const { data } = await http.post(`/reservations/${reservation.id}/payments`, { paymentMethod: 'CARD' }, {
-    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': idempotencyKey },
+    headers: { Authorization: `Bearer ${token}`, ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
   })
   if (!data?.id || !data.orderId || !data.orderName || data.reservationId !== reservation.id
       || data.paymentStatus !== 'PENDING' || !Number.isSafeInteger(data.amount)
-      || data.amount <= 0 || data.amount !== reservation.totalAmount) {
+      || data.amount <= 0 || (allowCombinedAmount ? data.amount < reservation.totalAmount : data.amount !== reservation.totalAmount)) {
     throw new CheckoutError('paymentInvalidOrder')
   }
   return data
@@ -126,49 +127,128 @@ function loadTossPayments() {
   return sdkPromise
 }
 
+// 토스 iframe 결제는 PC에서만 사용하고 모바일은 앱 인증을 위해 현재 페이지로 이동한다.
+function checkoutWindowTarget() {
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  return mobile ? 'self' : 'iframe'
+}
+
+// iframe의 복귀 페이지가 보낸 결과를 확인한 뒤 기존 승인 화면으로 이동한다.
+function listenForCheckoutReturn(context, returnUrl) {
+  stopCheckoutReturnListener?.()
+  const expected = ['success', 'fail'].map(outcome => new URL(returnUrl(outcome, context.id)))
+  const stop = () => {
+    window.removeEventListener('message', receive)
+    if (stopCheckoutReturnListener === stop) stopCheckoutReturnListener = undefined
+  }
+  function receive(event) {
+    if (event.origin !== window.location.origin || event.data?.type !== 'rampway-checkout-return'
+        || event.data.checkout !== context.id || typeof event.data.href !== 'string') return
+    let destination
+    try { destination = new URL(event.data.href) } catch { return }
+    if (!expected.some(url => url.origin === destination.origin && url.pathname === destination.pathname)
+        || destination.searchParams.get('checkout') !== context.id) return
+    stop()
+    window.location.assign(destination.href)
+  }
+  window.addEventListener('message', receive)
+  stopCheckoutReturnListener = stop
+  return stop
+}
+
 // 점포의 공개 키와 서버가 발급한 주문 정보만 사용해 카드 결제창을 연다.
 export async function openTossCheckout(context, returnUrl) {
   requireCheckoutConfig()
   if ((context.reservationExpiresAt || context.purpose !== 'ADDITIONAL')
       && !(Date.parse(context.reservationExpiresAt) > Date.now())) throw new CheckoutError('paymentExpired')
   const TossPayments = await loadTossPayments()
+  const windowTarget = checkoutWindowTarget()
+  const stopListening = windowTarget === 'iframe' ? listenForCheckoutReturn(context, returnUrl) : () => {}
   if (/^(test|live)_gck_/.test(clientKey)) {
     const widgets = TossPayments(clientKey).widgets({ customerKey: context.id })
     await widgets.setAmount({ currency: 'KRW', value: context.amount })
-    const paymentWindow = await widgets.renderPaymentWindow({ orderName: context.orderName })
+    try {
+      await openWidgetCheckout(widgets, context, returnUrl, windowTarget)
+    } catch (error) {
+      stopListening()
+      throw error
+    }
+    return
+  }
+  const payment = TossPayments(clientKey).payment({ customerKey: context.id })
+  try {
+    await payment.requestPayment({
+      method: 'CARD',
+      amount: { currency: 'KRW', value: context.amount },
+      orderId: context.orderId,
+      orderName: context.orderName,
+      successUrl: returnUrl('success', context.id),
+      failUrl: returnUrl('fail', context.id),
+      windowTarget,
+    })
+  } catch (error) {
+    stopListening()
+    throw error
+  }
+}
+
+// 위젯 키는 결제 수단과 약관을 렌더링한 뒤 사용자가 결제를 요청합니다.
+async function openWidgetCheckout(widgets, context, returnUrl, windowTarget) {
+  const dialog = document.createElement('dialog')
+  const suffix = crypto.randomUUID()
+  dialog.className = 'booking-widget-dialog'
+  dialog.setAttribute('aria-label', '토스 결제')
+  dialog.innerHTML = `
+    <h2>결제 수단 선택</h2>
+    <div id="toss-method-${suffix}"></div>
+    <div id="toss-agreement-${suffix}"></div>
+    <div class="booking-widget-actions">
+      <button type="button" class="auth-outline" data-close>닫기</button>
+      <button type="button" class="auth-primary" data-pay disabled>결제 진행</button>
+    </div>
+  `
+  document.body.append(dialog)
+  const pay = dialog.querySelector('[data-pay]')
+  try {
+    dialog.showModal()
+    await widgets.renderPaymentMethods({ selector: `#toss-method-${suffix}`, variantKey: 'DEFAULT' })
+    await widgets.renderAgreement({ selector: `#toss-agreement-${suffix}`, variantKey: 'AGREEMENT' })
+    pay.disabled = false
     await new Promise((resolve, reject) => {
-      paymentWindow.on('cancel', () => {
-        paymentWindow.destroy()
-        reject(new CheckoutError('paymentNotOpened'))
+      let requesting = false
+      const cancel = () => {
+        if (!requesting) reject(new CheckoutError('paymentCanceled'))
+      }
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault()
+        cancel()
       })
-      paymentWindow.on('paymentRequest', async () => {
+      dialog.querySelector('[data-close]').addEventListener('click', cancel)
+      pay.addEventListener('click', async () => {
+        if (requesting) return
+        requesting = true
+        pay.disabled = true
+        // 토스 인증창이 브라우저 최상위 레이어를 사용할 수 있도록 닫습니다.
+        dialog.close()
         try {
           await widgets.requestPayment({
             orderId: context.orderId,
             orderName: context.orderName,
             successUrl: returnUrl('success', context.id),
             failUrl: returnUrl('fail', context.id),
-            windowTarget: 'self',
+            windowTarget,
           })
           resolve()
         } catch (error) {
-          paymentWindow.destroy()
           reject(error)
         }
       })
     })
-    return
+  } finally {
+    dialog.close()
+    dialog.remove()
   }
-  const payment = TossPayments(clientKey).payment({ customerKey: context.id })
-  await payment.requestPayment({
-    method: 'CARD',
-    amount: { currency: 'KRW', value: context.amount },
-    orderId: context.orderId,
-    orderName: context.orderName,
-    successUrl: returnUrl('success', context.id),
-    failUrl: returnUrl('fail', context.id),
-    windowTarget: 'self',
-  })
 }
 
 // 토스 복귀 정보가 현재 탭에서 발급한 주문과 일치할 때만 서버 승인 API로 보낸다.

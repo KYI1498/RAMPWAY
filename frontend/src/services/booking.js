@@ -77,17 +77,19 @@ export async function quoteBooking(request, demo) {
 }
 
 export async function requestPlacementPreview(leg, vehicleModelId, previewContext, options = {}) {
-  if (!previewContext?.inputFingerprint || !previewContext.allowedSpacePools?.length || !options.token)
+  // 생성 미리보기만 토큰 없이 가능하다. 기존 예약 변경은 인증이 필요하다.
+  const kind = options.kind || 'BOOKING'
+  if (!previewContext?.inputFingerprint || !previewContext.allowedSpacePools?.length || (kind !== 'BOOKING' && !options.token))
     throw new BookingSubmissionError('previewUnavailable')
   let preview
   try {
     const { data } = await http.post('/reservations/placement-preview', {
       voyageId: leg.voyageId, boardingStopId: leg.boardingStopId, alightingStopId: leg.alightingStopId,
       vehicleModelId, passengers: options.passengers, plateNumber: options.plateNumber,
-      savedVehicleId: options.savedVehicleId, kind: options.kind || 'BOOKING',
+      savedVehicleId: options.savedVehicleId, kind,
       reservationId: options.reservationId, requestId: options.requestId,
       inputFingerprint: previewContext.inputFingerprint,
-    }, { headers: { Authorization: `Bearer ${options.token}` }, timeout: 180000 })
+    }, { headers: options.token ? { Authorization: `Bearer ${options.token}` } : {}, timeout: 180000 })
     preview = data
   } catch {
     throw new BookingSubmissionError('previewUnavailable')
@@ -98,6 +100,29 @@ export async function requestPlacementPreview(leg, vehicleModelId, previewContex
   if (typeof preview.previewId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(preview.previewId))
     throw new BookingSubmissionError('previewUnavailable')
   return preview.previewId
+}
+
+// 결제 확인 화면으로 이동하기 전에 각 항차의 차량 배치 가능 여부를 확인한다.
+export async function checkBookingPlacement(legs, vehicles, passengers, accessToken) {
+  if (!vehicles.length) return
+  const vehicle = vehicles[0]
+  for (const leg of legs) {
+    let capacity
+    try {
+      const { data } = await http.post('/reservations/availability', {
+        ...leg, passengers, vehicles: 1, vehicleModelId: vehicle.vehicleModelId, plateNumber: vehicle.plateNumber,
+      }, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} })
+      capacity = data
+    } catch {
+      throw new BookingSubmissionError('previewUnavailable')
+    }
+    if (capacity?.available !== true) {
+      throw new BookingSubmissionError(capacity?.available === false ? 'capacityUnavailable' : 'previewUnavailable')
+    }
+    await requestPlacementPreview(leg, vehicle.vehicleModelId, capacity.previewContext, {
+      token: accessToken, passengers, plateNumber: vehicle.plateNumber,
+    })
+  }
 }
 
 async function prepareReservation(request, accessToken) {

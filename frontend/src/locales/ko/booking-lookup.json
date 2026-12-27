@@ -1,5 +1,7 @@
 {
   "bookingLookup": {
+    "departureDateOptional": "출항일 (선택)",
+    "statusLabels": {"payment": {"PENDING": "결제 대기", "PAID": "결제 완료", "FAILED": "결제 실패", "PARTIALLY_REFUNDED": "부분 환불", "REFUNDED": "환불 완료", "CANCELLED": "결제 취소"}, "refund": {"REQUESTED": "환불 요청", "PROCESSING": "환불 처리 중", "COMPLETED": "환불 완료", "FAILED": "환불 실패", "REJECTED": "환불 거절"}},
     "title": "예매 조회 및 취소",
     "demo": "개발용 모의 조회·취소 화면",
     "member": "회원 예매",

@@ -4,6 +4,17 @@ import static com.project.rampway.common.web.HttpResponses.noStore;
 
 import com.project.rampway.common.dto.AdminPage;
 import com.project.rampway.reservations.admin.service.AdminReservationQueries;
+import com.project.rampway.reservations.admin.service.FieldReservationQueries;
+import com.project.rampway.security.Role;
+import com.project.rampway.security.SessionPrincipal;
+import com.project.rampway.common.exception.ApiException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.project.rampway.vehicles.service.VehicleService;
+import com.project.rampway.vehicles.dto.VehicleDtos;
+import java.security.Principal;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import jakarta.validation.Valid;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -30,14 +41,20 @@ import java.util.Map;
         isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
 public class AdminReservationController {
     private final AdminReservationQueries reservations;
+    private final VehicleService vehicles;
+    private final FieldReservationQueries fieldReservations;
 
-    public AdminReservationController(AdminReservationQueries reservations) {
+    public AdminReservationController(AdminReservationQueries reservations,
+            VehicleService vehicles, FieldReservationQueries fieldReservations) {
         this.reservations = reservations;
+        this.vehicles = vehicles;
+        this.fieldReservations = fieldReservations;
     }
 
     // 관리자가 회원·예약자 구분·상태·생성일로 운영 예약을 조회한다.
     @GetMapping("/reservations")
     public ResponseEntity<AdminPage<Map<String, Object>>> reservations(
+            @AuthenticationPrincipal SessionPrincipal actor,
             @RequestParam(defaultValue = "") @Size(max = 255) String keyword,
             @RequestParam(required = false) String bookerType,
             @RequestParam(required = false) String status,
@@ -46,6 +63,11 @@ public class AdminReservationController {
             @RequestParam(required = false) @Positive Long memberId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        // 기존 화면의 공통 경로도 현장 관리자에게는 담당 기항지만 반환한다.
+        if (actor != null && actor.role() == Role.FIELD_MANAGER) {
+            return noStore(fieldReservations.list(actor, keyword, status, createdDate, page, size));
+        }
+        if (actor == null || actor.role() != Role.SUPER_ADMIN) throw ApiException.forbidden();
         return noStore(
                 reservations.reservations(
                         keyword, bookerType, status, createdDate, memberId, page, size));
@@ -53,7 +75,22 @@ public class AdminReservationController {
 
     // 관리자가 예약과 연결 승객·차량·결제 정보를 함께 조회한다.
     @GetMapping("/reservations/{id}")
-    public ResponseEntity<Map<String, Object>> reservation(@PathVariable @Positive long id) {
+    public ResponseEntity<Map<String, Object>> reservation(@AuthenticationPrincipal SessionPrincipal actor,
+            @PathVariable @Positive long id) {
+        if (actor != null && actor.role() == Role.FIELD_MANAGER) {
+            return noStore(fieldReservations.detail(actor, id));
+        }
+        if (actor == null || actor.role() != Role.SUPER_ADMIN) throw ApiException.forbidden();
         return noStore(reservations.reservation(id));
+    }
+    // 기존 경로와 관리자 공통 경로는 같은 JSON 계약과 범위 검사를 사용한다.
+    // 현장·선박 관리자는 query의 boardingStopId가 필수다. 일반·최고관리자는 생략 가능하다.
+    // 본문의 plateNumber로 조회하며 예약 저장·금액 계산·자리 확보는 하지 않는다.
+    @PostMapping({"/reservations/vehicle-lookup", "/vehicle-reservations/vehicle-lookup"})
+    public ResponseEntity<VehicleDtos.AdminBookingVehicle> vehicleLookup(
+            Principal actor,
+            @Valid @RequestBody VehicleDtos.Lookup input,
+            @RequestParam(required = false) @Positive Long boardingStopId) {
+        return noStore(vehicles.lookupForAdminBooking(Long.parseLong(actor.getName()), input, boardingStopId));
     }
 }

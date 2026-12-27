@@ -4,12 +4,12 @@ package com.project.rampway.boarding.service;
 public enum BoardingCallPhase {
     CALLED, REMINDER_1, REMINDER_2, REMINDER_3, ENTERED, BOARDED, NO_SHOW_ALERTED, SKIPPED;
 
-    // 최초 호출 뒤 3차 재안내까지 진행한 다음 현장 관리자 확인 대기로 전환한다.
+    // 최초 호출과 두 번의 재안내 뒤 현장 확인 대기로 전환한다.
     public BoardingCallPhase onTimeout() {
         return switch (this) {
             case CALLED -> REMINDER_1;
             case REMINDER_1 -> REMINDER_2;
-            case REMINDER_2 -> REMINDER_3;
+            case REMINDER_2 -> NO_SHOW_ALERTED;
             case REMINDER_3 -> NO_SHOW_ALERTED;
             default -> this;
         };

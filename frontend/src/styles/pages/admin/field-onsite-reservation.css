@@ -1,0 +1,4 @@
+.onsite-form form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin: 20px 0; }
+.onsite-form label { display: grid; gap: 6px; font-weight: 600; }
+.onsite-form input, .onsite-form select { min-height: 44px; padding: 8px 12px; border: 1px solid rgb(var(--v-theme-border)); border-radius: 6px; background: rgb(var(--v-theme-surface)); color: inherit; font: inherit; }
+.onsite-form form button { align-self: end; min-height: 44px; }

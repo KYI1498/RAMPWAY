@@ -7,12 +7,14 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix='/tts')
 VOICE = 'ko-KR-SunHiNeural'
+RATE = '-15%'  # 예: '-10%' (약간 느리게), '-15%' (적당히 또박또박), '-20%' (많이 느리게)
 KOREAN_DIGITS = '영일이삼사오육칠팔구'
 
 
 class Announcement(BaseModel):
     plate: str = Field(min_length=2, max_length=16)
     reminder: bool = False
+    entry: bool = False
 
 
 def spoken_vehicle_plate(plate: str) -> str:
@@ -29,12 +31,14 @@ async def announce(body: Announcement):
     plate = re.sub(r'[\s-]', '', body.plate)
     if not re.fullmatch(r'[0-9가-힣A-Za-z]+', plate):
         raise HTTPException(400, '차량 번호 형식을 확인해 주세요.')
-    text = f'차량번호 {spoken_vehicle_plate(plate)}번 차량은 '
-    text += '다시 승선해 주세요.' if body.reminder else '승선해 주세요.'
+    text = f'차량번호 {spoken_vehicle_plate(plate)}님, '
+    if body.reminder:
+        text += '다시 안내드립니다. '
+    text += '지금 승선해 주세요.'
     try:
         import edge_tts
         audio = bytearray()
-        async for chunk in edge_tts.Communicate(text, VOICE).stream():
+        async for chunk in edge_tts.Communicate(text, VOICE, rate=RATE).stream():
             if chunk['type'] == 'audio':
                 audio.extend(chunk['data'])
         if not audio:

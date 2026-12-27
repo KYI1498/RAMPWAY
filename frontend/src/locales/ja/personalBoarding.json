@@ -1,5 +1,9 @@
 {
   "personalBoarding": {
+    "plateSearch": "車両番号",
+    "search": "位置を確認",
+    "plateNotFound": "認証済み予約に一致する車両がありません。",
+    "locationLink": "車両位置を確認",
     "placementChanged": "配置または積載順が変更されました。",
     "before": "変更前",
     "after": "現在",

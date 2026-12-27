@@ -17,6 +17,7 @@ import { listVoyageSegments } from '../../services/catalogs'
 import { apiErrorMessage } from '../../services/http'
 import { getVoyageProgress, voyageStatusKey } from '../../utils/voyageProgress.js'
 import VehicleGuidanceDetails from '../../components/guidance/VehicleGuidanceDetails.vue'
+import { findVehicleByPlate } from '../../utils/vehiclePlateSearch.js'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -37,6 +38,15 @@ const connected = ref(false)
 const error = ref(null)
 const reservation = ref(null)
 const vehicles = ref([])
+const plateInput = ref('')
+const searchedPlate = ref('')
+const deckSearch = computed(() => route.query.guide === 'deck')
+const matchingVehicles = computed(() => findVehicleByPlate(vehicles.value, searchedPlate.value))
+const visibleVehicles = computed(() => deckSearch.value ? matchingVehicles.value : vehicles.value)
+
+function searchPlate() {
+  searchedPlate.value = plateInput.value.trim()
+}
 const voyage = ref(null)
 const progress = ref(null)
 const voyageError = ref(false)
@@ -274,6 +284,8 @@ watch(() => [route.params.reservationId, auth.loginId], () => {
   stopPolling()
   reservation.value = null
   vehicles.value = []
+  plateInput.value = ''
+  searchedPlate.value = ''
   voyage.value = null
   progress.value = null
   voyageError.value = false
@@ -366,9 +378,17 @@ onBeforeUnmount(() => {
       </section>
 
       <section class="personal-panel">
-        <h2>{{ t('personalBoarding.vehicles') }}</h2>
+        <h2>{{ deckSearch ? t('personalBoarding.deck') : t('personalBoarding.vehicles') }}</h2>
+        <form v-if="deckSearch" class="plate-search" @submit.prevent="searchPlate">
+          <label>
+            {{ t('personalBoarding.plateSearch') }}
+            <input v-model="plateInput" maxlength="20" required autocomplete="off" @input="searchedPlate = ''">
+          </label>
+          <button type="submit" class="plate-search-button">{{ t('personalBoarding.search') }}</button>
+        </form>
+        <p v-if="deckSearch && searchedPlate && !matchingVehicles.length" role="status">{{ t('personalBoarding.plateNotFound') }}</p>
         <p v-if="!vehicles.length">{{ t('personalBoarding.noVehicles') }}</p>
-        <article v-for="vehicle in vehicles" :key="vehicle.id" class="vehicle-summary">
+        <article v-for="vehicle in visibleVehicles" :key="vehicle.id" class="vehicle-summary">
           <header>
             <h3>{{ vehicle.plateNumber }}</h3>
             <strong>{{ t(`personalBoarding.vehicleStatus.${vehicleStatusKey(vehicle.status)}`) }}</strong>

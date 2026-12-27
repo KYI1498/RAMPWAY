@@ -95,5 +95,6 @@ function search() {
     :voyage-stop-id="appliedStop"
     :voyage-id="appliedVoyage"
     :port-id="appliedPort"
+    :operation-date="date"
   />
 </template>

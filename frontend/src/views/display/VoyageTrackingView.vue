@@ -46,6 +46,18 @@ function format(value) {
 }
 
 const statusLabel = computed(() => t(`portDisplay.status.${voyageStatusKey(voyage.value?.status)}`))
+// 현재 기항지가 없으면 다음 기항지의 승선 호출을 연다.
+const callStop = computed(() => progress.value.currentStop ?? progress.value.nextStop)
+const boardDate = computed(() => {
+  // 상세 DTO의 운항일은 date이고 목록 DTO에서는 operationDate다.
+  const operationDate = voyage.value?.date ?? voyage.value?.operationDate
+  if (operationDate) return operationDate
+  if (route.query.date) return route.query.date
+  const departure = new Date(voyage.value?.scheduledDepartureAt ?? voyage.value?.departureAt)
+  return Number.isFinite(departure.getTime())
+    ? departure.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+    : undefined
+})
 </script>
 
 <template>
@@ -61,6 +73,16 @@ const statusLabel = computed(() => t(`portDisplay.status.${voyageStatusKey(voyag
         <h2>{{ voyage.vesselName || '—' }}</h2>
         <strong>{{ statusLabel }}</strong>
       </header>
+      <nav class="tracking-actions" :aria-label="t('guidance.boardLinks')">
+        <RouterLink
+          v-if="voyage.vesselId"
+          :to="{ name: 'display-vessel', params: { vesselId: voyage.vesselId }, query: { date: boardDate } }"
+        >{{ t('guidance.vesselBoard') }}</RouterLink>
+        <RouterLink
+          v-if="callStop?.id"
+          :to="{ name: 'display-boarding', params: { stopId: callStop.id } }"
+        >{{ t('portDisplay.calls') }}</RouterLink>
+      </nav>
 
       <section class="tracking-summary">
         <article>

@@ -12,6 +12,7 @@ import com.project.rampway.voyages.repository.VoyageSegmentRepository;
 import com.project.rampway.voyages.entity.VoyageSegment;
 import com.project.rampway.vehicles.repository.VehicleModelRepository;
 import com.project.rampway.stowage.v74.HeightZoneProfile;
+import com.project.rampway.stowage.v74.V74VehicleModelClassifier;
 
 import org.springframework.stereotype.Service;
 
@@ -273,32 +274,16 @@ public class PlacementInputService {
         contract.put("capRatio", capacity.decimalValue().divide(
                 java.math.BigDecimal.valueOf(175277), java.math.MathContext.DECIMAL128));
         var types = contract.putObject("vehicleTypes");
+        var dimensions = contract.putObject("vehicleDimensions");
         for (var model : vehicleModels.findAllById(ids)) {
-            String type = switch (model.getModelName()) {
-                case "에쿠스 리무진 (VI)" -> "PASSENGER_CAR".equals(model.getVehicleType())
-                        && model.getLengthMm() == 5460 && model.getWidthMm() == 1900 ? "MEDIUM" : null;
-                case "메가트럭 5톤 초장축 카고" -> "TRUCK".equals(model.getVehicleType())
-                        && model.getLengthMm() == 8660 && model.getWidthMm() == 2420 ? "TRUCK_5T" : null;
-                case "포터2 초장축" -> "TRUCK".equals(model.getVehicleType())
-                        && model.getLengthMm() == 5135 && model.getWidthMm() == 1740 ? "TRUCK_1T" : null;
-                case "6140R/6150R" -> "OTHER".equals(model.getVehicleType())
-                        && model.getLengthMm() == 4855 && model.getWidthMm() == 2310
-                        && model.getHeightMm() == 2915 ? "TRACK" : null;
-                case "S40-DEMO-20261229-SMALL" -> "PASSENGER_CAR".equals(model.getVehicleType())
-                        && model.getLengthMm() == 3595 && model.getWidthMm() == 1595
-                        && model.getHeightMm() == 1460 ? "SMALL" : null;
-                case "S40-DEMO-20261229-MEDIUM" -> "PASSENGER_CAR".equals(model.getVehicleType())
-                        && model.getLengthMm() == 4845 && model.getWidthMm() == 1835
-                        && model.getHeightMm() == 1455 ? "MEDIUM" : null;
-                case "유니버스 11.4m급" -> "BUS".equals(model.getVehicleType())
-                        && model.getLengthMm() == 11395 && model.getWidthMm() == 2500
-                        && model.getHeightMm() == 3780 ? "BUS" : null;
-                default -> null;
-            };
-            if (type != null) types.put(model.getId().toString(), type);
+            var type = V74VehicleModelClassifier.classify(model);
+            if (type == null) continue;
+            String id = model.getId().toString();
+            types.put(id, type.name());
+            dimensions.putObject(id).put("lengthMm", model.getLengthMm())
+                    .put("widthMm", model.getWidthMm()).put("heightMm", model.getHeightMm());
         }
     }
-
     // V7.4는 전체 방문 순서와 전체 예약 manifest를 입력으로 받는다.
     public List<JsonNode> findRoute(long voyage) {
         return stops.findByVoyageIdOrderByStopOrderAsc(voyage).stream()

@@ -24,7 +24,7 @@ public final class VoyageDtos {
                          @Positive Long departurePortId, @Positive Long arrivalPortId) {}
 
     // 기존 프런트의 from/to/시간 값과 예약에 필요한 서버 식별자를 함께 제공한다.
-    public record Trip(Long id, Long vesselId, String from, String to, LocalDate date,
+    public record Trip(Long id, Long vesselId, String vesselName, String from, String to, LocalDate date,
                        Instant departure, Instant arrival, Long departurePortId, Long arrivalPortId,
                        Long boardingStopId, Long alightingStopId, String status) {}
 
@@ -68,7 +68,7 @@ public final class VoyageDtos {
 
     // 브라우저는 자격 증적 없이 AI 판정 범위만 전달한다.
     public record PreviewContext(List<String> allowedSpacePools,
-                                 List<com.project.rampway.reservations.service.ReservationSpacePolicy.SegmentRevision> segmentRevisions,
+                                 List<com.project.rampway.reservations.dto.ReservationDtos.SegmentRevision> segmentRevisions,
                                  String inputFingerprint) {}
     public record SegmentCapacity(Long segmentId, String status, int remainingPassengers,
                                   int remainingVehicles, BigDecimal remainingVehicleWeightKg,

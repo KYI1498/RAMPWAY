@@ -12,7 +12,6 @@ import AdminStatusChart from './AdminStatusChart.vue'
 const route = useRoute()
 const menu = [
   { id: 'dashboard', label: '대시보드', icon: 'mdi-view-dashboard-outline' },
-  { id: 'reservations', label: '예약 관리', icon: 'mdi-calendar-blank-outline' },
   { id: 'inquiries', label: '1:1 문의', icon: 'mdi-message-text-outline' },
   { id: 'notices', label: '공지사항', icon: 'mdi-bullhorn-outline' },
   { id: 'faq', label: 'FAQ', icon: 'mdi-help-circle-outline' },

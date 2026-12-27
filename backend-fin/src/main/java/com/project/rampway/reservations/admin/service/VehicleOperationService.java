@@ -26,12 +26,15 @@ public class VehicleOperationService {
     private final MemberRepository members;
     private final VehicleOperationQueries operations;
     private final com.project.rampway.members.admin.service.AdminScopeService scope;
+    private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
 
     public VehicleOperationService(MemberRepository members, VehicleOperationQueries operations,
-            com.project.rampway.members.admin.service.AdminScopeService scope) {
+            com.project.rampway.members.admin.service.AdminScopeService scope,
+            com.project.rampway.voyages.service.DemoVoyageGuard modeGuard) {
         this.members = members;
         this.operations = operations;
         this.scope = scope;
+        this.modeGuard = modeGuard;
     }
 
     // 담당 기항지의 차량 진행 상태를 번호판 또는 인식 로그로 조회한다.
@@ -126,6 +129,7 @@ public class VehicleOperationService {
                                                 HttpStatus.NOT_FOUND,
                                                 "VEHICLE_NOT_FOUND",
                                                 "예약 차량을 찾을 수 없습니다."));
+        modeGuard.requireOperational(actor, target.voyageId());
         boolean loading = operation == LOAD;
         long expectedStop = loading ? target.boardingStopId() : target.alightingStopId();
         if (stop != expectedStop) {
@@ -216,6 +220,7 @@ public class VehicleOperationService {
         if (field) scope.requireStop(actor, stop, true);
         var target = operations.findAssignedTarget(actor, vehicle, true, field)
                 .orElseThrow(VehicleOperationService::forbidden);
+        modeGuard.requireOperational(actor, target.voyageId());
         var previous = operations.eventByKey(key);
         if (previous.isPresent()) {
             var event = previous.get();

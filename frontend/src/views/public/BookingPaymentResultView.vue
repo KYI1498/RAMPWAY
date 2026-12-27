@@ -18,6 +18,8 @@ const router = useRouter()
 const { t, locale } = useI18n()
 const buttonText = useButtonText()
 const checkoutId = typeof route.query.checkout === 'string' ? route.query.checkout : ''
+// 토스 iframe 안의 복귀 화면은 직접 승인하지 않고 부모 화면에 결과를 전달한다.
+const embeddedReturn = window.self !== window.top && Boolean(checkoutId)
 const context = readCheckout(checkoutId)
 const successReturn = route.params.outcome === 'success'
 const paid = ref(context?.receipt ?? null)
@@ -103,12 +105,21 @@ async function retryCheckout() {
 }
 
 onMounted(() => {
+  if (embeddedReturn) {
+    window.top.postMessage({
+      type: 'rampway-checkout-return',
+      checkout: checkoutId,
+      href: window.location.href,
+    }, window.location.origin)
+    return
+  }
   if (successReturn && retryAllowed.value) void confirmPayment()
 })
 </script>
 
 <template>
-  <section class="booking-page">
+  <section v-if="embeddedReturn" role="status">{{ t('booking.paymentOpening') }}</section>
+  <section v-else class="booking-page">
     <div class="shell booking-layout">
       <section class="booking-card">
         <h1>{{ t('booking.payment') }}</h1>
