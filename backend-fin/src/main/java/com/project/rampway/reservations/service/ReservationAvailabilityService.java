@@ -57,6 +57,11 @@ public class ReservationAvailabilityService {
     // 고객이 변경하는 차량의 ID는 예약 소유권을 확인한 서비스에서만 전달한다.
     public Inspection inspect(LegSelection leg, NewLoad newLoad, CapacityLimits limits, BigDecimal otherLoadKg,
                               Long replacedVehicleId) {
+        return inspect(leg, newLoad, limits, otherLoadKg, replacedVehicleId, false);
+    }
+
+    public Inspection inspect(LegSelection leg, NewLoad newLoad, CapacityLimits limits, BigDecimal otherLoadKg,
+                              Long replacedVehicleId, boolean onsite) {
         if (leg == null || !positive(leg.voyageId()) || !positive(leg.boardingStopId())
                 || !positive(leg.alightingStopId())) {
             throw invalidRoute();
@@ -84,7 +89,7 @@ public class ReservationAvailabilityService {
         // 공통 온라인 마감과 더 이른 기항지별 마감을 함께 확인한다.
         Instant now = Instant.now();
         Instant onlineDeadline = voyage.onlineBookingDeadline();
-        if ((onlineDeadline != null && !now.isBefore(onlineDeadline)) || boardingClosed(boarding, now)) {
+        if ((!onsite && onlineDeadline != null && !now.isBefore(onlineDeadline)) || (onsite ? onsiteBoardingClosed(boarding, now) : boardingClosed(boarding, now))) {
             return new Inspection(new CapacityCheck(false, null, FailureReason.BOARDING_CLOSED), List.of());
         }
 
@@ -94,6 +99,12 @@ public class ReservationAvailabilityService {
                 : loadCapacityService.getSegmentUsages(leg.voyageId(), boarding.getStopOrder(), alighting.getStopOrder(),
                         replacedVehicleId);
         return new Inspection(capacityService.check(segments, newLoad, limits, otherLoadKg), segments);
+    }
+
+    private boolean onsiteBoardingClosed(VoyageStop stop, Instant now) {
+        return stop.getActualDepartureAt() != null || (stop.getScheduledDepartureAt() != null && !now.isBefore(stop.getScheduledDepartureAt()))
+                || (stop.getBoardingDeadlineAt() != null && !now.isBefore(stop.getBoardingDeadlineAt()))
+                || java.util.Set.of("DEPARTED", "ARRIVED", "COMPLETED", "CANCELLED").contains(stop.getStatus());
     }
 
     // 다른 항차의 기항지를 섞어서 예약할 수 없도록 확인한다.

@@ -110,7 +110,7 @@ public class PlacementService {
 
     // 담당 선박의 제원·활성 갑판·예약 차량을 배치 입력으로 조회한다.
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public com.project.rampway.reservations.service.ReservationSpacePolicy.WhitelistSpaceStatus whitelistSpaceStatus(long actor, long stopId) {
+    public com.project.rampway.placement.admin.dto.PlacementDtos.WhitelistSpaceStatus whitelistSpaceStatus(long actor, long stopId) {
         Stop stop = scope(actor, stopId);
         return reservationSpacePolicy.whitelistSpaceStatus(stop.voyage(), stop.id());
     }
@@ -127,6 +127,15 @@ public class PlacementService {
         result.set("vehicles", manifest);
         result.set("fullManifest", manifest.deepCopy());
         return result;
+    }
+
+    // Both single and batch previews use the same vehicle snapshot contract.
+    public static ObjectNode appendPreviewVehicle(tools.jackson.databind.node.ArrayNode rows, long id, Long modelId,
+            com.project.rampway.reservations.entity.ReservationVehicle.Specifications specs, int boardingOrder, int alightingOrder) {
+        return rows.addObject().put("id", id).put("vehicleModelId", modelId).put("vehicleType", specs.vehicleType())
+                .put("lengthMm", specs.lengthMm()).put("widthMm", specs.widthMm()).put("heightMm", specs.heightMm())
+                .put("weightKg", specs.weightKg()).put("status", "RESERVED")
+                .put("boardingStopOrder", boardingOrder).put("alightingStopOrder", alightingOrder);
     }
 
     public void attachPreviewContract(ObjectNode snapshot) {

@@ -16,6 +16,19 @@ import java.util.Optional;
 
 // reservations 영속 데이터에 접근한다.
 public interface ReservationRepository extends JpaRepository<Reservation, Long>, JpaSpecificationExecutor<Reservation> {
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query(value = "set constraints all deferred", nativeQuery = true)
+    void deferRouteConstraints();
+
+
+    @org.springframework.data.jpa.repository.Query(value = """
+        select booking_vehicle_change_in_progress(:voyageId,b.stop_order,a.stop_order)
+        from voyage_stops b join voyage_stops a on a.voyage_id = b.voyage_id
+        where b.voyage_id = :voyageId and b.id = :boardingStopId and a.id = :alightingStopId
+        """, nativeQuery = true)
+    Boolean hasVehicleChangeHold(Long voyageId, Long boardingStopId, Long alightingStopId);
+
+
     boolean existsByVoyageId(Long voyageId);
     // 예약에 이미 사용된 AI 판정 ID는 다시 사용할 수 없다.
     @org.springframework.data.jpa.repository.Query(value = """
@@ -81,7 +94,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long>,
                (leg->>'holdPassengers')::integer as "passengerCount",
                (leg->>'holdWeightKg')::numeric as "passengerWeight",
                coalesce((leg->>'holdVehicleWeightKg')::numeric,0) as "vehicleWeight",
-               case when jsonb_exists(leg, 'holdVehicleWeightKg') then 1 else 0 end as "vehicleCount"
+               coalesce((leg->>'holdVehicleCount')::integer, case when jsonb_exists(leg, 'holdVehicleWeightKg') then 1 else 0 end) as "vehicleCount"
         from reservations r
         cross join lateral (select r.change_details->'passengerAdditions'
             ->(r.change_details->>'activePassengerAddition') as draft) x

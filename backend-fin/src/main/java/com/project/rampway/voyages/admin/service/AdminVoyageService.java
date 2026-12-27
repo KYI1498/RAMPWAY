@@ -28,7 +28,8 @@ public class AdminVoyageService {
                     "voyageNumber",
                     "operationDate",
                     "scheduledDepartureAt",
-                    "scheduledArrivalAt");
+                    "scheduledArrivalAt",
+                    "onlineBookingClosesAt");
     private final VoyageRepository repository;
     private final JpaJson json;
     private final tools.jackson.databind.ObjectMapper mapper;
@@ -84,6 +85,8 @@ public class AdminVoyageService {
                         ? Voyage.createForAdmin()
                         : repository.findByIdForUpdate(id).orElseThrow(this::missing);
         Long previousVessel = entity.getVesselId();
+        var previousDeparture = entity.getScheduledDepartureAt();
+        var previousDeadline = entity.getOnlineBookingClosesAt();
         if (id != null && !"SCHEDULED".equals(entity.getStatus())) {
             throw new AdminRequestException(
                     HttpStatus.CONFLICT, "VOYAGE_ALREADY_STARTED", "시작한 운항 일정은 변경할 수 없습니다.");
@@ -112,6 +115,21 @@ public class AdminVoyageService {
                     input.get("scheduledArrivalAt").isNull()
                             ? null
                             : java.time.Instant.parse(input.get("scheduledArrivalAt").asString()));
+        // 관리자 지정 마감은 유지하고, 명시적으로 null을 보내면 출항 1시간 전 기본값을 다시 계산한다.
+        // 기존 값이 기본값인 항차만 출항 시각 변경에 맞춰 함께 이동하며, 별도 지정값은 자동으로 옮기지 않는다.
+        if (input.has("onlineBookingClosesAt")) {
+            entity.setOnlineBookingClosesAt(input.get("onlineBookingClosesAt").isNull() ? null
+                    : java.time.Instant.parse(input.get("onlineBookingClosesAt").asString()));
+        } else if (previousDeparture != null && previousDeadline != null
+                && previousDeadline.equals(previousDeparture.minus(java.time.Duration.ofHours(1)))
+                && entity.getScheduledDepartureAt() != null) {
+            entity.setOnlineBookingClosesAt(entity.getScheduledDepartureAt().minus(java.time.Duration.ofHours(1)));
+        }
+        if (entity.getOnlineBookingClosesAt() == null) entity.setOnlineBookingClosesAt(entity.onlineBookingDeadline());
+        if (entity.getScheduledDepartureAt() != null && entity.getOnlineBookingClosesAt() != null
+                && entity.getOnlineBookingClosesAt().isAfter(entity.getScheduledDepartureAt())) {
+            throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_VOYAGE_POLICY", "온라인 예약 마감은 출항 시각 이하여야 합니다.");
+        }
         boolean vesselChanged = !java.util.Objects.equals(previousVessel, entity.getVesselId());
         if (id != null && vesselChanged && reservations.existsByVoyageId(id)) {
             throw new AdminRequestException(HttpStatus.CONFLICT, "VOYAGE_HAS_RESERVATIONS",

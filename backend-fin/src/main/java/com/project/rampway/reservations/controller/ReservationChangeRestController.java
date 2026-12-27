@@ -49,17 +49,17 @@ public class ReservationChangeRestController {
     }
     // 결제액이 같은 여객 편도의 항차를 변경한다.
     @PostMapping("/changes/schedule")
-    public ResponseEntity<com.project.rampway.reservations.service.ReservationScheduleChangeService.Result> move(
+    public ResponseEntity<ReservationChangeDtos.ScheduleResult> move(
             @AuthenticationPrincipal SessionPrincipal actor, @PathVariable Long id,
             @Valid @RequestBody com.project.rampway.reservations.dto.ReservationDtos.LegSelection destination) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(schedules.move(actor, id, destination));
     }
     // 여객 취소와 환불 접수가 성공해야 좌석을 해제한다.
     @PostMapping("/changes/passenger-reduction")
-    public ResponseEntity<PassengerReductionService.Result> reduce(
+    public ResponseEntity<ReservationChangeDtos.PassengerReductionResult> reduce(
             @AuthenticationPrincipal SessionPrincipal actor, @PathVariable Long id,
             @RequestHeader("Idempotency-Key") UUID requestId,
-            @Valid @RequestBody PassengerReductionService.Request request) {
+            @Valid @RequestBody ReservationChangeDtos.PassengerReductionRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reductions.reduce(actor, id, requestId, request));
     }
     // 새 항차의 차액을 서버가 계산하고, 양수면 기존 추가 결제 경로에 연결한다.
@@ -72,22 +72,22 @@ public class ReservationChangeRestController {
     }
     // AI가 공통 DB에서 읽을 차량 교체 입력을 준비한다.
     @PostMapping("/changes/vehicle/preview")
-    public ReservationVehicleChangeService.Preview previewVehicle(
+    public ReservationChangeDtos.VehicleChangePreview previewVehicle(
             @AuthenticationPrincipal SessionPrincipal actor, @PathVariable Long id,
-            @Valid @RequestBody ReservationVehicleChangeService.VehicleInput request) {
+            @Valid @RequestBody ReservationChangeDtos.VehicleChangeInput request) {
         return vehicleChanges.prepare(actor, id, request);
     }
 
     // AI 판정 ID를 받아 최신 점유와 일치하면 교체를 반영한다.
     @PostMapping("/changes/vehicle")
-    public ReservationVehicleChangeService.Result changeVehicle(
+    public ReservationChangeDtos.VehicleChangeResult changeVehicle(
             @AuthenticationPrincipal SessionPrincipal actor, @PathVariable Long id,
-            @Valid @RequestBody ReservationVehicleChangeService.Confirm request) {
+            @Valid @RequestBody ReservationChangeDtos.VehicleChangeConfirm request) {
         return vehicleChanges.confirm(actor, id, request);
     }
     // 차량과 여객 정보를 서버에서 읽어 동일한 변경 검증 입력을 Vue에 반환한다.
     @PostMapping("/changes/schedule/vehicle/preview")
-    public ResponseEntity<com.project.rampway.reservations.service.ReservationScheduleChangeService.VehicleSchedulePreview> previewVehicleSchedule(
+    public ResponseEntity<ReservationChangeDtos.VehicleSchedulePreview> previewVehicleSchedule(
             @AuthenticationPrincipal SessionPrincipal actor, @PathVariable Long id,
             @Valid @RequestBody com.project.rampway.reservations.dto.ReservationDtos.LegSelection destination) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(schedules.previewVehicleSchedule(actor, id, destination));
@@ -97,14 +97,10 @@ public class ReservationChangeRestController {
     @PostMapping("/changes/schedule/vehicle")
     public ResponseEntity<ReservationChangeDtos.Result> requestVehicleSchedule(
             @AuthenticationPrincipal SessionPrincipal actor, @PathVariable Long id,
-            @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody VehicleScheduleRequest request) {
+            @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody ReservationChangeDtos.VehicleScheduleRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(schedules.requestPricedMove(actor, id, key, request.destination(), request.previewId()));
     }
 
-    public record VehicleScheduleRequest(
-            @jakarta.validation.constraints.NotNull @Valid
-            com.project.rampway.reservations.dto.ReservationDtos.LegSelection destination,
-            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 128)
-            @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]+") String previewId) {}
+
 }

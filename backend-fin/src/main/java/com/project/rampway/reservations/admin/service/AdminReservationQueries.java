@@ -59,6 +59,15 @@ public class AdminReservationQueries {
                                                                 .replace("%", "!%")
                                                                 .replace("_", "!_")
                                                         + "%";
+                                        var matchingVehicle = q.subquery(Long.class);
+                                        var vehicle = matchingVehicle.from(com.project.rampway.reservations.entity.ReservationVehicle.class);
+                                        String normalizedPlate = keyword.replaceAll("[\\p{javaWhitespace}\\p{Z}-]+", "").toUpperCase(Locale.ROOT);
+                                        String platePattern = "%" + normalizedPlate.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+                                        matchingVehicle.select(vehicle.get("reservationId")).where(
+                                                cb.equal(vehicle.get("reservationId"), r.get("id")),
+                                                cb.like(cb.upper(cb.function("regexp_replace", String.class,
+                                                        vehicle.get("plateNumber"), cb.literal("[[:space:]-]"),
+                                                        cb.literal(""), cb.literal("g"))), platePattern, '!'));
                                         filters.add(
                                                 cb.or(
                                                         cb.like(
@@ -69,7 +78,8 @@ public class AdminReservationQueries {
                                                         cb.like(
                                                                 cb.lower(r.get("bookerName")),
                                                                 pattern,
-                                                                '!')));
+                                                                '!'),
+                                                        normalizedPlate.isEmpty() ? cb.disjunction() : cb.exists(matchingVehicle)));
                                     }
                                     if (type != null)
                                         filters.add(cb.equal(r.get("bookerType"), type));

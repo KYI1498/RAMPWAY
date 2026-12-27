@@ -36,6 +36,45 @@ import static org.mockito.Mockito.*;
 
 // 구간 잠금 이후 수용량을 다시 검증하고 통과한 요청만 저장하는지 확인한다.
 class ReservationCreationServiceTest {
+    @Test
+    void relocatedChangeDtosKeepExistingJsonAndNestedValidation() throws Exception {
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var samples = java.util.Map.<Class<?>, String>of(
+                com.project.rampway.reservations.dto.ReservationChangeDtos.VehicleChangeInput.class,
+                """
+                {"vehicleModelId":1,"plateNumber":"12가3456","savedVehicleId":null,"reservationVehicleId":42}
+                """,
+                com.project.rampway.reservations.dto.ReservationChangeDtos.VehicleSchedulePreview.class,
+                """
+                {"vehicleModelId":1,"previewContext":{"allowedSpacePools":["GENERAL"],"segmentRevisions":[{"segmentId":7,"revision":2}],"inputFingerprint":"fingerprint"},"batchPreviewId":null}
+                """,
+                com.project.rampway.reservations.dto.ReservationChangeDtos.ScheduleRoundTripResult.class,
+                """
+                {"outbound":{"reservationId":1,"voyageId":2,"status":"CONFIRMED"},"inbound":null}
+                """,
+                com.project.rampway.reservations.dto.ReservationChangeDtos.SchedulePricedRoundTrip.class,
+                """
+                {"outbound":{"destination":{"voyageId":1,"boardingStopId":2,"alightingStopId":3},"previewId":"preview_1"},"inbound":null}
+                """);
+        for (var sample : samples.entrySet()) {
+            var input = mapper.readValue(sample.getValue(), sample.getKey());
+            assertEquals(mapper.readTree(sample.getValue()), mapper.readTree(mapper.writeValueAsString(input)));
+        }
+        // DTO relocation must preserve cascaded constraints on nested round-trip input.
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            var invalid = mapper.readValue("""
+                    {"outbound":{"destination":{"voyageId":1,"boardingStopId":2,"alightingStopId":3},"previewId":"invalid preview"},"inbound":null}
+                    """, com.project.rampway.reservations.dto.ReservationChangeDtos.SchedulePricedRoundTrip.class);
+            assertTrue(validator.validate(invalid).stream()
+                    .anyMatch(error -> "outbound.previewId".equals(error.getPropertyPath().toString())));
+            var missing = mapper.readValue("{}",
+                    com.project.rampway.reservations.dto.ReservationChangeDtos.VehicleScheduleRequest.class);
+            assertEquals(java.util.Set.of("destination", "previewId"), validator.validate(missing).stream()
+                    .map(error -> error.getPropertyPath().toString()).collect(java.util.stream.Collectors.toSet()));
+        }
+    }
+
     private final MemberRepository members = mock(MemberRepository.class);
     private final VoyageStopRepository stops = mock(VoyageStopRepository.class);
     private final VoyageSegmentRepository segments = mock(VoyageSegmentRepository.class);
@@ -48,9 +87,10 @@ class ReservationCreationServiceTest {
     private final PlacementPreviewVerifier verifier = mock(PlacementPreviewVerifier.class);
     private final ReservationSpacePolicy spacePolicy = mock(ReservationSpacePolicy.class);
     private final ReservationCreationService service = new ReservationCreationService(members, stops, segments,
-            reservations, passengers, reservationVehicles, mock(VehicleRepository.class), models, verifier, availability, quotes,
+            reservations, passengers, reservationVehicles, new com.project.rampway.vehicles.service.VehicleService(mock(VehicleRepository.class), models, members,
+                    new com.project.rampway.vehicles.service.BookingVehicleLookupProperties(List.of())), verifier, availability, quotes,
             new ReservationLoadProperties(BigDecimal.valueOf(75), null),
-            mock(GuestSessions.class), mock(EntityManager.class), spacePolicy, 15);
+            mock(GuestSessions.class), mock(EntityManager.class), spacePolicy, mock(BatchVehicleBookingService.class), 15);
     private final SessionPrincipal user = new SessionPrincipal(9L, 1L, Role.USER, null, null, null);
     private final ReservationDtos.Create request = new ReservationDtos.Create(
             new ReservationDtos.LegSelection(1L, 20L, 40L),
@@ -154,7 +194,7 @@ class ReservationCreationServiceTest {
     void savesCarAndDriverAfterVerifyingPreview() {
         var carRequest = prepareVehicle();
         // 보호구역과 구간 버전이 검증 요청과 예약 차량에 함께 반영된다.
-        var revisions = List.of(new ReservationSpacePolicy.SegmentRevision(21L, 3L));
+        var revisions = List.of(new com.project.rampway.reservations.dto.ReservationDtos.SegmentRevision(21L, 3L));
         var pools = List.of("ISLAND_RESIDENT", "GENERAL");
         var eligibility = new ReservationSpacePolicy.Resident(Instant.now(), 31L);
         when(spacePolicy.inspect(eq(user), any(), any())).thenReturn(

@@ -1,5 +1,9 @@
 package com.project.rampway.reservations.entity;
 
+import com.project.rampway.common.exception.ApiException;
+import com.project.rampway.common.exception.ErrorCode;
+import com.project.rampway.vehicles.entity.VehicleModel;
+
 import static java.time.temporal.ChronoUnit.MICROS;
 import org.hibernate.annotations.DynamicUpdate;
 
@@ -61,7 +65,17 @@ public class ReservationVehicle {
 
     // 서버가 확인한 차량 규격을 예약 시점의 스냅샷으로 보관한다.
     public record Specifications(String vehicleType, int lengthMm, int widthMm, int heightMm,
-                                 BigDecimal weightKg, String specSource) {}
+                                 BigDecimal weightKg, String specSource) {
+        // 공차중량을 대체값으로 추정하지 않는다. 승인된 최대중량 또는 유효한 제원이 없으면 정책 미설정 오류로 거절한다.
+        public static Specifications forBooking(VehicleModel model) {
+            if (model == null || model.getVehicleType() == null || model.getLengthMm() == null || model.getLengthMm() <= 0
+                    || model.getWidthMm() == null || model.getWidthMm() <= 0 || model.getHeightMm() == null || model.getHeightMm() <= 0
+                    || model.getMaxWeightKg() == null || model.getMaxWeightKg().signum() <= 0) {
+                throw new ApiException(ErrorCode.CAPACITY_POLICY_UNAVAILABLE);
+            }
+            return new Specifications(model.getVehicleType(), model.getLengthMm(), model.getWidthMm(), model.getHeightMm(), model.getMaxWeightKg(), "API");
+        }
+    }
 
     // 예약과 운전자 정보를 연결하고 당시 차량 규격 및 운임을 기록한다.
     public ReservationVehicle(Reservation reservation, Long vehicleId, Long driverPassengerId,

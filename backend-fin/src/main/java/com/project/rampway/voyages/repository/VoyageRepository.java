@@ -15,6 +15,29 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 // voyages 영속 데이터에 접근한다.
 public interface VoyageRepository extends JpaRepository<Voyage, Long>, JpaSpecificationExecutor<Voyage> {
+    @Query(value = """
+        select clock_timestamp() >= coalesce(online_booking_closes_at, scheduled_departure_at - interval '1 hour')
+        from voyages where id = :voyageId
+        """, nativeQuery = true)
+    Boolean isOnlineBookingClosed(Long voyageId);
+
+    @Query(value = """
+        select cast(v.vehicle_space_policy_snapshot as text) as snapshot,
+               cast(m.length_mm as bigint) * m.width_mm as area, m.max_weight_kg as weight,
+               b.port_id as "boardingPort", a.port_id as "alightingPort", v.operation_date as "operationDate",
+               booking_vehicle_group(m.vehicle_type,m.max_weight_kg,m.model_name) as "groupCode"
+        from voyages v join voyage_stops b on b.id = :boardingStopId and b.voyage_id = v.id
+        join voyage_stops a on a.id = :alightingStopId and a.voyage_id = v.id
+        join vehicle_models m on m.id = :modelId where v.id = :voyageId
+        """, nativeQuery = true)
+    Optional<BookingSpacePolicy> findBookingSpacePolicy(Long voyageId, Long boardingStopId, Long alightingStopId, Long modelId);
+
+    interface BookingSpacePolicy {
+        String getSnapshot(); Long getArea(); java.math.BigDecimal getWeight();
+        Long getBoardingPort(); Long getAlightingPort(); java.time.LocalDate getOperationDate(); String getGroupCode();
+    }
+
+
     @org.springframework.data.jpa.repository.Query("""
             select v from Voyage v where (cast(:date as LocalDate) is null or v.operationDate = :date)
               and v.voyageNumber not like 'TEST-V74-DAILY-%'

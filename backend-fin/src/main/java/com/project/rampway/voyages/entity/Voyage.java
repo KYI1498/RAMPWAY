@@ -61,12 +61,11 @@ public class Voyage {
     @Column(name = "online_booking_closes_at")
     private Instant onlineBookingClosesAt;
 
-    // 이전 항차에도 첫 출항일 한국 시각 00시 정책을 적용한다.
+    // 명시된 마감을 유지하고 미설정 항차는 출항 1시간 전까지 접수한다.
     public Instant onlineBookingDeadline() {
         if (onlineBookingClosesAt != null) return onlineBookingClosesAt;
         if (scheduledDepartureAt == null) return null;
-        var zone = java.time.ZoneId.of("Asia/Seoul");
-        return scheduledDepartureAt.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
+        return scheduledDepartureAt.minus(java.time.Duration.ofHours(1));
     }
 
     // scheduled_arrival_at 컬럼에 매핑한다.

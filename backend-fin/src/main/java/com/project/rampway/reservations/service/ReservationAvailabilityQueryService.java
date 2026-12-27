@@ -47,6 +47,17 @@ public class ReservationAvailabilityQueryService {
 
     // 교체는 같은 예약에 실린 기존 차량 한 대를 빼고 차량 용량을 다시 계산한다.
     public VoyageDtos.Availability getAvailability(VoyageDtos.AvailabilityRequest request, Long replacedVehicleId) {
+        return getAvailability(request, replacedVehicleId, false);
+    }
+
+    // 현장 접수는 온라인 마감 경과만으로 닫지 않는다. 승선/출항 마감과 정원·중량 한도는 계속 적용한다.
+    public VoyageDtos.Availability getOnsiteAvailability(VoyageDtos.AvailabilityRequest request) {
+        return getAvailability(request, null, true);
+    }
+
+    // 이 내부 조회는 모델 한 대 기준이다. 다중 차량 합계와 누적 공간은 BatchVehicleBookingService가 검사한다.
+    // 응답 remaining 값은 신규 요청을 빼기 전의 잔여량이므로 프런트에서 이미 확보된 자리로 취급하지 않는다.
+    private VoyageDtos.Availability getAvailability(VoyageDtos.AvailabilityRequest request, Long replacedVehicleId, boolean onsite) {
         int vehicles = request.vehicles() == null ? 0 : request.vehicles();
         Long modelId = request.vehicleModelId();
         if ((vehicles == 1) != (modelId != null)) {
@@ -83,7 +94,8 @@ public class ReservationAvailabilityQueryService {
                 : passengerWeight.multiply(BigDecimal.valueOf(request.passengers()));
         var newLoad = new NewLoad(request.passengers(), vehicles, newPassengerWeight, vehicleWeight);
         var leg = new LegSelection(request.voyageId(), request.boardingStopId(), request.alightingStopId());
-        var result = replacedVehicleId == null
+        var result = onsite ? availabilityService.inspect(leg, newLoad, limits, vesselLoad.otherLoadKg(), null, true)
+                : replacedVehicleId == null
                 ? availabilityService.inspect(leg, newLoad, limits, vesselLoad.otherLoadKg())
                 : availabilityService.inspect(leg, newLoad, limits, vesselLoad.otherLoadKg(), replacedVehicleId);
 

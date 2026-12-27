@@ -3,6 +3,9 @@ package com.project.rampway.vehicles.service;
 import com.project.rampway.common.dto.ListPaging;
 import com.project.rampway.common.dto.PageResponse;
 import com.project.rampway.common.exception.ApiException;
+import com.project.rampway.common.exception.AdminRequestException;
+import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.PageRequest;
 import com.project.rampway.common.exception.ErrorCode;
 import com.project.rampway.members.repository.MemberRepository;
 import com.project.rampway.security.Role;
@@ -47,6 +50,20 @@ public class VehicleService {
                         BookingVehicleLookupProperties.ApprovedVehicle::vehicleModelId));
     }
 
+    // 온라인 단일·다중 예약이 같은 소유권과 모델 식별 규칙을 사용한다.
+    // plate는 정규화된 번호판이다. savedVehicleId를 지정하면 본인 차량만 허용하고 다른 번호판/모델 조합은 거절한다.
+    public VehicleModel resolveBookingModel(SessionPrincipal actor, Long modelId, String plate, Long savedVehicleId) {
+        if (savedVehicleId != null) {
+            if (actor == null || actor.role() != Role.USER) throw ApiException.forbidden();
+            var saved = vehicleRepository.findByIdAndMemberIdAndDeletedAtIsNull(savedVehicleId, actor.memberId())
+                    .orElseThrow(VehicleService::invalidInput);
+            if (!plate.equals(saved.getPlateNumber()) || (modelId != null && !modelId.equals(saved.getVehicleModelId()))) throw invalidInput();
+            modelId = saved.getVehicleModelId();
+        }
+        if (modelId == null) throw invalidInput();
+        return vehicleModelRepository.findById(modelId).orElseThrow(VehicleService::invalidInput);
+    }
+
     // 회원은 본인 등록 차량을 먼저 조회하고, 회원과 인증된 비회원은 승인 목록을 사용할 수 있다.
     public VehicleDtos.LookupResult lookupForBooking(SessionPrincipal actor, VehicleDtos.Lookup request) {
         String plate = normalizePlate(request.plateNumber());
@@ -72,6 +89,29 @@ public class VehicleService {
         }
         return vehicleModelRepository.findById(approvedModelId).filter(this::hasFareClass)
                 .map(this::toLookupResult).orElseGet(VehicleDtos.LookupResult::unmatched);
+    }
+
+    // 관리자 예약용 차량 마스터 조회. 고객용 소유권 조회와 승인 번호판 설정을 사용하지 않는다.
+    public VehicleDtos.AdminBookingVehicle lookupForAdminBooking(long actor, VehicleDtos.Lookup request) {
+        if (actor <= 0) throw ApiException.forbidden();
+        memberRepository.findById(actor)
+                .filter(m -> "ACTIVE".equals(m.getStatus()) && m.getDeletedAt() == null
+                        && (m.getRole() == Role.ADMIN || m.getRole() == Role.SUPER_ADMIN))
+                .orElseThrow(ApiException::forbidden);
+        String plate = normalizePlate(request.plateNumber());
+        var matches = vehicleRepository.findForAdminBooking(plate, PageRequest.of(0, 2));
+        if (matches.isEmpty()) return VehicleDtos.AdminBookingVehicle.unmatched();
+        if (matches.size() > 1) throw new AdminRequestException(
+                HttpStatus.CONFLICT, "VEHICLE_PLATE_AMBIGUOUS",
+                "동일 번호판의 활성 차량이 여러 대입니다. 차량 마스터를 확인해 주세요.");
+        var vehicle = matches.getFirst();
+        var model = vehicle.getVehicleModelIdReference();
+        if (model == null) throw new AdminRequestException(
+                HttpStatus.CONFLICT, "VEHICLE_MODEL_NOT_LINKED",
+                "차량은 등록되어 있지만 모델이 연결되지 않았습니다. 차량 마스터를 확인해 주세요.");
+        return new VehicleDtos.AdminBookingVehicle(true, vehicle.getId(), plate, model.getId(), model.getModelName(),
+                vehicle.getVehicleType(), vehicle.getLengthMm(), vehicle.getWidthMm(), vehicle.getHeightMm(),
+                vehicle.getCurbWeightKg(), model.getMaxWeightKg(), model.getFareClassCode());
     }
 
     // 모델을 알아도 연결된 운임 분류가 없으면 예매 조회에서는 미매칭으로 표시한다.

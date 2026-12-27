@@ -17,6 +17,8 @@ import java.util.List;
 public final class OnsiteBooking {
     private OnsiteBooking() {}
 
+    // 현장 신규 예약도 예약 1건당 최대 10대다. 온라인 마감 이후라도 승선 마감 전에는 별도 현장 검사를 거친다.
+    // expectedTotalAmount는 availability 응답 금액이며, 생성 시 금액이 바뀌면 재조회해야 한다.
     public record Booking(
             @NotNull @Positive Long voyageId,
             @NotNull @Positive Long boardingStopId,
@@ -25,12 +27,18 @@ public final class OnsiteBooking {
             @NotBlank @Size(max = 20) String bookerPhone,
             @NotBlank @Email @Size(max = 255) String bookerEmail,
             @NotEmpty @Size(max = 100) List<@NotNull @Valid PassengerInput> passengers,
-            @NotNull @Size(max = 100) List<@NotNull @Valid VehicleInput> vehicles,
+            @NotNull @Size(max = 10) List<@NotNull @Valid VehicleInput> vehicles,
             @PositiveOrZero Long expectedTotalAmount) {}
 
     public record PassengerInput(
             String name, LocalDate birthDate, String passengerType, Long fareId) {}
 
+    /**
+     * driverPassengerIndex는 passengers 배열의 0 기반 인덱스이며 차량마다 서로 다른 운전자가 필요하다.
+     * 현재 현장 접수는 비회원 전용이므로 registeredVehicleId를 통한 회원 차량 연결은 지원하지 않는다.
+     * declaredWeightKg는 검증·요청 이력용이다. 실제 예약 용량 확보에는 모델의 maxWeightKg를 사용한다.
+     * fareId는 선택한 구간·차종에 맞는 활성 운임인지 서버가 확인한다.
+     */
     public record VehicleInput(
             String plateNumber,
             Long vehicleModelId,

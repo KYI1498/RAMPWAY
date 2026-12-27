@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 // 온라인 화이트리스트와 도서민의 우선 구역, 공용 전환, 보호 중량을 검증한다.
 class ReservationSpacePolicyTest {
     private final JsonMapper json = JsonMapper.builder().build();
-    private final ReservationSpacePolicy policy = new ReservationSpacePolicy(null, null, json,
+    private final ReservationSpacePolicy policy = new ReservationSpacePolicy(null, null, null, null, null, null, null, json,
             new ReservationLoadProperties(BigDecimal.valueOf(75), null));
     private final Instant now = Instant.parse("2026-12-15T00:00:00Z");
 

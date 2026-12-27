@@ -137,6 +137,8 @@ public class SecurityConfig {
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         .requestMatchers(HttpMethod.PATCH, "/api/admin/inquiries/{id}/answer")
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/reservations/vehicle-lookup")
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         // 사이트 관리자도 예약 목록과 상세 정보를 조회한다.
                                         .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/reservations", "/api/admin/reservations/{id}")
@@ -421,6 +423,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/reservations",
                                 "/api/reservations/round-trip",
+                                "/api/reservations/placement-preview",
+                                "/api/reservations/placement-preview/batch",
                                 "/api/reservations/{id}/cancel",
                                 "/api/reservations/orders/{orderNumber}/cancel",
                                 "/api/reservations/orders/{orderNumber}/changes/schedule",

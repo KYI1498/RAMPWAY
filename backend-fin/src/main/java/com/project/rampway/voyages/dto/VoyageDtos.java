@@ -68,7 +68,7 @@ public final class VoyageDtos {
 
     // 브라우저는 자격 증적 없이 AI 판정 범위만 전달한다.
     public record PreviewContext(List<String> allowedSpacePools,
-                                 List<com.project.rampway.reservations.service.ReservationSpacePolicy.SegmentRevision> segmentRevisions,
+                                 List<com.project.rampway.reservations.dto.ReservationDtos.SegmentRevision> segmentRevisions,
                                  String inputFingerprint) {}
     public record SegmentCapacity(Long segmentId, String status, int remainingPassengers,
                                   int remainingVehicles, BigDecimal remainingVehicleWeightKg,

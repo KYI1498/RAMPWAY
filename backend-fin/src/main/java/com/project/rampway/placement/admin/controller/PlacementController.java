@@ -42,7 +42,7 @@ public class PlacementController {
 
     // 같은 읽기 스냅샷에서 계획 좌표와 실제 기록 좌표를 구분하여 배치 화면을 구성한다.
     @GetMapping("/api/voyage-stops/{id}/whitelist-space")
-    public ResponseEntity<com.project.rampway.reservations.service.ReservationSpacePolicy.WhitelistSpaceStatus>
+    public ResponseEntity<com.project.rampway.placement.admin.dto.PlacementDtos.WhitelistSpaceStatus>
             whitelistSpace(@PathVariable @Positive long id, Principal actor) {
         return ResponseEntity.ok(placement.whitelistSpaceStatus(actorId(actor), id));
     }

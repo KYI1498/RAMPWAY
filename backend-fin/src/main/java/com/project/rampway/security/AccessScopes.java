@@ -44,6 +44,10 @@ public class AccessScopes {
                 && (path.length == 3 || (path.length == 4 && "round-trip".equals(path[3])))) {
             return "CREATE".equals(actor.guestPurpose());
         }
+        if ("POST".equals(request.getMethod()) && "reservations".equals(path[2])
+                && path.length >= 4 && "placement-preview".equals(path[3])) {
+            return "CREATE".equals(actor.guestPurpose()) || "MANAGE".equals(actor.guestPurpose());
+        }
         if (path.length < 4 || !"MANAGE".equals(actor.guestPurpose())) {
             return false;
         }

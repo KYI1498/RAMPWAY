@@ -56,6 +56,7 @@ tasks.register('regressionTest', Test) {
     exclude '**/FrontendContractPersistenceTest.class'
     exclude '**/MemberEmailChangePersistenceTest.class'
     exclude '**/Voyage1259Mixed30SuccessGateTest.class'
+    exclude '**/TenVehicleBookingIntegrationTest.class'
     environment 'DB_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
     environment 'SPRING_DATASOURCE_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
     doFirst {
@@ -86,7 +87,9 @@ tasks.register('mixed30SuccessTest', Test) {
 
 // Explicitly opt in to a disposable, separately provisioned PostgreSQL database.
 tasks.register('isolatedDbTest', Test) {
-    description = 'Runs the four PostgreSQL integration suites on a named isolated DB.'
+    description = 'Runs PostgreSQL integration suites on a named isolated DB.'
+    // The external schema and data can change without any source-file change.
+    outputs.upToDateWhen { false }
     group = 'verification'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
@@ -98,6 +101,8 @@ tasks.register('isolatedDbTest', Test) {
     def dbUrl = providers.environmentVariable('DB_URL').orNull
     environment 'RAMPWAY_EQUIPMENT_DB', 'true'
     environment 'RAMPWAY_CONTRACT_DB', 'true'
+    environment 'RAMPWAY_BOOKING_DB', 'true'
+    include '**/TenVehicleBookingIntegrationTest.class'
     environment 'SPRING_JPA_HIBERNATE_DDL_AUTO', 'validate'
     environment 'SPRING_SQL_INIT_MODE', 'never'
     doFirst {
