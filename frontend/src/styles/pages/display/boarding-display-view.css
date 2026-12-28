@@ -5,17 +5,23 @@
   flex-direction: column;
   justify-content: center;
   gap: 24px;
-  background: #090b0a;
-  color: #ffe15a;
+  background: #080f19;
+  color: #ffbf45;
 }
 .boarding-display-header, .boarding-display-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .boarding-display-header img { width: 140px; background: white; padding: 6px; border-radius: 4px; }
-.boarding-display-header h1 { font-size: clamp(24px, 3vw, 48px); }
+.boarding-display-header h1 { color: #ffbf45; font-size: clamp(24px, 3vw, 48px); }
 .boarding-display-actions { justify-content: flex-end; }
 .boarding-display-actions a, .boarding-display-actions button {
-  color: #ffe15a;
-  border: 1px solid #706433;
+  color: #ffd17a;
+  background: #111d2b;
+  border: 1px solid #536174;
   padding: 10px 16px;
   border-radius: 6px;
   text-decoration: none;
+}
+.boarding-display-actions a:hover, .boarding-display-actions button:hover,
+.boarding-display-actions a:focus-visible, .boarding-display-actions button:focus-visible {
+  background: #243449;
+  border-color: #ffbf45;
 }

@@ -283,6 +283,28 @@ final class RetainedPlacementPlanner {
     List<Car> solve() { return solveInternal(null,false); }
     List<Car> solveWithOriginalOrderForComparison() { return solveInternal(null,true); }
     List<Car> solveWithVehicleFirst(long vehicleId) { return solveInternal(vehicleId,false); }
+
+    // 신규 차량이 적을 때는 첫 번째 완전 검증 해를 먼저 시도한다.
+    // 실패하면 기존 다중 후보 탐색으로 돌아가며 경로·하중 검증은 그대로 적용한다.
+    private List<Car> firstFeasible(List<Vehicle> arrivals, List<Car> initial) {
+        if (arrivals.size() > 4) return null;
+        var live = new ArrayList<>(initial);
+        for (var vehicle : arrivals) {
+            Car selected = null;
+            for (var candidate : candidates(vehicle, live)) {
+                var next = new ArrayList<>(live);
+                next.add(candidate);
+                if (capacity(next) && path(candidate, live, true, next.size() - 1)) {
+                    selected = candidate;
+                    break;
+                }
+            }
+            if (selected == null) return null;
+            live.add(selected);
+        }
+        return unloadable(live) ? live : null;
+    }
+
     private List<Car> solveInternal(Long firstVehicleId,boolean originalOrder) {
         failureReason = "현재 탐색에서 해를 찾지 못했습니다.";
         lastUnloadVehicleId = null;
@@ -306,6 +328,10 @@ final class RetainedPlacementPlanner {
                 .thenComparing(Comparator.comparingDouble(Vehicle::kg).reversed())
                 .thenComparingLong(Vehicle::id));
         plannedSearchOrder=arrivals.stream().map(Vehicle::id).toList();
+        if (!originalOrder) {
+            var quick = firstFeasible(arrivals, initial);
+            if (quick != null) return includeDischargedFixed(quick);
+        }
         List<List<Car>> beam = List.of(initial);
         for (var v : arrivals) {
             var next = new ArrayList<List<Car>>();

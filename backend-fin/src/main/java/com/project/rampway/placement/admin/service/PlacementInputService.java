@@ -66,6 +66,14 @@ public class PlacementInputService {
         this.segments = segments;
     }
 
+    // 지정된 12월 30일 시연 항차만 가정 램프 제원 대상을 판별한다.
+    public boolean isDecember30Demo(long voyageId) {
+        return voyages.findById(voyageId)
+                .filter(v -> "RW-DEMO24-20261230-0750".equals(v.getVoyageNumber())
+                        && java.time.LocalDate.of(2026, 12, 30).equals(v.getOperationDate()))
+                .isPresent();
+    }
+
     // 배치 입력 계약은 유지하고 장면 응답에만 차량 마스터의 외형 키를 추가한다.
     public void attachVisualModelKeys(JsonNode vehicles) {
         var ids = new java.util.HashSet<Long>();
@@ -75,8 +83,18 @@ public class PlacementInputService {
         }
         var keys = new java.util.HashMap<Long, String>();
         if (!ids.isEmpty()) {
-            for (var model : vehicleModels.findAllById(ids))
-                keys.put(model.getId(), model.getVisualModelKey());
+            for (var model : vehicleModels.findAllById(ids)) {
+                String key = model.getVisualModelKey();
+                // 시연 시드의 정확한 모델명만 화면용 외형에 연결한다. DB 제원은 변경하지 않는다.
+                if (key == null || key.isBlank()) {
+                    String name = model.getModelName();
+                    if ("S40-TEST-20261228-SMALL".equals(name) || "S40-DEMO-20261230-SMALL".equals(name)
+                            || "S40-DEMO-20261224-SMALL".equals(name)) key = "compact_car";
+                    if ("S40-TEST-20261228-MEDIUM".equals(name) || "S40-DEMO-20261230-MEDIUM".equals(name)
+                            || "S40-DEMO-20261224-MEDIUM".equals(name)) key = "sedan";
+                }
+                keys.put(model.getId(), key);
+            }
         }
         for (var node : vehicles) {
             if (!(node instanceof ObjectNode vehicle)) continue;
@@ -185,6 +203,28 @@ public class PlacementInputService {
                                                                                 .contains(
                                                                                         v
                                                                                                 .getStatus()))));
+    }
+
+    public long voyageForStop(long stop) {
+        return stops.findById(stop).orElseThrow().getVoyageId();
+    }
+
+    // 내부 자동 작업에 한해 기항지와 항차의 현재 상태를 잠금으로 확인한다.
+    public Optional<StopScope> findSystemStop(long stop, long voyage) {
+        return stops.findByIdForUpdate(stop)
+                .filter(s -> s.getVoyageId() == voyage)
+                .filter(s -> stops.findByVoyageIdOrderByStopOrder(voyage).stream()
+                        .filter(first -> first.getScheduledDepartureAt() != null)
+                        .findFirst().map(first -> first.getId().equals(stop)).orElse(false))
+                .flatMap(s -> voyages.findByIdForUpdate(voyage)
+                        .filter(v -> java.util.List.of("SCHEDULED", "BOARDING", "DELAYED").contains(v.getStatus()))
+                        .filter(v -> v.getOnlineBookingClosesAt() != null
+                                && !v.getOnlineBookingClosesAt().isAfter(java.time.Instant.now())
+                                && v.getScheduledDepartureAt().isAfter(java.time.Instant.now())
+                                && v.getVehicleSpacePolicySnapshot() != null)
+                        .map(v -> new StopScope(s.getId(), v.getId(), v.getVesselId(), s.getStopOrder(),
+                                s.getRampClosedAt() == null && !java.util.List.of("DEPARTED", "COMPLETED", "CANCELLED")
+                                        .contains(s.getStatus()))));
     }
 
     public String rampState(long stop) {

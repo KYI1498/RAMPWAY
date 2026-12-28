@@ -67,16 +67,33 @@ async function search() {
           </select>
         </label>
         <template v-if="results[selected]">
-          <h2>{{ results[selected].operationDate }} · {{ results[selected].vesselName }}</h2>
+          <div class="result-heading">
+            <div>
+              <p class="result-kicker">{{ t('personalBoarding.sailingInfo') }}</p>
+              <h2>{{ results[selected].vesselName }}</h2>
+              <p class="result-date">{{ results[selected].operationDate }}</p>
+            </div>
+            <span v-if="results[selected].status === 'APPROVED'" class="result-badge">
+              {{ t('personalBoarding.guidanceState.APPROVED') }}
+            </span>
+          </div>
           <p v-if="results[selected].status !== 'APPROVED' || !results[selected].position">
             {{ t('personalBoarding.deckUnavailable') }}
           </p>
           <template v-else>
-            <p>
-              {{ results[selected].deckName }} · {{ t('personalBoarding.loadingOrder') }}
-              {{ results[selected].loadingOrder ?? '—' }}
-            </p>
+            <div class="result-stats">
+              <div>
+                <span>{{ t('personalBoarding.deckLabel') }}</span>
+                <strong>{{ results[selected].deckName ?? '—' }}</strong>
+              </div>
+              <div>
+                <span>{{ t('personalBoarding.loadingOrder') }}</span>
+                <strong>{{ results[selected].loadingOrder ?? '—' }}</strong>
+              </div>
+            </div>
+            <h3 class="map-heading">{{ t('personalBoarding.deck') }}</h3>
             <CustomerDeckMap :deck="results[selected]" />
+            <p class="map-help">{{ t('personalBoarding.deckHelp') }}</p>
           </template>
         </template>
       </section>

@@ -86,6 +86,7 @@ watch(editing, value => emit('editing-change', value))
 const moveModeActive = ref(false)
 const panModeActive = ref(false)
 const showVehicles = ref(true)
+const skipVehicleAnimation = ref(false)
 const showWeightSurfaces = ref(true)
 const localRoofVisible = ref(true)
 const showRoof = computed({
@@ -330,8 +331,8 @@ function updateBoardingOpacity(mesh, item) {
 
 function vehicleOpacity(item) {
   if (heldBoardings.has(String(item.id))) return 0.45
-
-  return item.status && item.status !== 'LOADED' && item.status !== 'UNLOADED_PENDING' ? 0.45 : 1
+  // 계획 차량도 실선처럼 표시해 겹친 투명 면 때문에 외형이 흐려지지 않게 한다.
+  return 1
 }
 
 function sequenceTargets() {
@@ -557,6 +558,7 @@ function moveDraggedVehicle(event) {
     exclusions: props.exclusions,
     loadingZones: props.loadZones,
     dimensions: props.dimensions,
+    virtualPlayback: true,
   })
   dragState.moved = true
   dragState.valid = !problem
@@ -1000,6 +1002,7 @@ async function playConfirmedBoarding(vehicleId) {
 }
 
 function holdForBoarding(vehicleId) {
+  if (skipVehicleAnimation.value) return false
   const id = String(vehicleId)
   const vehicle = placements.value.find(item => String(item.id) === id)
   if (!vehicle || vehicle.status !== 'CHECKED_IN' || heldBoardings.has(id)
@@ -1013,6 +1016,7 @@ function cancelHeldBoarding(vehicleId) {
 }
 
 function holdForUnloading(vehicleId) {
+  if (skipVehicleAnimation.value) return false
   const id = String(vehicleId)
   const vehicle = placements.value.find(item => item.id === id)
   if (!vehicle || vehicle.status !== 'LOADED' || heldUnloads.has(id) || vehicleAnimationActive.value || !resolvePlacementPosition(vehicle)) return false
@@ -1305,7 +1309,7 @@ onBeforeUnmount(() => {
   renderer?.domElement.remove()
 })
 
-defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
+defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
   playConfirmedUnloading, holdForUnloading, cancelHeldUnloading,
   closeRampForDeparture, resumeOperationalRamp })
 </script>
@@ -1340,6 +1344,16 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
         </div>
 
         <span class="rw-toolbar-divider" aria-hidden="true" />
+
+        <label v-if="!readOnly" class="rw-toggle-label">
+          <span>애니메이션 생략</span>
+          <button type="button" role="switch" aria-label="애니메이션 생략"
+            :aria-checked="skipVehicleAnimation" :disabled="vehicleAnimationActive"
+            :class="['rw-switch', { 'is-on': skipVehicleAnimation }]"
+            @click="skipVehicleAnimation = !skipVehicleAnimation">
+            <span class="rw-switch-thumb" />
+          </button>
+        </label>
 
         <label class="rw-toggle-label">
           <span>차량 표시</span>
@@ -1398,7 +1412,7 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
 
     <section v-if="!readOnly" class="rw-operations-panel" aria-label="램프 및 승하선 관제">
       <p v-if="routeProof?.physicalRampStatus === 'UNVERIFIED'" class="rw-proof-warning" role="status">
-        경로 proof는 가상 갑판 gate 기준입니다. 물리 램프 제원이 확인되기 전에는 실제 승하선 애니메이션을 재생하지 않습니다.
+        물리 램프 제원은 미확인입니다. 검증된 가상 갑판 경로가 있는 경우 시연 애니메이션으로 재생합니다.
       </p>
       <div class="rw-operation-summary">
         <span>승선 <strong>{{ placements.filter(item => item.status === 'LOADED').length }}</strong> / {{ orderedBoardingTotal }}대</span>
@@ -1414,14 +1428,14 @@ defineExpose({ playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
       <div v-if="generation" class="rw-generation-notice" role="status" aria-live="polite">
         <VIcon icon="mdi-progress-clock" size="24" aria-hidden="true" />
         <div>
-          <strong>배치안을 불러오고 있습니다</strong>
+          <strong>{{ generation.paused ? '배치 상태 조회가 일시 중지되었습니다' : '배치안을 불러오고 있습니다' }}</strong>
           <p>{{ generationLabel }}</p>
           <p>
             <template v-if="generation.vehicleCount != null">대상 차량 {{ generation.vehicleCount }}대</template>
             <template v-else>대상 차량 확인 중</template>
             <template v-if="generationElapsed != null"> · 경과 {{ generationElapsed }}초</template>
           </p>
-          <p v-if="generation.paused">상태 조회를 다시 시작해 주세요.</p>
+          <p v-if="generation.paused">서버 작업은 유지됩니다. 상태 다시 조회를 눌러 확인해 주세요.</p>
         </div>
       </div>
 

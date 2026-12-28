@@ -1,5 +1,7 @@
 {
   "validation": {
+    "requiredField": "{field}{particle} 입력해 주세요.",
+    "chooseField": "{field}{particle} 선택해 주세요.",
     "required": "이 항목을 입력해 주세요.",
     "choose": "항목을 선택해 주세요.",
     "check": "이 항목을 체크해 주세요.",

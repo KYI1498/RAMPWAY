@@ -39,6 +39,9 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      # 엔티티의 Jackson 2 JsonNode를 JSONB 객체로 저장하고 다시 읽는다.
+      hibernate.type.json_format_mapper: org.hibernate.type.format.jackson.JacksonJsonFormatMapper
   sql:
     init:
       mode: never

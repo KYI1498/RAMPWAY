@@ -1,5 +1,7 @@
 {
   "validation": {
+    "requiredField": "{field}を入力してください。",
+    "chooseField": "{field}を選択してください。",
     "required": "この項目を入力してください。",
     "choose": "項目を選択してください。",
     "check": "この項目にチェックを入れてください。",

@@ -1,3 +1,27 @@
 /* 1. customer-deck-map 스타일 · 배치, 크기와 여백 */
-.customer-deck-map { display: block; width: 100%; max-height: 260px; margin: 12px 0; }
-.selected-vehicle { filter: drop-shadow(0 0 4px #2165e8); }
+.deck-map-frame {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: 16px;
+  background: #f4f8fd;
+  color: #26466b;
+}
+.customer-deck-map {
+  display: block;
+  width: 100%;
+  height: clamp(180px, 29vw, 350px);
+}
+.deck-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 12px 4px 0;
+  border-top: 1px solid #d6e2ef;
+  font-size: 13px;
+  font-weight: 600;
+}
+.deck-map-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.deck-map-legend i { width: 14px; height: 14px; border-radius: 4px; }
+.legend-vehicle { background: #2563eb; }
+.legend-deck { background: #eaf2fa; border: 1px solid #6987a8; }

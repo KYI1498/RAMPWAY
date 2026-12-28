@@ -1,5 +1,9 @@
 {
   "personalBoarding": {
+    "sailingInfo": "Sailing information",
+    "deckLabel": "Vehicle deck",
+    "myVehicle": "Selected vehicle",
+    "deckArea": "Deck area",
     "deckTitle": "Find vehicle location",
     "deckSearchHelp": "Enter a plate number to see the approved deck position and loading order.",
     "deckSearchEmpty": "No vehicle placement information is available.",

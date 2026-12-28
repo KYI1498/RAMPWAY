@@ -29,4 +29,34 @@ class RampGeometryValidationTest {
         assertEquals("RAMP_GATE_PATH_OUTSIDE", RampGeometryValidation.failure(
                 json.readTree(input), json.readTree(proof.replace("6400", "1000"))));
     }
+
+    @Test void explainsDemoAssumptionsWithoutTreatingThemAsPhysicalGeometry() {
+        var assumed = json.readTree("""
+                {"decks":[{"layoutData":{"demo_ramp_assumption":{"width_mm":4600,
+                  "length_mm":5800,"physical_verified":false,"source":"DEMO_ASSUMPTION"}}}]}
+                """);
+        assertEquals("RAMP_GEOMETRY_REQUIRED", RampGeometryValidation.failure(assumed, json.readTree(proof)));
+        assertTrue(RampGeometryValidation.geometryHelp(assumed).contains("시연 가정값"));
+    }
+
+    @Test void demoDimensionsAreCheckedWithoutClaimingPhysicalVerification() {
+        var assumed = json.readTree("""
+                {"decks":[{"layoutData":{"demo_ramp_assumption":{"width_mm":4600,"length_mm":5800}}}],
+                 "vehicles":[{"id":1,"widthMm":1800,"lengthMm":4000}]}
+                """);
+        var route = json.readTree("""
+                {"routeProof":{"events":[{"reservationVehicleId":1,"verified":true}]}}
+                """);
+        assertNull(RampGeometryValidation.demoFailure(assumed, route, false));
+        assertEquals("RAMP_GEOMETRY_REQUIRED", RampGeometryValidation.failure(assumed, route));
+        assertEquals("RAMP_VEHICLE_LIMIT_EXCEEDED", RampGeometryValidation.demoFailure(
+                json.readTree(assumed.toString().replace("1800", "5000")), route, false));
+        assertNull(RampGeometryValidation.demoFailure(
+                json.readTree(assumed.toString().replace("4000", "11395")), route, false));
+        var seedWithoutAssumption = json.readTree("""
+                {"decks":[{"layoutData":{}}],"vehicles":[{"id":1,"widthMm":2500,"lengthMm":11395}]}
+                """);
+        assertEquals("RAMP_GEOMETRY_REQUIRED", RampGeometryValidation.demoFailure(seedWithoutAssumption, route, false));
+        assertNull(RampGeometryValidation.demoFailure(seedWithoutAssumption, route, true));
+    }
 }

@@ -9,6 +9,7 @@ const refreshSessionKey = 'rampway-member-refresh-token'
 
 export const useAuthStore = defineStore('auth', () => {
   const loginId = ref(null)
+  const memberName = ref(null)
   const accessToken = ref(null)
   const accessExpiresAt = ref(null)
   let refreshToken = null
@@ -42,6 +43,7 @@ export const useAuthStore = defineStore('auth', () => {
     // 새로고침 후 한 번만 갱신할 수 있도록 탭 세션에 리프레시 토큰을 보관한다.
     if (refreshToken) sessionStorage.setItem(refreshSessionKey, refreshToken)
     loginId.value = data.member.loginId
+    memberName.value = data.member.name ?? null
   }
 
   function memberAccessToken() {
@@ -92,10 +94,11 @@ export const useAuthStore = defineStore('auth', () => {
       accessToken.value = null
       accessExpiresAt.value = null
       loginId.value = null
+      memberName.value = null
       if (token) await http.post('/auth/logout', { refreshToken: token }).catch(() => {})
     }).finally(() => { logoutRequest = null })
     return logoutRequest
   }
 
-  return { loginId, signIn, acceptSession, memberAccessToken, refreshMemberSession, ensureMemberAccessToken, restoreSession, endSession }
+  return { loginId, memberName, signIn, acceptSession, memberAccessToken, refreshMemberSession, ensureMemberAccessToken, restoreSession, endSession }
 })

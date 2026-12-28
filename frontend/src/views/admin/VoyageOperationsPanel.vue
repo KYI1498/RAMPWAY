@@ -46,6 +46,7 @@ const props = defineProps({
   onReplan: { type: Function, default: null },
   onRevise: { type: Function, default: null },
   prepareBoarding: { type: Function, default: null },
+  isAnimationSkipped: { type: Function, default: null },
   prepareUnload: { type: Function, default: null },
   closeForDeparture: { type: Function, default: null },
   resumeAfterDepartureFailure: { type: Function, default: null },
@@ -314,10 +315,6 @@ const selectedHistoryAction = computed(() => (
   )
 ))
 
-const nextProcessingVehicle = computed(() => (
-  orderedVehicleRows.value.find(row => row.action === displayedWorkflow.value?.action && canProcessVehicle(row))
-))
-
 function canResolveNoShow(vehicle) {
   return currentAtStop.value
     && progress.value?.currentStop?.status === 'BOARDING'
@@ -452,12 +449,6 @@ function generateFromControl() {
 
 const nextAction = action => (!busy.value && displayedWorkflow.value?.action === action ? 'next-operation' : '')
 
-const nextVehicle = item => {
-  if (busy.value || displayedWorkflow.value?.action !== item.action || !canProcessVehicle(item)) return ''
-  const first = orderedVehicleRows.value.find(row => row.action === item.action && canProcessVehicle(row))
-  return String(first?.id) === String(item.id) ? 'next-operation' : ''
-}
-
 const stopName = id => props.stops.find(s => String(s.id) === String(id))?.portName ?? `기항지 ${id}`
 
 function actionEnabled(item) {
@@ -511,7 +502,7 @@ async function runVoyage(item) {
   try {
     if (item.action === 'DEPART') await props.closeForDeparture?.()
     progress.value = await transitionVoyage(id, item.stopId, item.action)
-    notice.value = `${item.label} 처리 완료`
+    notice.value = item.action === 'FINISH' ? '운항이 종료되었습니다.' : `${item.label} 처리 완료`
     await finishUpdate(
       id,
       item.action === 'DEPART'
@@ -602,11 +593,27 @@ async function runVehicle(item, playback = null) {
   }
 }
 
+// 호출 전광판에 표시된 차량만 기존 승선 API로 처리한다.
+async function processCalledVehicle(vehicleId) {
+  const item = orderedVehicleRows.value.find(row => String(row.id) === String(vehicleId) && row.action === 'load')
+  if (!item || !canProcessVehicle(item) || !props.sceneReady)
+    throw new Error('현재 승선 처리할 수 없는 차량입니다. 배치 순서와 램프 상태를 확인해 주세요.')
+  if (!await runVehicle(item)) throw new Error('승선 처리에 실패했습니다. 운항 제어의 오류를 확인해 주세요.')
+}
+
 async function runVehicleBatch(action) {
   const items = orderedVehicleRows.value.filter(row => row.action === action && (row.enabled ?? canProcessVehicle(row)))
   if (busy.value || !props.rampOpen || !items.length) return
   if (action === 'load' && unloadingPending.value) return
   if (!window.confirm(`${items.length}대 차량을 ${action === 'load' ? '승선' : '하선'} 처리할까요?`)) return
+
+  // 생략이 꺼져 있으면 서버 확인과 차량별 재생을 순서대로 완료한다.
+  if (props.isAnimationSkipped && !props.isAnimationSkipped()) {
+    for (const item of items) {
+      if (!await runVehicle(item)) break
+    }
+    return
+  }
 
   busy.value = true
   error.value = ''
@@ -756,6 +763,9 @@ onBeforeUnmount(() => {
     aria-label="실제 운항 처리"
   >
     <h2>실제 운항 처리</h2>
+    <p v-if="progress?.status === 'COMPLETED'" class="workflow-note" role="status">
+      운항이 종료되었습니다.
+    </p>
 
     <nav v-if="workflow" class="operation-steps" aria-label="현재 기항지 운항 단계">
       <ol>
@@ -881,6 +891,7 @@ onBeforeUnmount(() => {
           ref="boardingCallPanel"
           v-if="currentAtStop && rampOpen && progress?.currentStop?.status === 'BOARDING' && plan?.status === 'APPROVED'"
           :stop-id="stopId"
+          :process-vehicle="processCalledVehicle"
           @boarded="refresh"
         />
 
@@ -915,16 +926,6 @@ onBeforeUnmount(() => {
             @click="runVoyage(item)"
           >
             {{ item.label }} · {{ stopName(item.stopId) }}
-          </button>
-          <button
-            v-if="nextProcessingVehicle"
-            type="button"
-            class="admin-outline"
-            :disabled="busy"
-            :class="nextVehicle(nextProcessingVehicle)"
-            @click="showVehicleHistory(vehicles.find(v => String(v.id) === String(nextProcessingVehicle.id)))"
-          >
-            다음 차량 {{ nextProcessingVehicle.action === 'load' ? '승선' : '하선' }} 처리
           </button>
         </div>
 

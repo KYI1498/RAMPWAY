@@ -11,7 +11,6 @@ import {
   diagnoseVesselPlacement,
   getPlacementPlan,
   getVesselAdminSummary,
-  getVesselPlacementInput,
   getVesselPlacementJobResult,
   getVesselPlacementGenerationProgress,
   getActiveVesselPlacementGeneration,
@@ -25,12 +24,9 @@ import {
 } from '../../services/adminVesselScene'
 import { resolveSceneVisualModel } from './sceneVisualModel.js'
 import { buildSceneVehicles } from './sceneVehicles.js'
-import { comparePlacementVehicleInputs } from './placementInputComparison.js'
 import { watchPlacementScene } from './placementSceneLoader.js'
 import { calculateDeckBalance } from './balanceOffsets.js'
 import MomentOffsetChart from './MomentOffsetChart.vue'
-import { listVesselBoardingUpdates } from '../../services/boardingCalls'
-import { createBoardingPoller } from './boardingPoller.js'
 import { onboardScene, resolveOnboardPositions } from './onboardScene.js'
 import { placementGenerationError, placementValidationReason } from './placementFeedback.js'
 import { runExclusiveAction } from './placementActions.js'
@@ -136,7 +132,6 @@ const placementRunError = ref('')
 const placementRunNotice = ref('')
 const placementDiagnostic = ref(null)
 const diagnosingPlacement = ref(false)
-const selectedPlanInputComparison = ref(null)
 const creatingPlacement = ref(false)
 const loadingPlacementResult = ref(false)
 const placementRequestedAt = ref(null)
@@ -151,7 +146,6 @@ const placementGeneration = computed(() => {
   }
 })
 const searchingPlacement = ref(false)
-const reloadPlanComparison = ref(0)
 
 const liveScene = ref(null)
 const loadedSceneStopId = ref(null)
@@ -274,7 +268,9 @@ const showingOnboard = computed(() => (
   canShowOnboard.value
   && (
     sceneMode.value === 'onboard'
-    || (sceneMode.value === 'auto' && !(liveScene.value?.plan?.id && String(loadedSceneStopId.value) === String(stopId.value)))
+    // 현재 기항지에서 내릴 차량이 남아 있으면 실제 선내 상태를 먼저 보여준다.
+    || (sceneMode.value === 'auto' && (onboardState.value.loaded.some(v => v.onboardAction === 'UNLOAD_HERE')
+      || !(liveScene.value?.plan?.id && String(loadedSceneStopId.value) === String(stopId.value))))
   )
 ))
 
@@ -315,6 +311,16 @@ const unmappedVisualVehicles = computed(() => (liveScene.value?.vehicles ?? [])
   .map(vehicle => ({ id: vehicle.id, modelId: vehicle.vehicleModelId,
     issue: resolveSceneVisualModel(vehicle.visualModelKey).issue }))
   .filter(vehicle => vehicle.issue))
+const unmappedVisualModels = computed(() => {
+  const groups = new Map()
+  for (const vehicle of unmappedVisualVehicles.value) {
+    const key = String(vehicle.modelId ?? 'unknown')
+    const group = groups.get(key) ?? { id: key, issue: vehicle.issue, count: 0 }
+    group.count++
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+})
 
 const selectedPlanCounts = computed(() => {
   const plan = livePlanDetail.value
@@ -601,43 +607,6 @@ const sceneLoader = watchPlacementScene({
   onError: showSceneError,
 })
 
-const boardingNotifications = ref([])
-const boardingNotificationError = ref('')
-let lastBoardingUpdate = null
-const updateLabels = {
-  BOARDED: '현장 탑승 확인 완료',
-  REPLAN_DRAFT: '미탑승 확인 · 재배치안 생성',
-  REPLAN_FAILED: '미탑승 확인 · 재배치 실패',
-}
-const boardingUpdatesPoller = createBoardingPoller({
-  request: listVesselBoardingUpdates,
-  interval: 3000,
-  onData(rows) {
-    const updates = Array.isArray(rows) ? rows : []
-    boardingNotifications.value = updates.map(row => ({
-      id: [row.stopId, row.vehicleId, row.occurredAt].join(':'),
-      title: updateLabels[row.status] ?? row.status,
-      detail: row.plateNumber + ' · 기항지 ' + row.stopId,
-      time: row.occurredAt, timeLabel: '확인 시각',
-      to: { name: 'vessel-admin', query: { section: 'loading', stopId: String(row.stopId),
-        ...(row.placementPlanId ? { planId: String(row.placementPlanId) } : {}) } },
-    }))
-    boardingNotificationError.value = ''
-    const newest = boardingNotifications.value[0]?.id ?? ''
-    if (lastBoardingUpdate !== null && newest !== lastBoardingUpdate && updates.some(row => String(row.stopId) === String(stopId.value))) {
-      void sceneLoader.refresh()
-    }
-    lastBoardingUpdate = newest
-  },
-  onError() { boardingNotificationError.value = '현장 확인 알림을 불러오지 못했습니다.' },
-  onDenied() { boardingNotificationError.value = '현장 확인 알림을 조회할 수 없습니다.' },
-})
-watch(signedIn, active => {
-  if (active) boardingUpdatesPoller.start()
-  else { boardingUpdatesPoller.stop(); boardingNotifications.value = []; lastBoardingUpdate = null }
-}, { immediate: true })
-onBeforeUnmount(() => boardingUpdatesPoller.stop())
-
 watch([isLoadingPage, signedIn, stopId], async ([loading, authenticated, id], _, onCleanup) => {
   placementDiagnostic.value = null
   placementPlans.value = []
@@ -645,7 +614,6 @@ watch([isLoadingPage, signedIn, stopId], async ([loading, authenticated, id], _,
   const requested = String(route.query.stopId ?? '') === String(id ?? '') ? validId(route.query.planId) : null
   selectedPlanId.value = requested
   selectedPlanStopId.value = requested ? id : null
-  selectedPlanInputComparison.value = null
   placementJob.value = null
   placementRunCounts.value = null
   placementRunError.value = ''
@@ -686,35 +654,6 @@ watch([isLoadingPage, signedIn, stopId], async ([loading, authenticated, id], _,
     }
   } finally {
     if (!request.signal.aborted && Number(stopId.value) === Number(id)) whitelistSpaceLoading.value = false
-  }
-}, { immediate: true })
-
-watch([isLoadingPage, signedIn, stopId, selectedPlanId, reloadPlanComparison], async ([loading, authenticated, id, planId], _, onCleanup) => {
-  selectedPlanInputComparison.value = null
-  if (!loading || !authenticated || !id || !planId) return
-
-  const request = new AbortController()
-  onCleanup(() => request.abort())
-  selectedPlanInputComparison.value = { loading: true, available: false }
-  try {
-    const [currentInput, savedPlan] = await Promise.all([
-      getVesselPlacementInput(id, request.signal),
-      getVesselPlacementPlanDetail(planId, request.signal),
-    ])
-    if (request.signal.aborted) return
-    selectedPlanInputComparison.value = comparePlacementVehicleInputs(
-      currentInput,
-      savedPlan.inputSnapshot,
-      savedPlan.executionMode,
-    )
-  } catch (error) {
-    if (!request.signal.aborted) {
-      selectedPlanInputComparison.value = {
-        loading: false,
-        available: false,
-        reason: error.response ? `INPUT_COMPARE_HTTP_${error.response.status}` : 'INPUT_COMPARE_UNAVAILABLE',
-      }
-    }
   }
 }, { immediate: true })
 
@@ -766,15 +705,13 @@ async function applyPlacementJob(jobId, stop, signal) {
   const draftCandidates = (result.candidates ?? []).filter(plan => plan.status === 'DRAFT')
   if (!draftCandidates.length) throw new Error('완료된 작업에서 DRAFT 배치안을 찾지 못했습니다.')
 
-  const plansResponse = await getVesselPlacementPlans(stop, signal)
-  if (signal.aborted || stopId.value !== stop) return
-
-  placementPlans.value = plansResponse.content ?? []
   sceneMode.value = 'plan'
   const candidate = draftCandidates[0]
-  const preferred = placementPlans.value.find(plan => plan.id === candidate.id) ?? candidate
+  const preferred = candidate
   const sameSelection = Number(selectedPlanId.value) === Number(preferred.id)
 
+  // 완료 응답에 포함된 배치안을 즉시 선택하고 목록과 장면을 병렬 조회한다.
+  placementPlans.value = [preferred, ...placementPlans.value.filter(plan => plan.id !== preferred.id)]
   selectedPlanStopId.value = stop
   selectedPlanId.value = preferred.id
   plansLoadedStopId.value = stop
@@ -782,8 +719,12 @@ async function applyPlacementJob(jobId, stop, signal) {
 
   // 안내는 선택값 변경과 실제 3D 장면 조회가 끝날 때까지 유지한다.
   await nextTick()
-  const loaded = await sceneLoader.refresh()
+  const [loaded, plansResponse] = await Promise.all([
+    sceneLoader.refresh(),
+    getVesselPlacementPlans(stop, signal).catch(() => null),
+  ])
   if (signal.aborted || stopId.value !== stop) return
+  if (plansResponse) placementPlans.value = plansResponse.content ?? []
   if (!loaded || String(liveScene.value?.plan?.id) !== String(preferred.id)) {
     throw new Error('DRAFT 배치안의 3D 장면을 불러오지 못했습니다. 배치안을 다시 선택해 주세요.')
   }
@@ -813,10 +754,7 @@ async function followPlacementJob(id, stop) {
         return
       }
       if (!['QUEUED', 'RUNNING'].includes(job.status)) {
-        // 작업 상태와 내부 코드는 화면에 노출하지 않고 필요한 조치만 안내한다.
-        throw Object.assign(new Error('배치안을 생성하지 못했습니다. 차량과 갑판 조건을 확인해 주세요.'), {
-          response: { data: { code: job.errorCode, detail: job.errorMessage } },
-        })
+        throw new Error(`배치 작업 상태 · ${job.status}${job.errorCode ? ' · ' + job.errorCode : ''}`)
       }
       await new Promise(resolve => setTimeout(resolve, 2000))
     }
@@ -916,6 +854,8 @@ function searchPlacement() {
     try {
       const response = await getVesselPlacementPlans(requestedStop)
       if (stopId.value !== requestedStop) return
+      // 사용자가 다시 검색하면 외부 변경도 반영하도록 장면 캐시를 폐기한다.
+      sceneLoader.invalidate()
       placementPlans.value = response.content ?? []
       const plan = placementPlans.value.find(item => ['DRAFT', 'APPROVED'].includes(item.status)) ?? null
       selectedPlanStopId.value = requestedStop
@@ -924,7 +864,6 @@ function searchPlacement() {
       plansLoadedStopId.value = requestedStop
       sceneMode.value = 'plan'
       if (samePlan) reloadScene.value++
-      reloadPlanComparison.value++
     } catch (error) {
       if (stopId.value === requestedStop) {
         placementRunError.value = error.response?.data?.detail ?? error.message ?? '배치안을 조회하지 못했습니다.'
@@ -939,6 +878,7 @@ function placementRows(items, plan) {
 
 function applySavedPlan(detail) {
   if (!detail?.id || !liveScene.value) return
+  sceneLoader.invalidate()
   const positions = new Map((detail.placements ?? []).map(row => [String(row.reservationVehicleId), row]))
   liveScene.value = {
     ...liveScene.value,
@@ -1088,14 +1028,7 @@ async function approvePlacement() {
   try {
     const revision = Number(plan.revision)
     placementActionFeedback.value = { error: false, message: '배치 안전 검증 중입니다.' }
-    const validation = await validatePlacementPlan(plan.id, revision)
-    if (validation?.valid !== true) {
-      placementActionFeedback.value = {
-        error: true,
-        message: `배치 검증 실패 · ${placementValidationReason(validation?.reason)}`,
-      }
-      return
-    }
+    // 확정 API가 최신 입력 검증과 승인을 함께 수행한다. 별도 검증 요청을 중복하지 않는다.
     const current = liveScene.value?.plan
     if (current?.id !== plan.id || Number(current.revision) !== revision || current.status !== 'DRAFT') {
       throw new Error('선택한 계획이 변경되었습니다. 다시 확인해 주세요.')
@@ -1105,7 +1038,7 @@ async function approvePlacement() {
     sceneMode.value = 'plan'
     placementValidation.value = null
     placementNotice.value = ''
-    placementActionFeedback.value = { error: false, message: placementNotice.value }
+    placementActionFeedback.value = { error: false, message: '배치안을 확정했습니다.' }
   } catch (error) {
     placementFailure(error)
     placementActionFeedback.value = { error: true, message: liveError.value }
@@ -1164,6 +1097,8 @@ async function refreshVehicleState({ voyageId: id }) {
   const plan = selectedPlanId.value
   if (Number(voyageId.value) !== Number(id) || !stop || !liveScene.value) return
 
+  // 차량 상태가 바뀌면 다른 배치안에 저장된 장면도 다시 조회해야 한다.
+  sceneLoader.invalidate()
   const request = ++vehicleRefreshRequest
   const controller = new AbortController()
   const scene = await getSceneWithOnboardPositions(stop, controller.signal, plan)
@@ -1205,9 +1140,6 @@ function selectDeckVehicle(id) {
     :title="isDashboard ? '선박 관리자 대시보드' : active.label"
     :menu="visibleMenu"
     :active="active.id"
-  :notifications="boardingNotifications"
-  :notification-error="boardingNotificationError"
-  notification-source="현장 승선 확인"
     :destination="destination"
   >
     <template v-if="isLoadingPage">
@@ -1332,6 +1264,7 @@ function selectDeckVehicle(id) {
           :on-replan="replanCurrentStop"
           :on-revise="reviseForReview"
           :prepare-boarding="prepareBoarding"
+          :is-animation-skipped="() => deckPreview?.isAnimationSkipped() ?? true"
           :prepare-unload="prepareUnload"
           :close-for-departure="closeForDeparture"
           :resume-after-departure-failure="resumeAfterDepartureFailure"
@@ -1390,12 +1323,14 @@ function selectDeckVehicle(id) {
           <span v-else-if="liveScene && !dimensions">표시할 갑판 제원이나 경계 좌표가 없습니다.</span>
         </div>
 
-        <p v-if="unmappedVisualVehicles.length" class="admin-panel" role="status">
-          외형 키 미매핑 · 기타 장비로 표시
-          <span v-for="vehicle in unmappedVisualVehicles" :key="vehicle.id">
-            · 예약 차량 {{ vehicle.id }} (모델 {{ vehicle.modelId ?? '없음' }} · {{ vehicle.issue }})
-          </span>
-        </p>
+        <details v-if="unmappedVisualVehicles.length" class="admin-panel">
+          <summary>외형 미등록 차량 {{ unmappedVisualVehicles.length }}대 · 제원 박스로 표시</summary>
+          <ul>
+            <li v-for="model in unmappedVisualModels" :key="model.id">
+              모델 {{ model.id }} · {{ model.count }}대 · {{ model.issue }}
+            </li>
+          </ul>
+        </details>
         <p v-if="!coordinateContractVerified" class="admin-panel" role="alert">
           갑판 좌표 기준을 확인할 수 없어 실제 배치 표시와 편집을 중지했습니다.
         </p>

@@ -72,6 +72,12 @@ const requestError = ref(null)
 const pending = ref(false)
 const waitDialog = ref(null)
 const waitStage = ref('')
+const verificationSteps = ref([])
+const verificationComplete = ref(false)
+let reviewedPreviews = []
+let reviewStartedAt = 0
+let activeReview
+let verificationResolve
 const placementDialog = ref(null)
 const placementNotice = ref('')
 const surchargeLegs = ref([])
@@ -119,6 +125,9 @@ function tripAvailabilityText(trip) {
   const capacity = tripCapacity(trip)
   if (!capacity || capacity.state === 'loading') return t('booking.capacityChecking')
   if (capacity.state === 'error') return t('booking.capacityUnknown')
+  // 예약 마감과 수용량 부족은 사용자가 취할 수 있는 조치가 달라 구분한다.
+  if (capacity.reason === 'BOARDING_CLOSED') return t('booking.bookingClosed')
+  if (capacity.reason === 'VOYAGE_NOT_BOOKABLE') return t('booking.voyageNotBookable')
   if (capacity.state === 'unavailable') return t('booking.capacitySelectionUnavailable')
   return t('booking.capacityAvailable')
 }
@@ -134,6 +143,7 @@ async function refreshTripCapacities(legs, current) {
       const enoughVehicles = Number(capacity.remainingVehicles) >= Number(filters.vehicleCount)
       return [tripKey(trip), {
         state: capacity.available === true && enoughPassengers && enoughVehicles ? 'available' : 'unavailable',
+        reason: capacity.failureReason,
         remainingPassengers: capacity.remainingPassengers,
         remainingVehicles: capacity.remainingVehicles,
       }]
@@ -261,7 +271,7 @@ function openDetails() {
   }
 
   passengers.value = Array.from({ length: filters.passengerCount }, (_, index) =>
-    passengers.value[index] ?? { name: '', birthDate: '', type: 0 },
+    passengers.value[index] ?? { name: index === 0 && auth.loginId ? auth.memberName ?? '' : '', birthDate: '', type: 0 },
   )
   vehicles.value = Array.from({ length: filters.vehicleCount }, (_, index) =>
     vehicles.value[index] ?? { plate: '', driver: 0, rate: 0, match: null, fare: null, status: '' },
@@ -329,6 +339,17 @@ function clearVehicle(vehicle) {
 }
 
 // 이메일이나 로그인 상태가 바뀌면 이전 인증과 차량 조회 결과를 폐기한다.
+// 로그인 응답의 회원 이름을 예약자와 첫 승객에 채우고 직접 입력한 이름은 유지한다.
+watch([() => auth.loginId, () => auth.memberName], ([loginId, name], [oldLoginId, oldName] = []) => {
+  if (oldLoginId && oldName && (loginId !== oldLoginId || name !== oldName)) {
+    if (booker.name === oldName) booker.name = ''
+    if (passengers.value[0]?.name === oldName) passengers.value[0].name = ''
+  }
+  if (!loginId || !name) return
+  if (!booker.name.trim()) booker.name = name
+  if (passengers.value[0] && !passengers.value[0].name.trim()) passengers.value[0].name = name
+}, { immediate: true })
+
 watch([() => booker.email, () => auth.loginId], () => {
   Object.assign(guestEmail, { challenge: null, code: '', token: null, status: '', error: null })
   for (const vehicle of vehicles.value) clearVehicle(vehicle)
@@ -520,6 +541,19 @@ async function showBookingWait(stage) {
 function closeBookingWait() {
   waitDialog.value?.close()
   waitStage.value = ''
+  verificationSteps.value = []
+  verificationComplete.value = false
+}
+
+// 실제 API 응답을 받은 단계만 통과로 표시한다.
+function updateVerification(key, state) {
+  const item = verificationSteps.value.find(step => step.key === key)
+  if (item) item.state = state
+}
+
+function acknowledgeVerification() {
+  verificationResolve?.()
+  verificationResolve = null
 }
 
 // 안내를 닫으면 차량 번호 입력란으로 돌아간다.
@@ -541,25 +575,54 @@ async function reviewBooking() {
   }
 
   pending.value = true
+  const review = Symbol()
+  activeReview = review
+  reviewedPreviews = []
   try {
+    verificationSteps.value = [
+      { key: 'route', state: 'active' },
+      ...(vehicles.value.length ? [
+        { key: 'capacity', state: 'pending' },
+        { key: 'policy', state: 'pending' },
+        { key: 'preview', state: 'pending' },
+      ] : []),
+      { key: 'fare', state: 'pending' },
+    ]
     await showBookingWait('reviewingFare')
-    if (vehicles.value.length) {
-      const token = auth.loginId ? await auth.ensureMemberAccessToken() : lookupAccessToken()
-      await checkBookingPlacement(trips.value.map(trip => ({
-        voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId,
-      })), vehicles.value.map(vehicle => ({
-        vehicleModelId: vehicle.match.vehicleModelId, plateNumber: vehicle.plate,
-      })), passengers.value.length, token)
-    }
-    quote.value = await quoteBooking({
+    updateVerification('route', 'passed')
+    updateVerification('fare', 'active')
+    // 운임 조회와 차량 검증을 함께 시작해 AI 대기 중에도 운임 결과를 표시한다.
+    const fareRequest = quoteBooking({
       trips: trips.value.map(trip => ({ ...trip, surcharge: surchargeLegs.value.includes(trip.id) })),
       passengerTypes: passengers.value.map(passenger => passenger.type),
       vehicles: vehicles.value.map(vehicle => ({ ...vehicle.match, rate: vehicle.rate })),
+    }).then(result => {
+      if (result && activeReview === review) updateVerification('fare', 'passed')
+      return result
     })
+    const placementRequest = (async () => {
+      if (!vehicles.value.length) return []
+      const token = auth.loginId ? await auth.ensureMemberAccessToken() : lookupAccessToken()
+      return checkBookingPlacement(trips.value.map(trip => ({
+        voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId,
+      })), vehicles.value.map(vehicle => ({
+        vehicleModelId: vehicle.match.vehicleModelId, plateNumber: vehicle.plate,
+      })), passengers.value.length, token, (key, state) => {
+        if (activeReview === review) updateVerification(key, state)
+      })
+    })()
+    reviewStartedAt = Date.now()
+    const [fare, previews] = await Promise.all([fareRequest, placementRequest])
+    quote.value = fare
+    reviewedPreviews = previews
     if (!quote.value) {
       status.value = 'fareUnavailable'
       return
     }
+    updateVerification('fare', 'passed')
+    // 확인 결과를 읽은 뒤 결제 확인 화면으로 이동한다.
+    verificationComplete.value = true
+    await new Promise(resolve => { verificationResolve = resolve })
     moveTo(2)
   } catch (reason) {
     if (reason instanceof BookingSubmissionError) {
@@ -570,6 +633,7 @@ async function reviewBooking() {
     requestError.value = reason
     status.value = 'error'
   } finally {
+    if (activeReview === review) activeReview = null
     closeBookingWait()
     pending.value = false
   }
@@ -590,6 +654,11 @@ async function createReservation() {
   }
   const request = trip => ({
     leg: { voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId },
+    // 오래된 판정은 다시 요청하고, 최근 판정도 서버에서 최종 검증한다.
+    previewId: Date.now() - reviewStartedAt < 8 * 60 * 1000
+      ? reviewedPreviews.find(item => item.voyageId === trip.id
+        && item.boardingStopId === trip.boardingStopId
+        && item.alightingStopId === trip.alightingStopId)?.previewId : undefined,
     booker: {
       name: passengers.value[representativePassengerIndex.value]?.name.trim() || booker.name,
       phoneNumber: booker.phone,
@@ -889,7 +958,7 @@ const buttonText = useButtonText()
                 {{ t('booking.removeVehicle') }}
               </button>
             </div>
-            <div class="booking-fields">
+            <div class="booking-fields booking-vehicle-fields">
               <label class="auth-field">
                 {{ t('mypage.plate') }}
                 <input
@@ -993,11 +1062,21 @@ const buttonText = useButtonText()
     <dialog ref="waitDialog" class="booking-wait-dialog" aria-labelledby="booking-wait-title"
       aria-describedby="booking-wait-help" @cancel.prevent>
       <!-- 요청이 끝나면 자동으로 닫혀 다음 단계나 오류 안내를 보여준다. -->
-      <span class="booking-wait-spinner" aria-hidden="true"></span>
+      <span v-if="!verificationComplete" class="booking-wait-spinner" aria-hidden="true"></span>
       <h2 id="booking-wait-title" role="status" aria-live="polite">
-        {{ waitStage ? t(`booking.${waitStage}`) : '' }}
+        {{ verificationComplete ? t('booking.verificationComplete') : waitStage === 'reviewingFare' && verificationSteps.length
+          ? t('booking.verificationTitle') : waitStage ? t(`booking.${waitStage}`) : '' }}
       </h2>
-      <p id="booking-wait-help">{{ t('booking.waitHelp') }}</p>
+      <ol v-if="verificationSteps.length" class="booking-verification-list">
+        <li v-for="item in verificationSteps" :key="item.key" :data-state="item.state">
+          <span aria-hidden="true">{{ item.state === 'passed' ? '✓' : item.state === 'active' ? '◌' : '·' }}</span>
+          <span>{{ t(`booking.verify_${item.key}`) }}</span>
+          <small>{{ t(`booking.verifyState_${item.state}`) }}</small>
+        </li>
+      </ol>
+      <p id="booking-wait-help">{{ verificationComplete ? t('booking.verificationHelp') : t('booking.waitHelp') }}</p>
+      <button v-if="verificationComplete" class="auth-primary booking-verification-confirm" type="button"
+        @click="acknowledgeVerification">{{ t('booking.verificationContinue') }}</button>
     </dialog>
     <dialog ref="placementDialog" class="mypage-dialog" aria-labelledby="placement-notice-title" @close="focusVehicleLookup">
       <h2 id="placement-notice-title">{{ t('booking.payment') }}</h2>

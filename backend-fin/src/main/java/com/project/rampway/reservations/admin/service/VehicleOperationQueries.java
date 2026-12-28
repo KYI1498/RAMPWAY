@@ -333,7 +333,9 @@ public class VehicleOperationQueries {
         e.setEventType(operation.name());
         e.setPlacementPlanId(plan);
         e.setIdempotencyKey(key);
-        e.setOccurredAt(Instant.now().truncatedTo(MICROS));
+        // 미래 시각으로 접수한 운항도 선행 기록보다 앞선 승하선 시각을 저장하지 않는다.
+        var vehicleState = vehicles.findByIdForUpdate(vehicle).orElseThrow();
+        e.setOccurredAt(operationTime(Instant.now(), vehicleState.getCheckedInAt(), vehicleState.getLoadedAt()));
         var details =
                 new com.fasterxml.jackson.databind.ObjectMapper()
                         .createObjectNode()
@@ -395,7 +397,7 @@ public class VehicleOperationQueries {
         event.setActorId(actor);
         event.setEventType("NO_SHOW");
         event.setIdempotencyKey(key);
-        event.setOccurredAt(Instant.now().truncatedTo(MICROS));
+        event.setOccurredAt(operationTime(Instant.now(), v.getCheckedInAt(), v.getLoadedAt()));
         event.setDetails(new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
                 .put("previousStatus", v.getStatus()).put("status", "NO_SHOW"));
         events.saveAndFlush(event);
@@ -407,6 +409,15 @@ public class VehicleOperationQueries {
 
     private static OffsetDateTime time(Instant at) {
         return at == null ? null : at.atOffset(ZoneOffset.UTC);
+    }
+
+    // DB의 승하선 시각 순서 제약과 이벤트 시각을 함께 유지한다.
+    static Instant operationTime(Instant now, Instant... previous) {
+        Instant result = now;
+        for (Instant time : previous) {
+            if (time != null && time.isAfter(result)) result = time;
+        }
+        return result.truncatedTo(MICROS);
     }
 
     public record VehicleTarget(
