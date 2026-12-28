@@ -142,6 +142,105 @@ public class PlacementPlanService {
         return result;
     }
 
+    public record UnloadSource(VehiclePlacement position, JsonNode validation, JsonNode event) {}
+
+    public record UnloadOrder(long planId, int actionOrder, int eventSequence) {}
+
+    // 실제 좌표와 일치하는 승인 위치에 연결된 하선 proof의 순서를 읽는다.
+    public Map<Long, UnloadOrder> approvedUnloadOrders(long voyage, List<Long> visitedStops,
+                                                       Map<Long, VehiclePlacement> positions, long stop) {
+        var result = new HashMap<Long, UnloadOrder>();
+        var ordered = plans.findByVoyageId(voyage).stream()
+                .filter(p -> p.getApprovedAt() != null
+                        && Set.of("APPROVED", "SUPERSEDED").contains(p.getStatus())
+                        && visitedStops.contains(p.getVoyageStopId()))
+                .sorted(Comparator.comparingInt((PlacementPlan p) -> visitedStops.indexOf(p.getVoyageStopId()))
+                        .thenComparing(PlacementPlan::getApprovedAt).thenComparingInt(PlacementPlan::getVersion).reversed())
+                .toList();
+        for (var plan : ordered) {
+            long planId = plan.getId();
+            var matching = new HashMap<Long, VehiclePlacement>();
+            for (var candidate : placements.findByPlacementPlanId(planId)) {
+                var position = positions.get(candidate.getReservationVehicleId());
+                if (position != null && position.getXMm() != null && position.getYMm() != null
+                        && candidate.getXMm() != null && candidate.getYMm() != null
+                        && Objects.equals(position.getVesselDeckId(), candidate.getVesselDeckId())
+                        && position.getXMm().compareTo(candidate.getXMm()) == 0
+                        && position.getYMm().compareTo(candidate.getYMm()) == 0)
+                    matching.put(candidate.getReservationVehicleId(), candidate);
+            }
+            if (matching.isEmpty()) continue;
+            var detail = findDetailRow(planId);
+            var validation = detail.path("validationResult");
+            var proof = validation.path("routeProof");
+            if (!validation.path("valid").asBoolean(false) || proof.path("planId").asLong(-1) != planId
+                    || proof.path("planRevision").asInt(-1) != detail.path("revision").asInt(-2)) continue;
+            for (var event : proof.path("events")) {
+                long vehicle = event.path("reservationVehicleId").asLong(-1);
+                var position = matching.get(vehicle);
+                if (position == null || result.containsKey(vehicle)) continue;
+                if (event.path("stopId").asLong(-1) == stop
+                        && "UNLOAD".equals(event.path("action").asString())
+                        && event.path("verified").asBoolean(false)
+                        && event.path("rotationDeg").asInt(-1) == 0
+                        && event.path("xMm").isNumber() && event.path("yMm").isNumber()
+                        && event.path("xMm").decimalValue().compareTo(position.getXMm()) == 0
+                        && event.path("yMm").decimalValue().compareTo(position.getYMm()) == 0
+                        && event.path("actionOrder").asInt(-1) > 0) {
+                    result.put(vehicle, new UnloadOrder(planId, event.path("actionOrder").asInt(),
+                            event.path("eventSequence").asInt()));
+                }
+            }
+        }
+        return result;
+    }
+
+    public Optional<UnloadSource> approvedUnloadSource(long voyage, List<Long> visitedStops,
+            long stop, long vehicle, com.fasterxml.jackson.databind.JsonNode actual) {
+        return approvedUnloadSource(voyage, visitedStops, stop, vehicle, actual == null ? null : json.view(actual));
+    }
+
+    // 하선 proof는 선택된 새 배치안이 아니라 실제 좌표를 승인한 계획에 연결한다.
+    public Optional<UnloadSource> approvedUnloadSource(long voyage, List<Long> visitedStops,
+            long stop, long vehicle, JsonNode actual) {
+        if (actual == null || !actual.path("deckId").isIntegralNumber()
+                || !actual.path("xMm").isNumber() || !actual.path("yMm").isNumber()
+                || !actual.path("rotationDeg").isIntegralNumber() || actual.path("rotationDeg").asInt() != 0)
+            return Optional.empty();
+        var ordered = plans.findByVoyageId(voyage).stream()
+                .filter(p -> p.getApprovedAt() != null && Set.of("APPROVED", "SUPERSEDED").contains(p.getStatus())
+                        && visitedStops.contains(p.getVoyageStopId()))
+                .sorted(Comparator.comparingInt((PlacementPlan p) -> visitedStops.indexOf(p.getVoyageStopId()))
+                        .thenComparing(PlacementPlan::getApprovedAt).thenComparingInt(PlacementPlan::getVersion).reversed())
+                .toList();
+        for (var plan : ordered) {
+            var position = placements.findByPlacementPlanId(plan.getId()).stream()
+                    .filter(p -> p.getReservationVehicleId().equals(vehicle)
+                            && p.getVesselDeckId().equals(actual.path("deckId").asLong())
+                            && p.getXMm() != null && p.getYMm() != null
+                            && p.getXMm().compareTo(actual.path("xMm").decimalValue()) == 0
+                            && p.getYMm().compareTo(actual.path("yMm").decimalValue()) == 0)
+                    .findFirst().orElse(null);
+            if (position == null) continue;
+            var validation = findDetailRow(plan.getId()).path("validationResult");
+            var proof = validation.path("routeProof");
+            if (!validation.path("valid").asBoolean(false) || proof.path("planId").asLong(-1) != plan.getId()
+                    || proof.path("planRevision").asInt(-1) != plan.getRevision()) continue;
+            for (var event : proof.path("events")) {
+                if (event.path("stopId").asLong(-1) == stop
+                        && event.path("reservationVehicleId").asLong(-1) == vehicle
+                        && "UNLOAD".equals(event.path("action").asString())
+                        && event.path("verified").asBoolean(false)
+                        && event.path("xMm").isNumber() && event.path("yMm").isNumber()
+                        && event.path("xMm").decimalValue().compareTo(position.getXMm()) == 0
+                        && event.path("yMm").decimalValue().compareTo(position.getYMm()) == 0
+                        && event.path("rotationDeg").asInt(-1) == 0)
+                    return Optional.of(new UnloadSource(position, validation, event));
+            }
+        }
+        return Optional.empty();
+    }
+
     public void updateInputSnapshot(long id, JsonNode snapshot) {
         var plan = require(id);
         if (!"DRAFT".equals(plan.getStatus())) throw new IllegalStateException("Only draft snapshots may be updated.");

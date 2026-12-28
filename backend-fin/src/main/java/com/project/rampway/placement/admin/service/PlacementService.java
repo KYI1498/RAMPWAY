@@ -237,6 +237,7 @@ public class PlacementService {
             if (visit.path("stopOrder").asInt() <= stop.order)
                 visitedStops.add(visit.path("id").asLong());
         var approved = placementPlans.approvedPositions(stop.voyage, visitedStops);
+        var unloadOrders = placementPlans.approvedUnloadOrders(stop.voyage, visitedStops, approved, stopId);
         var vehicles = json.createArrayNode();
         for (var entry : scene.path("vehicles")) {
             if (entry.path("boardingStopOrder").asInt() > stop.order) continue;
@@ -254,6 +255,12 @@ public class PlacementService {
                     onboard.put("rotationDeg", confirmed.getRotationDeg());
                     onboard.put("loadingOrder", confirmed.getLoadingOrder());
                     onboard.put("unloadingOrder", confirmed.getUnloadingOrder());
+                    var unloadOrder = unloadOrders.get(vehicle.path("id").asLong());
+                    if (unloadOrder != null) {
+                        onboard.put("unloadProofOrder", unloadOrder.actionOrder());
+                        onboard.put("unloadProofSequence", unloadOrder.eventSequence());
+                        onboard.put("unloadProofPlanId", unloadOrder.planId());
+                    }
                     vehicle.put("onboardPositionVerified", true);
                 } else {
                     vehicle.put("onboardPositionVerified", false);
@@ -981,18 +988,18 @@ public class PlacementService {
         var visited = new java.util.ArrayList<Long>();
         for (var visit : input.path("route"))
             if (visit.path("stopOrder").asInt() < stop.order) visited.add(visit.path("id").asLong());
-        var positions = placementPlans.approvedPositions(stop.voyage, visited);
         var checkedPlans = new HashSet<Long>();
         boolean found = false;
         for (var vehicle : input.path("fullManifest")) {
             if (!"LOADED".equals(vehicle.path("status").asString())
                     || vehicle.path("alightingStopOrder").asInt() != stop.order) continue;
             found = true;
-            var position = positions.get(vehicle.path("id").asLong());
-            // 하선 차량의 실측 선적 위치가 이전 승인 위치와 일치해야 한다.
-            if (!matchesApprovedPosition(vehicle.path("actualPosition"), position))
-                throw conflict("LOADED_POSITION_UNVERIFIED", "하선 차량의 실제 위치와 이전 승인 배치를 확인해 주세요.");
-            var validation = placementPlans.findDetailRow(position.getPlacementPlanId()).path("validationResult");
+            var source = placementPlans.approvedUnloadSource(stop.voyage, visited, stopId,
+                    vehicle.path("id").asLong(), vehicle.path("actualPosition"))
+                    .orElseThrow(() -> conflict("UNLOAD_PROOF_EVENT_MISSING",
+                            "실제 선내 좌표와 일치하는 승인 계획에 현재 기항지 하선 proof가 없습니다."));
+            var position = source.position();
+            var validation = source.validation();
             if (!validation.path("valid").asBoolean(false))
                 throw conflict("RAMP_ROUTE_INVALID", "이전 승인 배치의 경로 검증 결과가 필요합니다.");
             boolean unloadProof = false;

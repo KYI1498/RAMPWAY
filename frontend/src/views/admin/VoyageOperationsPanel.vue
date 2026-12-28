@@ -11,6 +11,8 @@ import {
 } from '../../services/adminVesselScene'
 import {
   canProcessVehicle as canProcess,
+  operationOrder,
+  orderUnloadBatch,
   placementWorkflowGuide,
   scheduledPlacementControls,
   vehicleActions,
@@ -180,10 +182,10 @@ const vehicleRows = computed(() => (
 
 const orderedVehicleRows = computed(() => {
   const positions = new Map((props.plan?.placements ?? []).map(p => [String(p.reservationVehicleId), p]))
+  const vehicles = new Map(props.vehicles.map(v => [String(v.id), v]))
   const orderOf = row => {
     const position = positions.get(String(row.id))
-    const value = row.action === 'load' ? position?.loadingOrder : position?.unloadingOrder
-    return value == null ? Number.MAX_SAFE_INTEGER : Number(value)
+    return operationOrder(vehicles.get(String(row.id)), row.action, position)
   }
   return [...vehicleRows.value].sort((a, b) => orderOf(a) - orderOf(b) || Number(a.id) - Number(b.id))
 })
@@ -288,6 +290,11 @@ const pendingBoarders = computed(() => (
 const listedVehicles = computed(() => {
   const loadedRows = props.vehicles
     .filter(v => v.status === 'LOADED')
+    .sort((a, b) => {
+      const due = v => Number(v.alightingStopOrder) === Number(selectedStop.value?.stopOrder)
+      return Number(due(b)) - Number(due(a))
+        || operationOrder(a, 'unload') - operationOrder(b, 'unload') || Number(a.id) - Number(b.id)
+    })
     .map(vehicle => ({ vehicle, incoming: false }))
 
   const incomingRows = [...pendingBoarders.value]
@@ -602,9 +609,14 @@ async function processCalledVehicle(vehicleId) {
 }
 
 async function runVehicleBatch(action) {
-  const items = orderedVehicleRows.value.filter(row => row.action === action && (row.enabled ?? canProcessVehicle(row)))
+  let items = orderedVehicleRows.value.filter(row => row.action === action && (row.enabled ?? canProcessVehicle(row)))
   if (busy.value || !props.rampOpen || !items.length) return
   if (action === 'load' && unloadingPending.value) return
+  if (action === 'unload') {
+    const ordered = orderUnloadBatch(items, props.vehicles)
+    if (ordered.error) { error.value = ordered.error; return }
+    items = ordered.rows
+  }
   if (!window.confirm(`${items.length}대 차량을 ${action === 'load' ? '승선' : '하선'} 처리할까요?`)) return
 
   // 생략이 꺼져 있으면 서버 확인과 차량별 재생을 순서대로 완료한다.
@@ -960,6 +972,9 @@ onBeforeUnmount(() => {
                 }}
                 <template v-if="incoming">
                   · {{ boardingOrder(v.id) == null ? '승선 순서 미확정' : `승선 순서 ${boardingOrder(v.id)}번` }}
+                </template>
+                <template v-else-if="Number(v.alightingStopOrder) === Number(selectedStop?.stopOrder) && operationOrder(v, 'unload') !== Number.MAX_SAFE_INTEGER">
+                  · 하선 순서 {{ operationOrder(v, 'unload') }}번
                 </template>
               </span>
               <button type="button" class="admin-outline" @click="showVehicleHistory(v)">이력·처리</button>

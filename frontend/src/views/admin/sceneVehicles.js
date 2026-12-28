@@ -49,9 +49,9 @@ export function buildSceneVehicles({
   // 5. 좌표와 상태를 확인한 뒤 3D 장면에 필요한 형식으로 변환한다.
   return visibleVehicles.flatMap(vehicle => {
     // 배치 계획은 하선 후 구간이다. 현재 기항지에서 내릴 차량을 신규 승선 차량과 겹쳐 그리지 않는다.
-    if (!historical && !showingOnboard && vehicle.status === 'LOADED'
-      && Number(vehicle.alightingStopOrder) <= Number(currentStop?.stopOrder)) return []
-    const useOnboardPosition = showingOnboard || vehicle.useOnboardPosition === true
+    const dueForUnload = !historical && vehicle.status === 'LOADED'
+      && Number(vehicle.alightingStopOrder) <= Number(currentStop?.stopOrder)
+    const useOnboardPosition = showingOnboard || dueForUnload || vehicle.useOnboardPosition === true
     const position = useOnboardPosition ? vehicle.onboardPosition : vehicle.plannedPosition
     if (!position || Number(position.deckId) !== Number(deckId) || position.xMm == null || position.yMm == null) {
       return []

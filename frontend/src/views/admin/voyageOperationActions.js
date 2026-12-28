@@ -39,6 +39,29 @@ export function canProcessVehicle(item, rampOpen, rows) {
   return Boolean(item?.enabled && rampOpen
     && (item.action === 'unload' || !rows.some(row => row.action === 'unload')))
 }
+
+// 하선 순서는 현재 기항지의 새 계획이 없을 때도 이전 승인 좌표에서 읽는다.
+export function operationOrder(vehicle, action, placement) {
+  const position = action === 'unload' ? vehicle?.onboardPosition : null
+  const value = action === 'load'
+    ? placement?.loadingOrder
+    : position?.unloadProofOrder ?? position?.unloadingOrder ?? placement?.unloadingOrder
+  return value == null || !Number.isFinite(Number(value)) ? Number.MAX_SAFE_INTEGER : Number(value)
+}
+
+// 서로 다른 승인 계획의 actionOrder는 직접 비교할 수 없다.
+export function orderUnloadBatch(rows, vehicles) {
+  const byId = new Map(vehicles.map(v => [String(v.id), v.onboardPosition]))
+  const orders = rows.map(row => ({ row, proof: byId.get(String(row.id)) }))
+  if (orders.some(({ proof }) => !Number.isInteger(proof?.unloadProofOrder)
+    || proof.unloadProofOrder < 1 || !Number.isInteger(proof?.unloadProofPlanId)))
+    return { error: '일부 차량의 승인 하선 proof 순서를 확인할 수 없습니다. 실제 좌표와 승인 계획을 확인해 주세요.' }
+  if (new Set(orders.map(({ proof }) => proof.unloadProofPlanId)).size > 1)
+    return { error: '하선 proof 원본 계획이 여러 개입니다. 계획별 순번을 직접 비교할 수 없어 전체 하선을 중단합니다.' }
+  if (new Set(orders.map(({ proof }) => proof.unloadProofOrder)).size !== orders.length)
+    return { error: '승인 하선 proof 순번이 중복됩니다. 계획을 확인해 주세요.' }
+  return { rows: orders.sort((a, b) => a.proof.unloadProofOrder - b.proof.unloadProofOrder).map(x => x.row) }
+}
 export const placementWorkflowSteps = [
   '배치 생성', '배치 확정', '운항 시작', '승선 완료', '출항',
   '다음 기항지 도착', '하선 처리', '다음 배치 생성',
