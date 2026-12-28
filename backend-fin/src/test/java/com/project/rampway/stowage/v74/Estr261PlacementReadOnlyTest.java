@@ -36,13 +36,14 @@ class Estr261PlacementReadOnlyTest {
     @Test void recommendsAndValidatesFirstStopWithDatabaseModelContracts() {
         jdbc.execute("SET TRANSACTION READ ONLY");
         var date = java.time.LocalDate.of(2026, 12, 30);
-        assertTrue(voyages.findById(261L).orElseThrow().isCustomerHidden());
+        assertFalse(new com.project.rampway.voyages.service.CustomerVoyageVisibility()
+                .isHidden(voyages.findById(261L).orElseThrow()));
         assertTrue(voyages.searchRoute(date, 1L, 2L, PageRequest.of(0, 100))
-                .stream().noneMatch(v -> v.getId() == 261L));
+                .stream().anyMatch(v -> v.getId() == 261L));
         assertTrue(voyages.findStatusBoard(date, null, PageRequest.of(0, 100))
-                .stream().noneMatch(v -> v.getId() == 261L));
+                .stream().anyMatch(v -> v.getId() == 261L));
         assertTrue(new TimetableService(namedJdbc, new com.project.rampway.voyages.service.CustomerVoyageVisibility()).list(date, 1L, 2L, 0).content()
-                .stream().noneMatch(v -> v.timetableId() == 261L));
+                .stream().anyMatch(v -> v.timetableId() == 261L));
         assertEquals(26, jdbc.queryForObject("""
                 select count(*) from reservations where voyage_id = 261
                 and fare_snapshot ? 'passengers' and fare_snapshot ? 'totalAmount'
@@ -108,7 +109,7 @@ class Estr261PlacementReadOnlyTest {
         assertDoesNotThrow(() -> adapter.engineInputForReplay(input));
     }
 
-    @Test void seededWhitelistVehiclesMatchTheirModelsAndAreNotPublicInProduction() {
+    @Test void seededWhitelistVehiclesUseTheSameQualificationRules() {
         jdbc.execute("SET TRANSACTION READ ONLY");
         var rows = jdbc.queryForList("""
                 select plate_number, vehicle_model_id from vehicles
@@ -118,29 +119,12 @@ class Estr261PlacementReadOnlyTest {
         for (var row : rows) {
             String plate = (String) row.get("plate_number");
             Long model = ((Number) row.get("vehicle_model_id")).longValue();
-            assertTrue(vehiclesRepository.findPublicWhitelistModelIds(plate, false).isEmpty());
-            assertTrue(vehiclesRepository.findPublicWhitelistModelIds(plate, true).contains(model));
+            assertTrue(vehiclesRepository.findPublicWhitelistModelIds(plate).contains(model));
             assertFalse(vehiclesRepository.findQualifiedWhitelistIds(model, plate,
-                    java.time.LocalDate.of(2026, 12, 30), null, true, 261L).isEmpty());
-            assertTrue(vehiclesRepository.findQualifiedWhitelistIds(model, plate,
-                    java.time.LocalDate.of(2026, 12, 30), null, false, 261L).isEmpty());
-            assertTrue(vehiclesRepository.findQualifiedWhitelistIds(model, plate,
-                    java.time.LocalDate.of(2026, 12, 30), null, true, 124L).isEmpty());
+                    java.time.LocalDate.of(2026, 12, 30), null).isEmpty());
         }
         assertTrue(voyages.searchRoute(java.time.LocalDate.of(2026, 12, 30), 1L, 2L,
-                PageRequest.of(0, 100)).stream().noneMatch(v -> v.getId() == 261L));
+                PageRequest.of(0, 100)).stream().anyMatch(v -> v.getId() == 261L));
     }
 
-    @Test void adminModesSeparateSeedAndOperationalVessel() {
-        jdbc.execute("SET TRANSACTION READ ONLY");
-        var demo = com.project.rampway.voyages.service.DemoVoyageGuard.adminMode("DEMO");
-        var operational = com.project.rampway.voyages.service.DemoVoyageGuard.adminMode("OPERATIONAL");
-        org.springframework.data.jpa.domain.Specification<com.project.rampway.voyages.entity.Voyage> seed =
-                (v, q, cb) -> cb.equal(v.get("id"), 261L);
-        org.springframework.data.jpa.domain.Specification<com.project.rampway.voyages.entity.Voyage> vesselOne =
-                (v, q, cb) -> cb.equal(v.get("vesselId"), 1L);
-        assertEquals(1, voyages.count(demo.and(seed)));
-        assertEquals(0, voyages.count(operational.and(seed)));
-        assertEquals(0, voyages.count(demo.and(vesselOne)));
-    }
 }

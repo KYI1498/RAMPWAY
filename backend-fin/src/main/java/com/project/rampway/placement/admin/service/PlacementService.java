@@ -49,7 +49,7 @@ public class PlacementService {
     private final com.project.rampway.reservations.service.ReservationSpacePolicy reservationSpacePolicy;
     private final UnplacedVehicleService unplacedVehicles;
     private final PlacementEngineClient engine;
-    private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
+    private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
     private final Validator validator;
     private final boolean queueEnabled;
     private final TransactionTemplate transaction;
@@ -63,7 +63,7 @@ public class PlacementService {
             PlacementInputService inputs,
             com.project.rampway.reservations.service.ReservationSpacePolicy reservationSpacePolicy,
             PlacementEngineClient engine,
-            com.project.rampway.voyages.service.DemoVoyageGuard modeGuard,
+            com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard,
             Validator validator,
             PlatformTransactionManager transactionManager,
             @Value("${rampway.placement.queue-enabled:false}") boolean queueEnabled) {
@@ -149,49 +149,6 @@ public class PlacementService {
 
     public JsonNode input(long actor, long stopId) {
         return snapshot(scope(actor, stopId));
-    }
-
-    // 시연은 예약 차량의 예상 제원으로만 계산하고 작업·배치·운항 상태를 변경하지 않는다.
-    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public JsonNode demoPreview(long actor, long stopId) {
-        var stop = scope(actor, stopId);
-        modeGuard.requireDemoStop(actor, stopId);
-        // 읽기 전용 시연에서는 고객 예약용 행 잠금 메서드를 호출하지 않는다.
-        var input = snapshot(stop).put("executionMode", "VIRTUAL");
-        var manifest = json.createArrayNode();
-        inputs.findVehicles(stop.voyage(), 0).forEach(manifest::add);
-        input.set("vehicles", manifest);
-        input.set("fullManifest", manifest.deepCopy());
-        inputs.attachVirtualContract(input.path("decks"), manifest, input.path("fullManifest"));
-        if (input.path("vehicles").isEmpty()) {
-            throw conflict("NO_READY_VEHICLES", "이 항차에 시연할 유효 차량이 없습니다.");
-        }
-        var result = engine.request("recommend", input);
-        var candidates = result.path("candidates");
-        if (!candidates.isArray() || candidates.isEmpty() || !candidates.get(0).path("placements").isArray()) {
-            throw conflict("NO_VALID_PLAN_FOUND", "시연용 가상 배치 결과가 없습니다.");
-        }
-        // 현재 기항지의 신규 차량이 빠진 후보를 완성된 시연으로 표시하지 않는다.
-        var placed = new java.util.HashSet<Long>();
-        candidates.get(0).path("placements").forEach(row -> placed.add(row.path("reservationVehicleId").asLong(-1)));
-        for (var vehicle : manifest) {
-            if (vehicle.path("boardingStopOrder").asInt() == stop.order()
-                    && !placed.contains(vehicle.path("id").asLong())) {
-                throw conflict("INCOMPLETE_DEMO_PLACEMENT", "현재 기항지의 일부 차량이 가상 배치에 포함되지 않았습니다.");
-            }
-        }
-        // 시연도 동일 엔진으로 좌표와 차량 집합을 검증한다. 물리 램프 검증을 완료한 것으로 표시하지 않는다.
-        var validationInput = input.deepCopy();
-        validationInput.putObject("plan").set("placements", candidates.get(0).path("placements").deepCopy());
-        var validation = engine.request("validate", validationInput);
-        if (!validation.path("valid").asBoolean(false)) {
-            throw conflict("PLACEMENT_INVALID", "시연 배치 검증 실패 · " + validation.path("reason").asString("UNKNOWN"));
-        }
-        var response = json.createObjectNode();
-        response.set("placements", candidates.get(0).path("placements"));
-        response.set("validation", validation);
-        response.put("simulation", true);
-        return response;
     }
 
     // 같은 읽기 스냅샷에서 계획 좌표와 실제 기록 좌표를 구분하여 배치 화면을 구성한다.
@@ -972,10 +929,44 @@ public class PlacementService {
 
     // 현재 revision과 배치 대상 상태를 다시 확인하고 기존 선적 차량의 누락·좌표 변경이 없는 검증 입력을 만든다.
     private ObjectNode validationInput(long actor, long id, int revision, boolean approve) {
+        return validationInput(actor, id, revision, approve, false);
+    }
+
+    // 램프 개방 시 승인된 계획도 최신 차량·갑판 입력으로 경로를 다시 검증한다.
+    @Transactional
+    public void verifyForRampOpen(long actor, long id, int revision) {
+        var input = validationInput(actor, id, revision, false, true);
+        boolean manual = false;
+        for (var row : input.path("plan").path("placements"))
+            manual |= row.path("isManuallyModified").asBoolean(false);
+        var result = engine.request(manual ? "validate-manual" : "validate", input);
+        if (!PlacementValidationPolicy.canApproveVirtualPlan(result)) {
+            throw conflict("RAMP_ROUTE_INVALID", "램프 개방 경로 검증 실패 · "
+                    + result.path("reason").asString("검증된 경로가 없습니다."));
+        }
+        String rampFailure = RampGeometryValidation.failure(input, result);
+        if (rampFailure != null) {
+            throw conflict(rampFailure, switch (rampFailure) {
+                case "RAMP_GEOMETRY_REQUIRED" ->
+                        "램프 폭·길이·경사·허용하중이 갑판에 등록되어야 자동 검증할 수 있습니다.";
+                case "RAMP_VEHICLE_LIMIT_EXCEEDED" -> "차량 제원이 램프 허용 범위를 초과합니다.";
+                case "RAMP_GATE_PATH_OUTSIDE" -> "차량 이동 경로가 등록된 램프 폭을 벗어납니다.";
+                default -> "램프와 차량 이동 경로의 제원을 확인해 주세요.";
+            });
+        }
+        requireSameInput(input, validationInput(actor, id, revision, false, true));
+    }
+
+    private ObjectNode validationInput(long actor, long id, int revision, boolean approve, boolean approvedCheck) {
         var stop = writable(scopeForUpdate(actor, plan(id).stop));
         var current = plan(id);
         requireRevision(current, revision);
-        requireDraft(current);
+        if (approvedCheck) {
+            if (!"APPROVED".equals(current.status) || current.mode == Mode.VIRTUAL)
+                throw conflict("PLACEMENT_NOT_APPROVED", "승인된 운영 배치안이 필요합니다.");
+        } else {
+            requireDraft(current);
+        }
         if (approve && current.mode == Mode.VIRTUAL) {
             throw conflict("VIRTUAL_PLACEMENT", "가상 배치안은 승인할 수 없습니다.");
         }

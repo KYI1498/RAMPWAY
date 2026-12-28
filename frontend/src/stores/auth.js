@@ -5,7 +5,6 @@ import { http } from '../services/http'
 import { clearCheckout } from '../services/bookingPayment'
 import { ADMIN_ROUTES, useAdminAuthStore } from './adminAuth'
 
-const demoSessionKey = 'rampway-demo-login'
 const refreshSessionKey = 'rampway-member-refresh-token'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -92,7 +91,6 @@ export const useAuthStore = defineStore('auth', () => {
       sessionStorage.removeItem(refreshSessionKey)
       accessToken.value = null
       accessExpiresAt.value = null
-      if (import.meta.env.DEV) sessionStorage.removeItem(demoSessionKey)
       loginId.value = null
       if (token) await http.post('/auth/logout', { refreshToken: token }).catch(() => {})
     }).finally(() => { logoutRequest = null })

@@ -34,13 +34,13 @@ export class BookingSubmissionError extends Error {
   }
 }
 
-export async function searchBookingTrips(request, demo, page = 0, signal) {
+export async function searchBookingTrips(request, page = 0, signal) {
   const params = await resolveBookingPorts(request, signal)
   const { data } = await http.get('/voyages', { params: { ...params, page, size: 10 }, signal })
   return data
 }
 
-export async function lookupBookingVehicle(plateNumber, demo, accessToken) {
+export async function lookupBookingVehicle(plateNumber, accessToken) {
   // 이 요청에만 회원 토큰이나 비회원 CREATE 토큰을 보낸다.
   const { data } = await http.post('/booking/vehicle-lookup', { plateNumber }, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -66,7 +66,7 @@ export async function verifyBookingEmailCode(challengeId, code) {
   return data
 }
 
-export async function quoteBooking(request, demo) {
+export async function quoteBooking(request) {
   // 운항 목록의 항차 ID는 견적 계약에서 voyageId라는 이름을 사용한다.
   const trips = request.trips.map(trip => ({
     voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId,

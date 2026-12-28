@@ -2,7 +2,7 @@
 import { http } from './http'
 
 // 2. 운항 상세 조회
-export async function getVoyageDetails({ id, demo = false, signal } = {}) {
+export async function getVoyageDetails({ id, signal } = {}) {
   if (!/^\d+$/.test(id ?? '')) return null
   const { data } = await http.get('/voyages/' + encodeURIComponent(id), { signal })
   return data

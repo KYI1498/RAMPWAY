@@ -49,7 +49,7 @@ class PlacementWhitelistReleaseTest {
                 any(), any(), any(), any(), anyBoolean(), anyBoolean())).thenReturn(1);
         service = new PlacementService(json, members, plans, mock(UnplacedVehicleService.class),
                 jobs, inputs, mock(com.project.rampway.reservations.service.ReservationSpacePolicy.class), mock(PlacementEngineClient.class),
-                mock(com.project.rampway.voyages.service.DemoVoyageGuard.class), mock(Validator.class),
+                mock(com.project.rampway.voyages.service.OperationalVoyageGuard.class), mock(Validator.class),
                 mock(PlatformTransactionManager.class), false);
     }
 

@@ -79,7 +79,6 @@ public class VoyageService {
                 search.date(),
                 from.getId(),
                 to.getId(),
-                visibility.allowEstrDemo(),
                 ListPaging.request(page)
         );
 
@@ -130,7 +129,7 @@ public class VoyageService {
     public PageResponse<VoyageDtos.StatusRow> statusBoard(java.time.LocalDate date, Long departurePortId, Integer page) {
         if (departurePortId != null) resolvePort(departurePortId, null);
         var voyages = voyageRepository.findVisibleStatusBoard(date, departurePortId,
-                visibility.allowEstrDemo(), ListPaging.request(page));
+                ListPaging.request(page));
         if (voyages.isEmpty()) return PageResponse.from(voyages.map(voyage -> statusRow(voyage, List.of())));
 
         var ids = voyages.stream().map(Voyage::getId).toList();

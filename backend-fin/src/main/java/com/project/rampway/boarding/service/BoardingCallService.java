@@ -39,11 +39,11 @@ public class BoardingCallService {
     private final VehiclePlacementRepository placements;
     private final StopAssignmentRepository assignments;
     private final PlateLogRepository plates;
-    private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
+    private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
 
     public BoardingCallService(AdminScopeService scope, VoyageStopRepository stops,
             PlacementPlanRepository plans, VehiclePlacementRepository placements, StopAssignmentRepository assignments,
-            PlateLogRepository plates, com.project.rampway.voyages.service.DemoVoyageGuard modeGuard) {
+            PlateLogRepository plates, com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard) {
         this.scope = scope;
         this.stops = stops;
         this.plans = plans;

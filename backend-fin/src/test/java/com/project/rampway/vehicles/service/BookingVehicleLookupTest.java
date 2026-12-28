@@ -45,8 +45,8 @@ class BookingVehicleLookupTest {
 
         assertTrue(service.lookupForBooking(guest, new VehicleDtos.Lookup("12가3456")).matched());
         assertFalse(service.lookupForBooking(guest, new VehicleDtos.Lookup("34나5678")).matched());
-        verify(vehicles).findPublicWhitelistModelIds("12가3456", false);
-        verify(vehicles).findPublicWhitelistModelIds("34나5678", false);
+        verify(vehicles).findPublicWhitelistModelIds("12가3456");
+        verify(vehicles).findPublicWhitelistModelIds("34나5678");
     }
 
     // 인증 전에는 승인 목록도 조회하지 않으며, 미매칭 응답에는 세 개의 null 필드가 유지된다.
@@ -67,7 +67,7 @@ class BookingVehicleLookupTest {
     @Test
     void guestFindsPublicWhitelistModelFromDatabase() {
         var guest = new SessionPrincipal(null, 1L, Role.GUEST, "CREATE", "guest@example.test", null);
-        when(vehicles.findPublicWhitelistModelIds("97에3008", true)).thenReturn(List.of(40L));
+        when(vehicles.findPublicWhitelistModelIds("97에3008")).thenReturn(List.of(40L));
         when(models.findById(40L)).thenReturn(Optional.of(model("PASSENGER_CAR")));
         var visibility = mock(com.project.rampway.voyages.service.CustomerVoyageVisibility.class);
         when(visibility.allowEstrDemo()).thenReturn(true);

@@ -255,9 +255,8 @@ public class ReservationSpacePolicy {
             plate = saved.get().getPlateNumber();
         }
         if (plate == null) return null;
-        // 시연 기관 차량은 demo 프로파일의 지정 항차에서만 보호 공간 자격을 얻는다.
-        return registeredVehicles.findQualifiedWhitelistIds(request.vehicleModelId(), plate, date, memberId,
-                visibility.allowEstrDemo(), request.voyageId()).stream()
+        // 활성 화이트리스트의 소유권, 유효기간 및 차량 제원을 확인한다.
+        return registeredVehicles.findQualifiedWhitelistIds(request.vehicleModelId(), plate, date, memberId).stream()
                 .findFirst().map(Whitelist::new).orElse(null);
     }
 

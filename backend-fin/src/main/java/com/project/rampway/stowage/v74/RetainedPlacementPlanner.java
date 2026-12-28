@@ -206,6 +206,25 @@ final class RetainedPlacementPlanner {
     }
     /** Diagnostic replay only. Confirmed coordinates are never changed. */
     List<FreeSpaceVoyage.PassageStep> passageSteps(List<Car> solution) {
+        return FreeSpaceVoyage.describePassage(new ArrayList<>(fixed.values()), passageProofs(solution), gate);
+    }
+
+    // 저장된 좌표와 순서를 그대로 재생해 검증된 경로를 반환한다.
+    List<FreeSpaceAccess.Proof> savedPathProofs(JsonNode rows) {
+        var byId = new HashMap<Long, Vehicle>();
+        manifest.forEach(v -> byId.put(v.id(), v));
+        var ordered = new TreeMap<Integer, Car>();
+        for (var row : rows) {
+            long id = row.path("reservationVehicleId").asLong();
+            if (!fixed.containsKey(id)) {
+                ordered.put(row.path("loadingOrder").asInt(), car(byId.get(id),
+                        row.path("xMm").asDouble() - 6400, row.path("yMm").asDouble()));
+            }
+        }
+        return passageProofs(new ArrayList<>(ordered.values()));
+    }
+
+    private List<FreeSpaceAccess.Proof> passageProofs(List<Car> solution) {
         var initial=new ArrayList<>(fixed.values());
         var live=new TreeMap<Long,Car>();initial.forEach(c->live.put(c.v().id(),c));
         var events=new ArrayList<FreeSpaceAccess.Proof>();
@@ -223,7 +242,7 @@ final class RetainedPlacementPlanner {
             var due=live.values().stream().filter(c->c.v().exit()==exit).toList();
             check(FreeSpaceVoyage.order(exit,false,due,live,events,gate,budget,true),"FUTURE_UNLOAD_UNVERIFIED");
         }
-        return FreeSpaceVoyage.describePassage(initial,events,gate);
+        return events;
     }
     /** Bounded reallocation of newly-arriving vehicles only; confirmed poses are the immutable root. */
     private List<Car> backtrack(List<Vehicle> arrivals, int index, List<Car> live, long deadline) {

@@ -27,10 +27,6 @@ public interface ReservationVehicleRepository extends JpaRepository<ReservationV
           and v.status in ('RESERVED', 'CHECKED_IN', 'LOADED')
           and voyage.operationDate >= :today
           and voyage.status <> 'CANCELLED'
-          and (voyage.voyageNumber is null or
-               (voyage.voyageNumber not like 'TEST-V74-DAILY-%'
-                and voyage.voyageNumber <> '에스트래픽호-20261230-0750'))
-          and (voyage.statusReason is null or voyage.statusReason <> 'STERN_40_DEMO')
         order by voyage.operationDate desc, v.id desc
         """)
     List<ReservationVehicle> findPublicDeckCandidates(@Param("plate") String plate,

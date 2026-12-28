@@ -1,7 +1,6 @@
 package com.project.rampway.boarding.controller;
 
 import com.project.rampway.boarding.service.PublicVehicleGuidanceService;
-import com.project.rampway.boarding.service.DemoBoardingBroadcastService;
 import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -14,16 +13,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/guidance/voyage-stops/{stop}")
 public class PublicVehicleGuidanceController {
     private final PublicVehicleGuidanceService guidance;
-    private final DemoBoardingBroadcastService demo;
 
-    public PublicVehicleGuidanceController(PublicVehicleGuidanceService guidance, DemoBoardingBroadcastService demo) {
+    public PublicVehicleGuidanceController(PublicVehicleGuidanceService guidance) {
         this.guidance = guidance;
-        this.demo = demo;
-    }
-
-    @GetMapping("/demo-boarding-call")
-    public ResponseEntity<PublicVehicleGuidanceService.Boarding> demoBoarding(@PathVariable long stop) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(demo.current(stop));
     }
 
     @GetMapping("/boarding-call")

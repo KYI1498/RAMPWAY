@@ -37,7 +37,6 @@ import { runExclusiveAction } from './placementActions.js'
 import { mergePlacementRevisionRows } from './placementRevisionCoordinates.js'
 import { resolveSceneDimensions } from './sceneDimensions.js'
 import AdminLayout from './AdminLayout.vue'
-import PlacementGenerationNotice from './PlacementGenerationNotice.vue'
 import VoyageOperationsPanel from './VoyageOperationsPanel.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import VesselSchedulePanel from './VesselSchedulePanel.vue'
@@ -191,7 +190,6 @@ watch(() => [liveScene.value?.plan?.id, liveScene.value?.plan?.revision], () => 
 watch([stopId, signedIn], async ([stop, isSignedIn], _, cleanup) => {
   placementJobController?.abort()
   placementJob.value = null
-  // 시연은 운영 배치 작업의 진행 상태를 조회하지 않는다.
   if (!stop || !isSignedIn) return
   const controller = new AbortController()
   cleanup(() => controller.abort())
@@ -454,8 +452,6 @@ function resetVoyageSelection() {
   loadedSceneStopId.value = null
   deckId.value = null
   selectedId.value = ''
-  showDemoScene.value = false
-  demoScene.value = null
   sceneMode.value = 'auto'
 }
 
@@ -504,12 +500,11 @@ watch([needsCameraSchedule, signedIn, voyageDate], async ([loading, authenticate
       voyageDate.value = currentTrip.date || koreaDate.format(new Date())
       return
     }
-    const mode = 'OPERATIONAL'
-    const first = await getVesselAdminSummary(date, 0, request.signal, mode)
+    const first = await getVesselAdminSummary(date, 0, request.signal)
     if (first.date !== date) throw new Error('조회 날짜와 항차 응답 날짜가 일치하지 않습니다.')
     const rows = [...(first.voyages ?? [])]
     for (let page = 1; page < (first.totalPages ?? 0); page++) {
-      const next = await getVesselAdminSummary(date, page, request.signal, mode)
+      const next = await getVesselAdminSummary(date, page, request.signal)
       if (next.date !== date) throw new Error('조회 날짜와 항차 응답 날짜가 일치하지 않습니다.')
       rows.push(...(next.voyages ?? []))
     }
@@ -1121,7 +1116,7 @@ async function approvePlacement() {
 }
 
 // ---------------------------------------------------------------------------
-// 램프 · 운항 동기화 · 시연 핸들러
+// 램프와 운항 동기화
 // ---------------------------------------------------------------------------
 function prepareUnload(id) {
   const preview = deckPreview.value
@@ -1215,9 +1210,6 @@ function selectDeckVehicle(id) {
   notification-source="현장 승선 확인"
     :destination="destination"
   >
-    <!-- 갑판 뷰어가 아직 없어도 배치 생성 진행 상태를 표시한다. -->
-    <PlacementGenerationNotice v-if="placementGeneration && !placementGeneration.paused"
-      :generation="placementGeneration" />
     <template v-if="isLoadingPage">
       <p v-if="liveError" class="admin-panel" role="alert">{{ liveError }}</p>
       <p v-if="placementNotice" class="admin-panel" role="status">{{ placementNotice }}</p>
@@ -1390,12 +1382,11 @@ function selectDeckVehicle(id) {
           배치 작업 상태 조회가 중단되었습니다.
           <button type="button" class="auth-outline" @click="resumePlacementGeneration">상태 다시 조회</button>
         </p>
-        <p v-if="placementGeneration && (!dimensions || !coordinateContractVerified)" class="admin-panel" role="status">
-          배치 생성 중 · {{ placementGeneration.vehicleCount == null ? '차량 수 확인 중' : placementGeneration.vehicleCount + '대' }}
-        </p>
-
-        <div v-if="(showInitialSceneLoading || (liveScene && !dimensions))" class="scene-status">
-          <span v-if="showInitialSceneLoading" role="status">선박 제원과 배치안 조회 중</span>
+        <div v-if="showInitialSceneLoading || (liveScene && !dimensions) || (placementGeneration && (!dimensions || !coordinateContractVerified))" class="scene-status">
+          <span v-if="placementGeneration && (!dimensions || !coordinateContractVerified)" role="status">
+            배치 생성 중 · {{ placementGeneration.vehicleCount == null ? '차량 수 확인 중' : placementGeneration.vehicleCount + '대' }}
+          </span>
+          <span v-else-if="showInitialSceneLoading" role="status">선박 제원과 배치안 조회 중</span>
           <span v-else-if="liveScene && !dimensions">표시할 갑판 제원이나 경계 좌표가 없습니다.</span>
         </div>
 
@@ -1631,11 +1622,3 @@ function selectDeckVehicle(id) {
 
 <style scoped src="../../styles/pages/admin/vessel.css"></style>
 <style scoped src="../../styles/pages/admin/vessel-admin-view.css"></style>
-<style scoped>
-/* 시연 단계는 운영 제어 스타일과 독립적으로 표시한다. */
-.demo-step-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
-.demo-step-list li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 13px; }
-.demo-step-number { display: grid; place-items: center; min-width: 21px; height: 21px; border-radius: 50%; background: #e2e8f0; color: #334155; font-weight: 700; }
-.demo-step-list li[aria-current='step'] { color: #1d4ed8; border-color: #2563eb; background: #dbeafe; font-weight: 700; }
-.demo-step-list li[aria-current='step'] .demo-step-number { color: white; background: #2563eb; }
-</style>

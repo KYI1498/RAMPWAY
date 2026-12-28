@@ -17,7 +17,7 @@ export function placementGenerationError(error) {
   }
 
   if (code === 'NO_READY_VEHICLES' || code === 'INVALID_VEHICLE_SET') {
-    return response.data?.detail || '운영 배치 좌표가 없습니다. 차량 체크인·계근 후 운영 배치를 다시 생성해 주세요. 시연은 시연용 메뉴를 이용해 주세요.'
+    return response.data?.detail || '운영 배치 좌표가 없습니다. 차량 체크인·계근 후 운영 배치를 다시 생성해 주세요.'
   }
 
   // 2. 탐색 실패는 백엔드가 제공한 진단 내용을 우선 표시한다.

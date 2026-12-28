@@ -17,7 +17,6 @@ import { formatDisplayDate } from '../../utils/displayDate'
 const { t, locale } = useI18n()
 const route = useRoute()
 const id = computed(() => route.params.id)
-const demo = ref(false)
 const categories = ['GUIDE', 'FORM', 'OTHER']
 const filters = ref({ category: '', keyword: '', searchField: 'TITLE_CONTENT' })
 const keyword = ref('')
@@ -54,7 +53,7 @@ const {
   resetAndLoad,
   load,
 } = usePagination(
-  (params, signal) => getResources(params, { demo: demo.value, signal }),
+  (params, signal) => getResources(params, { signal }),
 )
 const rows = computed(() => content.value.map((row, index) => ({
   ...row,
@@ -102,7 +101,7 @@ async function download(file) {
   downloading.value = file.id
   downloadError.value = null
   try {
-    const blob = await downloadResourceAttachment(file.id, demo.value)
+    const blob = await downloadResourceAttachment(file.id)
     if (!(blob instanceof Blob)) throw new Error('Resource attachment unavailable')
 
     const url = URL.createObjectURL(blob)
@@ -120,17 +119,12 @@ async function download(file) {
   }
 }
 
-watch(demo, () => {
-  page.value = 0
-  if (!id.value) void load(filters.value)
-}, { immediate: true })
-
-watch([id, demo], async ([resourceId, usingDemo], previous, onCleanup) => {
+watch(id, async (resourceId, previous, onCleanup) => {
   detail.value = null
   detailStatus.value = ''
   downloadError.value = null
   if (!resourceId) {
-    if (previous?.[0] && previous?.[1] === usingDemo) void load(filters.value)
+    void load(filters.value)
     return
   }
 
@@ -139,7 +133,7 @@ watch([id, demo], async ([resourceId, usingDemo], previous, onCleanup) => {
   detailStatus.value = 'loading'
   detailError.value = null
   try {
-    const result = await getResource(resourceId, { demo: usingDemo, signal: controller.signal })
+    const result = await getResource(resourceId, { signal: controller.signal })
     if (controller.signal.aborted) return
     detail.value = result
     detailStatus.value = result ? '' : 'missing'
@@ -160,7 +154,6 @@ const buttonText = useButtonText()
       :description="t('resources.intro')"
     />
     <div class="shell notices-content">
-      <p v-if="demo" class="notices-muted">{{ t('resources.demo') }}</p>
       <section v-if="!id" class="support-list-card">
         <div
           class="notices-categories"

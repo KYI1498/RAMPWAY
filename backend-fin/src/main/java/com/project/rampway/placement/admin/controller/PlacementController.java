@@ -6,7 +6,6 @@ import com.project.rampway.placement.admin.dto.PlacementGenerationProgress;
 import com.project.rampway.placement.admin.dto.UnplacedVehicleResponse;
 import com.project.rampway.placement.admin.service.PlacementService;
 import com.project.rampway.placement.admin.service.PlacementJobService;
-import com.project.rampway.boarding.service.DemoBoardingBroadcastService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -33,13 +32,10 @@ import java.util.List;
 public class PlacementController {
     private final PlacementService placement;
     private final PlacementJobService jobs;
-    private final DemoBoardingBroadcastService demoBroadcasts;
 
-    public PlacementController(PlacementService placement, PlacementJobService jobs,
-            DemoBoardingBroadcastService demoBroadcasts) {
+    public PlacementController(PlacementService placement, PlacementJobService jobs) {
         this.placement = placement;
         this.jobs = jobs;
-        this.demoBroadcasts = demoBroadcasts;
     }
 
     // 담당 선박의 제원·활성 갑판·예약 차량을 배치 입력으로 조회한다.
@@ -63,16 +59,6 @@ public class PlacementController {
         return ResponseEntity.ok()
                 .cacheControl(org.springframework.http.CacheControl.noStore())
                 .body(placement.scene(actorId(actor), id, planId));
-    }
-
-    // 시연 전용 가상 배치를 계산하며 실제 배치안이나 운항 상태는 저장하지 않는다.
-    @PostMapping("/api/voyage-stops/{id}/placement-demo")
-    public ResponseEntity<JsonNode> demo(@PathVariable @Positive long id, Principal actor) {
-        long member = actorId(actor);
-        var result = (tools.jackson.databind.node.ObjectNode) placement.demoPreview(member, id);
-        result.put("previewId", demoBroadcasts.register(member, id, result.path("placements")));
-        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
-                .body(result);
     }
 
     // 담당 기항지의 배치안을 버전 순서로 조회한다.

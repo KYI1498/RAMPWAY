@@ -12,7 +12,7 @@ import FieldBoardingPanel from './FieldBoardingPanel.vue'
 import AdminSectionView from './AdminSectionView.vue'
 import FieldOnsiteReservationView from './FieldOnsiteReservationView.vue'
 
-import CameraDetectionPreview from './CameraDetectionPreview.vue'
+import IncheonRecognitionSearch from './IncheonRecognitionSearch.vue'
 
 const route = useRoute()
 const menu = [
@@ -104,7 +104,7 @@ function destination(section) {
     <FieldOnsiteReservationView v-else-if="active.id === 'onsite'" />
     <FieldBoardingPanel v-else-if="active.id === 'boarding' || active.id === 'vehicles'"
       :preferred-stop="route.query.stopId" :vehicle-check="active.id === 'vehicles'" />
-    <CameraDetectionPreview v-else-if="active.id === 'camera'" camera-label="현장 카메라" field />
+    <IncheonRecognitionSearch v-else-if="active.id === 'camera'" />
   </AdminLayout>
 </template>
 

@@ -9,10 +9,6 @@ import {
   getOperationDate,
 } from '../services/guidance'
 
-import {
-  createMockGuidanceState,
-} from '../mocks/guidance'
-
 let activeVoyageRequest = null
 
 
@@ -72,7 +68,6 @@ export function getVoyageStatusLabel(status) {
 
 export const useGuidanceStore = defineStore('guidance', {
   state: () => ({
-    mode: 'live',
 
     operationDate: getOperationDate(),
 
@@ -84,7 +79,6 @@ export const useGuidanceStore = defineStore('guidance', {
     selectedVesselId: null,
     selectedVoyageId: null,
 
-    mock: null,
 
     loading: false,
     connected: false,
@@ -124,10 +118,6 @@ export const useGuidanceStore = defineStore('guidance', {
      * 선택한 항차
      */
     selectedVoyage(state) {
-      if (state.mode === 'mock') {
-        return state.mock?.voyage ?? null
-      }
-
       return state.voyages.find(
         voyage =>
           String(voyage.voyageId) ===
@@ -143,13 +133,6 @@ export const useGuidanceStore = defineStore('guidance', {
      * 각각 별도의 기항지로 표시한다.
      */
     routeStops() {
-      if (this.mode === 'mock') {
-        return [...(this.mock?.stops ?? [])]
-          .sort(
-            (a, b) => a.sequence - b.sequence,
-          )
-      }
-
       const stops = this.selectedVoyage?.stops ?? []
 
       return [...stops].sort(
@@ -283,9 +266,6 @@ export const useGuidanceStore = defineStore('guidance', {
     async loadVoyages(
       date = this.operationDate,
     ) {
-      if (this.mode !== 'live') {
-        return
-      }
 
       activeVoyageRequest?.abort()
       const controller = new AbortController()
@@ -353,14 +333,6 @@ export const useGuidanceStore = defineStore('guidance', {
     async initialize({
       date = this.operationDate,
     } = {}) {
-      if (this.mode === 'mock') {
-        if (!this.mock) {
-          this.mock = createMockGuidanceState()
-        }
-
-        return
-      }
-
       await this.loadCatalogs()
       await this.loadVoyages(date)
     },
@@ -403,7 +375,6 @@ export const useGuidanceStore = defineStore('guidance', {
      */
     async refresh() {
       if (
-        this.mode !== 'live' ||
         this.loading
       ) {
         return
@@ -415,56 +386,5 @@ export const useGuidanceStore = defineStore('guidance', {
     },
 
 
-    /**
-     * 실제 API / Mock 모드 전환
-     *
-     * 운영 빌드에서는 Mock 사용을 차단한다.
-     */
-    async setMode(mode) {
-      if (!['live', 'mock'].includes(mode)) {
-        throw new Error('지원하지 않는 모드입니다.')
-      }
-
-      if (
-        mode === 'mock' &&
-        !import.meta.env.DEV
-      ) {
-        throw new Error(
-          '운영 환경에서는 Mock 모드를 사용할 수 없습니다.',
-        )
-      }
-
-      this.requestVersion += 1
-
-      this.mode = mode
-      this.loading = false
-      this.connected = false
-      this.error = null
-      this.lastUpdatedAt = null
-
-      if (mode === 'mock') {
-        this.mock = createMockGuidanceState()
-        return
-      }
-
-      this.mock = null
-
-      await this.initialize()
-    },
-
-
-    /**
-     * Mock 데이터 초기화
-     */
-    resetMock() {
-      if (
-        !import.meta.env.DEV ||
-        this.mode !== 'mock'
-      ) {
-        return
-      }
-
-      this.mock = createMockGuidanceState()
-    },
   },
 })

@@ -89,7 +89,7 @@ public class VehicleService {
         }
 
         // 기관 공용 차량만 공개하며 다른 회원의 등록 차량은 검색하지 않는다.
-        var whitelistModels = vehicleRepository.findPublicWhitelistModelIds(plate, visibility.allowEstrDemo());
+        var whitelistModels = vehicleRepository.findPublicWhitelistModelIds(plate);
         if (whitelistModels.size() > 1) return VehicleDtos.LookupResult.unmatched();
         if (whitelistModels.size() == 1) {
             return vehicleModelRepository.findById(whitelistModels.getFirst()).filter(this::hasFareClass)

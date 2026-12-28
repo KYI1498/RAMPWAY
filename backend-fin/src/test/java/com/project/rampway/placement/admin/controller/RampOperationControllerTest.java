@@ -13,7 +13,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-// 시연 제어가 운영 데이터를 저장하거나 운항 이벤트를 발행하지 않는지 확인한다.
+// 담당 권한과 요청 동작을 확인하고 잘못된 요청의 저장을 차단한다.
 class RampOperationControllerTest {
     private final VoyageStopRepository stops = mock(VoyageStopRepository.class);
     private final AdminScopeService scope = mock(AdminScopeService.class);
@@ -21,24 +21,20 @@ class RampOperationControllerTest {
     private final RampOperationController controller = new RampOperationController(stops,
             mock(PlacementPlanRepository.class), scope, mock(ReservationRepository.class),
             mock(ReservationVehicleRepository.class), events,
-            mock(com.project.rampway.voyages.service.DemoVoyageGuard.class));
+            mock(com.project.rampway.voyages.service.OperationalVoyageGuard.class),
+            mock(com.project.rampway.placement.admin.service.PlacementService.class));
 
     @Test
     void rejectsUnassignedManager() {
         when(scope.role(5)).thenReturn(AdminRole.FIELD_MANAGER);
-        assertThrows(RuntimeException.class, () -> controller.demoChange(10, "open", () -> "5"));
+        assertThrows(RuntimeException.class, () -> controller.change(10, "open", () -> "5"));
         verifyNoInteractions(stops, events);
     }
 
     @Test
-    void demoReturnsSimulationWithoutPersisting() {
+    void rejectsInvalidRampActionWithoutPersisting() {
         when(scope.role(5)).thenReturn(AdminRole.VESSEL_MANAGER);
-        var stop = new VoyageStop();
-        stop.setVoyageId(20L);
-        when(stops.findById(10L)).thenReturn(Optional.of(stop));
-        var result = controller.demoChange(10, "open", () -> "5");
-        assertEquals("OPEN", result.get("rampState"));
-        assertEquals(true, result.get("simulation"));
+        assertThrows(RuntimeException.class, () -> controller.change(10, "invalid", () -> "5"));
         verify(stops, never()).save(any());
         verifyNoInteractions(events);
     }

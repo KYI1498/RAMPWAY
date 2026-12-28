@@ -25,7 +25,6 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const demo = ref(false)
 // 일반 예약 DTO의 차량 목록 상한과 동일하다.
 const bookingVehicleLimit = 1
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' }).format()
@@ -151,7 +150,7 @@ function currency(amount) {
 }
 
 function tripTime(value) {
-  if (demo.value || !value) return value
+  if (!value) return value
   return new Intl.DateTimeFormat(locale.value, { timeZone: 'Asia/Seoul', timeStyle: 'short' }).format(new Date(value))
 }
 
@@ -196,7 +195,7 @@ async function searchTrips() {
   legRequests.value = requests
   const current = legRequests.value
   try {
-    const legs = await Promise.all(requests.map(request => searchBookingTrips(request, demo.value)))
+    const legs = await Promise.all(requests.map(request => searchBookingTrips(request)))
     if (legRequests.value !== current) return
     if (legs.some(leg => !leg.content.length)) {
       status.value = 'noTrips'
@@ -222,7 +221,7 @@ async function changeTripPage(index, page) {
   requestError.value = null
   status.value = ''
   try {
-    const result = await searchBookingTrips(current[index], demo.value, page)
+    const result = await searchBookingTrips(current[index], page)
     if (legRequests.value !== current) return
     if (!result.content.length) {
       status.value = 'noTrips'
@@ -431,8 +430,8 @@ async function lookupVehicle(vehicle) {
   vehicle.plate = plate
   if (!plate) return
 
-  const accessToken = demo.value ? null : lookupAccessToken()
-  if (!demo.value && !accessToken) {
+  const accessToken = lookupAccessToken()
+  if (!accessToken) {
     if (auth.loginId) {
       void auth.endSession()
       vehicle.status = 'loginAgain'
@@ -447,7 +446,7 @@ async function lookupVehicle(vehicle) {
   vehicle.request = request
   vehicle.status = 'loading'
   try {
-    const match = await lookupBookingVehicle(plate, demo.value, accessToken)
+    const match = await lookupBookingVehicle(plate, accessToken)
     if (vehicle.request !== request || vehicle.plate !== plate) return
     if (!match) {
       vehicle.status = 'vehicleMissing'
@@ -459,7 +458,7 @@ async function lookupVehicle(vehicle) {
   } catch (reason) {
     if (vehicle.request === request && vehicle.plate === plate) {
       vehicle.error = reason
-      if (reason?.response?.status === 401 && !demo.value) {
+      if (reason?.response?.status === 401) {
         if (auth.loginId) {
           void auth.endSession()
           vehicle.status = 'loginAgain'
@@ -490,7 +489,7 @@ async function priceVehicle(vehicle) {
       trips: trips.value,
       passengerTypes: [],
       vehicles: [{ ...vehicle.match, rate: vehicle.rate }],
-    }, demo.value)
+    })
     if (vehicle.request !== request) return
     vehicle.fare = result?.vehicles ?? null
     vehicle.status = result ? '' : 'fareUnavailable'
@@ -544,7 +543,7 @@ async function reviewBooking() {
   pending.value = true
   try {
     await showBookingWait('reviewingFare')
-    if (!demo.value && vehicles.value.length) {
+    if (vehicles.value.length) {
       const token = auth.loginId ? await auth.ensureMemberAccessToken() : lookupAccessToken()
       await checkBookingPlacement(trips.value.map(trip => ({
         voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId,
@@ -556,7 +555,7 @@ async function reviewBooking() {
       trips: trips.value.map(trip => ({ ...trip, surcharge: surchargeLegs.value.includes(trip.id) })),
       passengerTypes: passengers.value.map(passenger => passenger.type),
       vehicles: vehicles.value.map(vehicle => ({ ...vehicle.match, rate: vehicle.rate })),
-    }, demo.value)
+    })
     if (!quote.value) {
       status.value = 'fareUnavailable'
       return
@@ -579,7 +578,7 @@ async function reviewBooking() {
 // 견적 확인 버튼을 누른 시점의 입력을 예약 API의 편도 요청 DTO에 맞춰 전달한다.
 // 7. 인증 및 운임 확인 후 예약 API 응답을 결제 단계에 전달한다.
 async function createReservation() {
-  if (demo.value || pending.value || created.value || reservationUncertain.value || !quote.value) return
+  if (pending.value || created.value || reservationUncertain.value || !quote.value) return
   status.value = ''
   requestError.value = null
   const isMember = Boolean(auth.loginId)
@@ -685,7 +684,6 @@ const buttonText = useButtonText()
       <header class="booking-heading">
         <div>
           <h1>{{ t('action.booking') }}</h1>
-          <p v-if="demo" class="notices-muted">{{ t('booking.demo') }}</p>
         </div>
         <ol class="auth-steps">
           <li
@@ -777,7 +775,7 @@ const buttonText = useButtonText()
                   <td>{{ trip.vesselName || '—' }}</td>
                   <td>
                     {{ tripTime(trip.departure) }}
-                    <RouterLink v-if="!demo" :to="{ name: 'voyage-details', query: { id: trip.id, from: trip.from, to: trip.to } }">
+                    <RouterLink :to="{ name: 'voyage-details', query: { id: trip.id, from: trip.from, to: trip.to } }">
                       {{ buttonText('viewDetails', 'bookingLookup.details') }}
                     </RouterLink>
                   </td>
@@ -805,13 +803,6 @@ const buttonText = useButtonText()
 
       <form v-else-if="step === 1" @submit.prevent="reviewBooking">
         <fieldset class="booking-layout booking-review-fields" :disabled="pending">
-          <section v-if="demo" class="booking-card">
-            <h2>{{ t('booking.fareConditions') }}</h2>
-            <label v-for="trip in trips" :key="trip.id" class="auth-check">
-              <input v-model="surchargeLegs" type="checkbox" :value="trip.id" />
-              {{ portName(trip.from) }} → {{ portName(trip.to) }} · {{ t('booking.demoSurcharge') }}
-            </label>
-          </section>
           <section class="booking-card">
             <h2>{{ t('booking.booker') }}</h2>
             <p class="auth-feedback">
@@ -828,7 +819,7 @@ const buttonText = useButtonText()
                   @input="updateBookerPhone" />
               </label>
             </div>
-            <div v-if="!auth.loginId && !demo" class="booking-fields booking-email-fields">
+            <div v-if="!auth.loginId" class="booking-fields booking-email-fields">
               <label class="auth-field">
                 {{ t('auth.email') }}
                 <input v-model.trim="booker.email" type="email" autocomplete="email" required
@@ -898,7 +889,6 @@ const buttonText = useButtonText()
                 {{ t('booking.removeVehicle') }}
               </button>
             </div>
-            <p v-if="demo" class="notices-muted">{{ t('booking.demoPlates') }}</p>
             <div class="booking-fields">
               <label class="auth-field">
                 {{ t('mypage.plate') }}
@@ -987,12 +977,11 @@ const buttonText = useButtonText()
               <dd>{{ currency(quote.total) }}</dd>
             </div>
           </dl>
-          <p v-if="demo" class="notices-muted">{{ t('booking.tossPending') }}</p>
           <div class="booking-actions">
             <button class="auth-outline" type="button" :disabled="pending || reservationUncertain" @click="moveTo(1)">
               {{ buttonText('back', 'auth.back') }}
             </button>
-            <button v-if="!demo" class="auth-primary booking-button" type="button"
+            <button class="auth-primary booking-button" type="button"
               :disabled="pending || reservationUncertain" @click="createReservation">
               {{ t(pending ? 'booking.reserving' : 'booking.payNow') }}
             </button>

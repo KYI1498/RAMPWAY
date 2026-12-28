@@ -11,6 +11,33 @@ import static org.mockito.Mockito.*;
 
 class PlacementVirtualContractTest {
     @Test
+    void centeredDeckUsesDatabaseModelIds() {
+        var repository = mock(VehicleModelRepository.class);
+        var car = VehicleModel.createForAdmin();
+        car.setId(24L);
+        car.setVehicleType("PASSENGER_CAR");
+        car.setLengthMm(4700);
+        car.setWidthMm(1820);
+        car.setHeightMm(1480);
+        when(repository.findAllById(any())).thenReturn(List.of(car));
+        var service = new PlacementInputService(null, null, null, null, null, null,
+                null, null, null, repository, null, null);
+        var json = JsonMapper.builder().build();
+        var decks = json.createArrayNode();
+        var layout = decks.addObject().put("maxWeightKg", 175277)
+                .putObject("layoutData").put("profile", "STERN_40");
+        layout.putArray("boundary").addArray().add(-6400).add(0);
+        var vehicles = json.createArrayNode();
+        vehicles.addObject().put("vehicleModelId", 24);
+
+        service.attachVirtualContract(decks, vehicles);
+
+        // 중심 원점 갑판에서도 DB 모델의 제원과 분류가 전달되어야 한다.
+        assertEquals("MEDIUM", layout.path("v74").path("vehicleTypes").path("24").asString());
+        assertEquals(4700, layout.path("v74").path("vehicleDimensions").path("24").path("lengthMm").asInt());
+    }
+
+    @Test
     void includesModelsFromTheFullManifestWithoutChangingDeckGeometry() {
         var repository = mock(VehicleModelRepository.class);
         var car = VehicleModel.createForAdmin();

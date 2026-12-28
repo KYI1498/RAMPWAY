@@ -258,10 +258,16 @@ public class PlacementInputService {
         if (!decks.isArray() || decks.size() != 1) return;
         var deck = (tools.jackson.databind.node.ObjectNode) decks.get(0);
         var layout = deck.path("layoutData");
+        var boundary = layout.path("boundary");
+        boolean centered = boundary.isArray() && boundary.size() > 0
+                && boundary.get(0).isArray() && boundary.get(0).size() == 2
+                && boundary.get(0).get(0).asInt() == -6400
+                && boundary.get(0).get(1).asInt() == 0;
+        // 중심 원점 갑판도 DB 차량 계약을 사용한다. 형상 검증은 어댑터에서 별도로 수행한다.
         if (!(layout instanceof tools.jackson.databind.node.ObjectNode object)
-                || !layout.path("virtual_deck").asBoolean(false)
+                || (!layout.path("virtual_deck").asBoolean(false) && !centered)
                 || !"STERN_40".equals(layout.path("profile").asString())
-                || (!layout.path("v74").isMissingNode()
+                || (!centered && !layout.path("v74").isMissingNode()
                     && !"RAMPWAY_SIGNED_VIRTUAL_V1".equals(layout.path("v74").path("sourceContract").asString()))) return;
         var capacity = deck.path("maxWeightKg");
         if (!capacity.isNumber() || capacity.decimalValue().signum() <= 0

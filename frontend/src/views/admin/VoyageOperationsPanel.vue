@@ -55,13 +55,6 @@ const emit = defineEmits(['progress', 'generate-placement', 'approve-plan'])
 
 // 승하선 숫자는 처리 전에도 0일 수 있으므로 저장된 좌표를 기준으로 확정 가능 여부를 판단한다.
 const hasPlacementCoordinates = computed(() => hasStoredPlacementCoordinates(props.plan))
-// 가상 배치 확정과 실제 램프 개방 가능 상태를 구분한다.
-const physicalRampReady = computed(() => (
-  props.plan?.status === 'APPROVED'
-  && props.plan?.validationResult?.physicalRampStatus === 'VERIFIED'
-  && props.plan?.validationResult?.animationEligible === true
-))
-
 // ---------------------------------------------------------------------------
 // 상태 및 상수
 // ---------------------------------------------------------------------------
@@ -691,16 +684,6 @@ function closeVehicleHistory() {
   historyError.value = ''
 }
 
-// 시연도 실제 운영과 동일한 API 및 순서 검사를 사용한다.
-async function processDemoVehicle(vehicleId, flow, playback) {
-  const action = flow === 'BOARDING' ? 'load' : 'unload'
-  const row = orderedVehicleRows.value.find(item => String(item.id) === String(vehicleId) && item.action === action)
-  if (!row) return false
-  return runVehicle(row, playback)
-}
-
-defineExpose({ processDemoVehicle })
-
 // ---------------------------------------------------------------------------
 // 하선 번호판 인식 폴링
 // ---------------------------------------------------------------------------
@@ -810,8 +793,8 @@ onBeforeUnmount(() => {
         <p v-if="plan && String(plan.voyageStopId) === String(stopId)" role="status">
           현재 배치 상태 · {{ plan.status }}
         </p>
-        <p v-if="plan?.status === 'APPROVED' && !physicalRampReady" class="workflow-note" role="status">
-          가상 배치가 확정되었습니다. 실제 램프 개방은 물리 검증 후 가능합니다.
+        <p v-if="plan?.status === 'APPROVED' && !rampOpen && !rampFinalized" class="workflow-note" role="status">
+          램프 개방 시 서버가 배치 좌표와 이동 경로를 자동 검증합니다.
         </p>
         <p v-if="plan?.status === 'DRAFT' && planReady && !hasPlacementCoordinates" role="status" class="workflow-note">
           저장된 차량 좌표가 없습니다. 현장 체크인과 계근을 확인하고 배치를 다시 생성해 주세요.
@@ -850,7 +833,7 @@ onBeforeUnmount(() => {
             type="button"
             class="admin-outline"
             :class="nextAction('ramp-open')"
-            :disabled="busy || placementBusy || displayedWorkflow?.action !== 'ramp-open' || rampFinalized || !physicalRampReady"
+            :disabled="busy || placementBusy || displayedWorkflow?.action !== 'ramp-open' || rampFinalized"
             @click="changeRamp('open')"
           >
             램프 개방

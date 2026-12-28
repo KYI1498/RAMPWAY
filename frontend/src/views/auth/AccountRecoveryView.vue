@@ -99,7 +99,7 @@ const buttonText = useButtonText()
   <section class="auth-page">
     <h1>{{ t(isIdLookup ? 'auth.findId' : 'auth.findPassword') }}</h1>
     <div class="auth-panel auth-panel--login">
-      <form v-if="!token && !['resetComplete', 'passwordChanged'].includes(status)" :key="kind" @submit.prevent="submitRecovery">
+      <form v-if="!token && status !== 'passwordChanged'" :key="kind" @submit.prevent="submitRecovery">
         <label class="auth-field">
           {{ t(isIdLookup ? 'auth.name' : 'auth.loginId') }}
           <input name="identifier" :autocomplete="isIdLookup ? 'name' : 'username'" maxlength="50" required />

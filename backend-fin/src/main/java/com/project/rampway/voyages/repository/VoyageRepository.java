@@ -40,38 +40,61 @@ public interface VoyageRepository extends JpaRepository<Voyage, Long>, JpaSpecif
     }
 
 
+    // 선택 조건이 없는 경우에는 null 파라미터를 SQL에 바인딩하지 않는다.
     @org.springframework.data.jpa.repository.Query("""
-            select v from Voyage v where (cast(:date as LocalDate) is null or v.operationDate = :date)
-              and v.voyageNumber not like 'TEST-V74-DAILY-%'
-              and ((coalesce(v.statusReason, '') <> 'STERN_40_DEMO'
-                    and v.voyageNumber <> '에스트래픽호-20261230-0750')
-                   or (:allowEstrDemo = true and v.statusReason = 'STERN_40_DEMO'
-                       and v.voyageNumber = '에스트래픽호-20261230-0750'))
-              and (cast(:portId as Long) is null or exists (
+            select v from Voyage v where exists (
                 select s.id from VoyageStop s where s.voyageId = v.id
                   and s.portId = :portId and s.stopOrder = (
                     select min(firstStop.stopOrder) from VoyageStop firstStop where firstStop.voyageId = v.id
                   )
-              ))
+              )
             order by v.operationDate desc, v.scheduledDepartureAt, v.id
             """)
-    org.springframework.data.domain.Page<Voyage> findVisibleStatusBoard(java.time.LocalDate date, Long portId,
-            boolean allowEstrDemo, org.springframework.data.domain.Pageable pageable);
+    org.springframework.data.domain.Page<Voyage> statusByPort(Long portId,
+            org.springframework.data.domain.Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select v from Voyage v where v.operationDate = :date and exists (
+                select s.id from VoyageStop s where s.voyageId = v.id
+                  and s.portId = :portId and s.stopOrder = (
+                    select min(firstStop.stopOrder) from VoyageStop firstStop where firstStop.voyageId = v.id
+                  )
+              )
+            order by v.operationDate desc, v.scheduledDepartureAt, v.id
+            """)
+    org.springframework.data.domain.Page<Voyage> statusByDateAndPort(java.time.LocalDate date, Long portId,
+            org.springframework.data.domain.Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select v from Voyage v where v.operationDate = :date
+            order by v.operationDate desc, v.scheduledDepartureAt, v.id
+            """)
+    org.springframework.data.domain.Page<Voyage> statusByDate(java.time.LocalDate date,
+            org.springframework.data.domain.Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select v from Voyage v order by v.operationDate desc, v.scheduledDepartureAt, v.id
+            """)
+    org.springframework.data.domain.Page<Voyage> statusAll(org.springframework.data.domain.Pageable pageable);
+
+    default org.springframework.data.domain.Page<Voyage> findVisibleStatusBoard(java.time.LocalDate date, Long portId,
+            org.springframework.data.domain.Pageable pageable) {
+        if (date != null && portId != null) return statusByDateAndPort(date, portId, pageable);
+        if (date != null) return statusByDate(date, pageable);
+        if (portId != null) return statusByPort(portId, pageable);
+        return statusAll(pageable);
+    }
 
     // 기본 조회는 시연 항차를 공개하지 않는다.
     default org.springframework.data.domain.Page<Voyage> findStatusBoard(java.time.LocalDate date, Long portId,
             org.springframework.data.domain.Pageable pageable) {
-        return findVisibleStatusBoard(date, portId, false, pageable);
+        return findVisibleStatusBoard(date, portId, pageable);
     }
 
     // 출발·도착 항구 사이에 허용된 기항 순서가 있는 항차만 조회한다.
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "vesselIdReference")
     @org.springframework.data.jpa.repository.Query("""
-            select v from Voyage v where v.operationDate = :date and v.voyageNumber not like 'TEST-V74-DAILY-%'
-              and ((coalesce(v.statusReason, '') <> 'STERN_40_DEMO'
-                    and v.voyageNumber <> '에스트래픽호-20261230-0750')
-                   or (:allowEstrDemo = true and v.statusReason = 'STERN_40_DEMO'
-                       and v.voyageNumber = '에스트래픽호-20261230-0750')) and exists (
+            select v from Voyage v where v.operationDate = :date and exists (
                 select b.id from VoyageStop b, VoyageStop a
                 where b.voyageId = v.id and a.voyageId = v.id
                   and b.portId = :fromPortId and a.portId = :toPortId
@@ -79,11 +102,11 @@ public interface VoyageRepository extends JpaRepository<Voyage, Long>, JpaSpecif
             ) order by v.scheduledDepartureAt, v.id
             """)
     org.springframework.data.domain.Page<Voyage> searchVisibleRoute(java.time.LocalDate date, Long fromPortId,
-            Long toPortId, boolean allowEstrDemo, org.springframework.data.domain.Pageable pageable);
+            Long toPortId, org.springframework.data.domain.Pageable pageable);
 
     default org.springframework.data.domain.Page<Voyage> searchRoute(java.time.LocalDate date, Long fromPortId,
             Long toPortId, org.springframework.data.domain.Pageable pageable) {
-        return searchVisibleRoute(date, fromPortId, toPortId, false, pageable);
+        return searchVisibleRoute(date, fromPortId, toPortId, pageable);
     }
 
     // 관리자 업무에서 쓰던 검색과 잠금을 공용 저장소로 제공한다.

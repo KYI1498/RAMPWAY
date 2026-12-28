@@ -301,6 +301,5 @@
 @container (max-width: 480px) {
   .admin-filters.vessel-query-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.rw-demo-feedback { margin: 6px 0; font-size: 14px; color: rgb(var(--v-theme-ink)); }
 
 

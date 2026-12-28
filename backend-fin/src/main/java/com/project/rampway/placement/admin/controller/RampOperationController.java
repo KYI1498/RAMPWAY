@@ -21,19 +21,20 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/voyage-stops/{stop}/ramp")
 public class RampOperationController {
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RampOperationController.class);
     private final VoyageStopRepository stops;
     private final PlacementPlanRepository plans;
     private final AdminScopeService scope;
     private final ReservationRepository reservations;
     private final ReservationVehicleRepository vehicles;
     private final ApplicationEventPublisher events;
-    private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
+    private final com.project.rampway.placement.admin.service.PlacementService placementService;
+    private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
 
     public RampOperationController(VoyageStopRepository stops, PlacementPlanRepository plans,
                                    AdminScopeService scope, ReservationRepository reservations,
                                    ReservationVehicleRepository vehicles, ApplicationEventPublisher events,
-                                   com.project.rampway.voyages.service.DemoVoyageGuard modeGuard) {
+                                   com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard,
+                                   com.project.rampway.placement.admin.service.PlacementService placementService) {
         this.stops = stops;
         this.plans = plans;
         this.scope = scope;
@@ -41,23 +42,7 @@ public class RampOperationController {
         this.vehicles = vehicles;
         this.events = events;
         this.modeGuard = modeGuard;
-    }
-
-    // 시연 램프 응답만 반환하며 실제 기항지 상태와 운항 이벤트는 변경하지 않는다.
-    @PostMapping("/demo/{action}")
-    @Transactional(readOnly = true)
-    public Map<String, Object> demoChange(@PathVariable long stop, @PathVariable String action, Principal actor) {
-        long member = Long.parseLong(actor.getName());
-        if (scope.role(member) != AdminRole.VESSEL_MANAGER) throw AdminScopeService.forbidden();
-        scope.requireStop(member, stop, false);
-        modeGuard.requireDemoStop(member, stop);
-        if (!action.equals("open") && !action.equals("close"))
-            throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_RAMP_ACTION", "램프 동작을 확인해 주세요.");
-        var target = stops.findById(stop).orElseThrow();
-        log.warn("시연 램프 제어: actor={}, voyageId={}, stopId={}, action={}",
-                member, target.getVoyageId(), stop, action);
-        return Map.of("rampState", action.equals("open") ? "OPEN" : "CLOSED",
-                "rampFinalized", false, "simulation", true);
+        this.placementService = placementService;
     }
 
     @PostMapping("/{action}")
@@ -83,22 +68,23 @@ public class RampOperationController {
             if (target.getActualArrivalAt() == null || target.getActualDepartureAt() != null
                     || !java.util.Set.of("ARRIVED", "BOARDING").contains(target.getStatus()))
                 throw conflict("실제 입항한 기항지에서만 램프를 개방할 수 있습니다.");
-            var approved = plans.findByVoyageStopId(stop).stream().anyMatch(p -> p.getVoyageStopId().equals(stop)
-                    && "APPROVED".equals(p.getStatus()) && !"VIRTUAL".equals(p.getExecutionMode()));
+            var approvedPlan = plans.findByVoyageStopId(stop).stream()
+                    .filter(p -> p.getVoyageStopId().equals(stop)
+                            && "APPROVED".equals(p.getStatus()) && !"VIRTUAL".equals(p.getExecutionMode()))
+                    .max(java.util.Comparator.comparing(PlacementPlan -> PlacementPlan.getVersion(),
+                            java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())));
+            boolean approved = approvedPlan.isPresent();
             // 입항 직후에는 기존 차량 하선을 위해 새 배치 승인 전에 램프를 연다.
             boolean unloadingArrival = "ARRIVED".equals(target.getStatus())
                     && Boolean.TRUE.equals(target.getAlightingAllowed());
             if (!approved && !unloadingArrival) throw conflict("승인된 실제 배치안이 필요합니다.");
-            // 가상 계획 확정만으로 실제 램프를 열 수 없다. 현재 기항지의 물리 검증을 별도로 확인한다.
-            boolean physicalVerified = plans.findByVoyageStopId(stop).stream().anyMatch(p -> {
-                var validation = p.getValidationResult();
-                return "APPROVED".equals(p.getStatus()) && !"VIRTUAL".equals(p.getExecutionMode())
-                        && validation != null && validation.path("valid").asBoolean(false)
-                        && "VERIFIED".equals(validation.path("physicalRampStatus").asText())
-                        && validation.path("animationEligible").asBoolean(false);
-            });
-            if (!physicalVerified) throw new AdminRequestException(HttpStatus.CONFLICT,
-                    "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE", "가상 배치가 확정되었습니다. 실제 램프 물리 검증 후 개방해 주세요.");
+            if (!approved && unloadingArrival)
+                throw conflict("하선 램프를 검증할 승인 배치안이 필요합니다.");
+            // 개방 요청에서 최신 배치의 좌표와 이동 경로를 자동 재검증한다.
+            if (approved) {
+                var plan = approvedPlan.orElseThrow();
+                placementService.verifyForRampOpen(member, plan.getId(), plan.getRevision());
+            }
             target.setRampClosedAt(null);
             target.setRampClosedBy(null);
             target.setRampState("OPEN");
