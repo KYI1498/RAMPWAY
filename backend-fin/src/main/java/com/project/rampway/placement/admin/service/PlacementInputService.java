@@ -12,6 +12,7 @@ import com.project.rampway.voyages.repository.VoyageSegmentRepository;
 import com.project.rampway.voyages.entity.VoyageSegment;
 import com.project.rampway.vehicles.repository.VehicleModelRepository;
 import com.project.rampway.stowage.v74.HeightZoneProfile;
+import com.project.rampway.stowage.v74.V74VehicleModelClassifier;
 
 import org.springframework.stereotype.Service;
 
@@ -63,6 +64,27 @@ public class PlacementInputService {
         this.vehicleModels = vehicleModels;
         this.registeredVehicles = registeredVehicles;
         this.segments = segments;
+    }
+
+    // 배치 입력 계약은 유지하고 장면 응답에만 차량 마스터의 외형 키를 추가한다.
+    public void attachVisualModelKeys(JsonNode vehicles) {
+        var ids = new java.util.HashSet<Long>();
+        for (var vehicle : vehicles) {
+            var id = vehicle.path("vehicleModelId");
+            if (id.isIntegralNumber() && id.asLong() > 0) ids.add(id.asLong());
+        }
+        var keys = new java.util.HashMap<Long, String>();
+        if (!ids.isEmpty()) {
+            for (var model : vehicleModels.findAllById(ids))
+                keys.put(model.getId(), model.getVisualModelKey());
+        }
+        for (var node : vehicles) {
+            if (!(node instanceof ObjectNode vehicle)) continue;
+            var id = vehicle.path("vehicleModelId");
+            var key = id.isIntegralNumber() ? keys.get(id.asLong()) : null;
+            if (key == null || key.isBlank()) vehicle.putNull("visualModelKey");
+            else vehicle.put("visualModelKey", key.trim());
+        }
     }
 
     // 화면 표시용 외형만 연결한다. 배치 입력과 화이트리스트 자격 판정은 변경하지 않는다.
@@ -252,29 +274,16 @@ public class PlacementInputService {
         contract.put("capRatio", capacity.decimalValue().divide(
                 java.math.BigDecimal.valueOf(175277), java.math.MathContext.DECIMAL128));
         var types = contract.putObject("vehicleTypes");
+        var dimensions = contract.putObject("vehicleDimensions");
         for (var model : vehicleModels.findAllById(ids)) {
-            String type = switch (model.getModelName()) {
-                case "에쿠스 리무진 (VI)" -> "PASSENGER_CAR".equals(model.getVehicleType())
-                        && model.getLengthMm() == 5460 && model.getWidthMm() == 1900 ? "MEDIUM" : null;
-                case "메가트럭 5톤 초장축 카고" -> "TRUCK".equals(model.getVehicleType())
-                        && model.getLengthMm() == 8660 && model.getWidthMm() == 2420 ? "TRUCK_5T" : null;
-                case "포터2 초장축" -> "TRUCK".equals(model.getVehicleType())
-                        && model.getLengthMm() == 5135 && model.getWidthMm() == 1740 ? "TRUCK_1T" : null;
-                case "S40-DEMO-20261229-SMALL" -> "PASSENGER_CAR".equals(model.getVehicleType())
-                        && model.getLengthMm() == 3595 && model.getWidthMm() == 1595
-                        && model.getHeightMm() == 1460 ? "SMALL" : null;
-                case "S40-DEMO-20261229-MEDIUM" -> "PASSENGER_CAR".equals(model.getVehicleType())
-                        && model.getLengthMm() == 4845 && model.getWidthMm() == 1835
-                        && model.getHeightMm() == 1455 ? "MEDIUM" : null;
-                case "유니버스 11.4m급" -> "BUS".equals(model.getVehicleType())
-                        && model.getLengthMm() == 11395 && model.getWidthMm() == 2500
-                        && model.getHeightMm() == 3780 ? "BUS" : null;
-                default -> null;
-            };
-            if (type != null) types.put(model.getId().toString(), type);
+            var type = V74VehicleModelClassifier.classify(model);
+            if (type == null) continue;
+            String id = model.getId().toString();
+            types.put(id, type.name());
+            dimensions.putObject(id).put("lengthMm", model.getLengthMm())
+                    .put("widthMm", model.getWidthMm()).put("heightMm", model.getHeightMm());
         }
     }
-
     // V7.4는 전체 방문 순서와 전체 예약 manifest를 입력으로 받는다.
     public List<JsonNode> findRoute(long voyage) {
         return stops.findByVoyageIdOrderByStopOrderAsc(voyage).stream()

@@ -29,7 +29,13 @@ public final class AuthDtos {
     public record ChallengeRequest(@NotBlank @Email @Size(max = 255) String email,
                                    @NotNull Purpose purpose,
                                    @com.fasterxml.jackson.annotation.JsonAlias("orderNumber")
-                                   @Size(max = 50) String reservationNumber) {}
+                                   @Size(max = 50) String reservationNumber,
+                                   @Size(max = 30) String plateNumber,
+                                   java.time.LocalDate operationDate) {
+        public ChallengeRequest(String email, Purpose purpose, String reservationNumber) {
+            this(email, purpose, reservationNumber, null, null);
+        }
+    }
     public record ChallengeId(@NotNull UUID challengeId) {}
     public record Verify(@NotNull UUID challengeId, @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {}
     public record ChallengeResponse(UUID challengeId, Instant expiresAt) {}

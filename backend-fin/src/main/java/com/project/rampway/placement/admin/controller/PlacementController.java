@@ -2,8 +2,11 @@ package com.project.rampway.placement.admin.controller;
 
 import com.project.rampway.common.dto.AdminPage;
 import com.project.rampway.placement.admin.dto.PlacementJobResponse;
+import com.project.rampway.placement.admin.dto.PlacementGenerationProgress;
 import com.project.rampway.placement.admin.dto.UnplacedVehicleResponse;
 import com.project.rampway.placement.admin.service.PlacementService;
+import com.project.rampway.placement.admin.service.PlacementJobService;
+import com.project.rampway.boarding.service.DemoBoardingBroadcastService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -29,9 +32,14 @@ import java.util.List;
 @RestController
 public class PlacementController {
     private final PlacementService placement;
+    private final PlacementJobService jobs;
+    private final DemoBoardingBroadcastService demoBroadcasts;
 
-    public PlacementController(PlacementService placement) {
+    public PlacementController(PlacementService placement, PlacementJobService jobs,
+            DemoBoardingBroadcastService demoBroadcasts) {
         this.placement = placement;
+        this.jobs = jobs;
+        this.demoBroadcasts = demoBroadcasts;
     }
 
     // 담당 선박의 제원·활성 갑판·예약 차량을 배치 입력으로 조회한다.
@@ -42,7 +50,7 @@ public class PlacementController {
 
     // 같은 읽기 스냅샷에서 계획 좌표와 실제 기록 좌표를 구분하여 배치 화면을 구성한다.
     @GetMapping("/api/voyage-stops/{id}/whitelist-space")
-    public ResponseEntity<com.project.rampway.reservations.service.ReservationSpacePolicy.WhitelistSpaceStatus>
+    public ResponseEntity<com.project.rampway.placement.admin.dto.PlacementDtos.WhitelistSpaceStatus>
             whitelistSpace(@PathVariable @Positive long id, Principal actor) {
         return ResponseEntity.ok(placement.whitelistSpaceStatus(actorId(actor), id));
     }
@@ -55,6 +63,16 @@ public class PlacementController {
         return ResponseEntity.ok()
                 .cacheControl(org.springframework.http.CacheControl.noStore())
                 .body(placement.scene(actorId(actor), id, planId));
+    }
+
+    // 시연 전용 가상 배치를 계산하며 실제 배치안이나 운항 상태는 저장하지 않는다.
+    @PostMapping("/api/voyage-stops/{id}/placement-demo")
+    public ResponseEntity<JsonNode> demo(@PathVariable @Positive long id, Principal actor) {
+        long member = actorId(actor);
+        var result = (tools.jackson.databind.node.ObjectNode) placement.demoPreview(member, id);
+        result.put("previewId", demoBroadcasts.register(member, id, result.path("placements")));
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(result);
     }
 
     // 담당 기항지의 배치안을 버전 순서로 조회한다.
@@ -178,6 +196,40 @@ public class PlacementController {
     public ResponseEntity<PlacementJobResponse> job(
             @PathVariable @Positive long id, Principal actor) {
         return ResponseEntity.ok(placement.jobStatus(actorId(actor), id));
+    }
+
+    // 3D 화면에서 입력 스냅샷 전체 없이 작업 상태와 차량 수를 조회한다.
+    @GetMapping("/api/placement-jobs/{id}/progress")
+    public ResponseEntity<PlacementGenerationProgress> generationProgress(
+            @PathVariable @Positive long id, Principal actor) {
+        return ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(PlacementGenerationProgress.from(placement.jobStatus(actorId(actor), id), jobs.failureDetails(id)));
+    }
+
+    @GetMapping("/api/voyage-stops/{id}/placement-generation")
+    public ResponseEntity<PlacementGenerationProgress> activeGeneration(
+            @PathVariable @Positive long id, Principal actor) {
+        var progress = placement.activeGeneration(actorId(actor), id);
+        return progress.map(value -> ResponseEntity.ok()
+                        .cacheControl(org.springframework.http.CacheControl.noStore()).body(value))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PostMapping("/api/voyage-stops/{id}/placement-generation")
+    public ResponseEntity<PlacementGenerationProgress> startGeneration(
+            @PathVariable @Positive long id,
+            @RequestParam(defaultValue = "FINAL") PlacementService.Mode mode,
+            Principal actor) {
+        long actorId = actorId(actor);
+        if (mode == PlacementService.Mode.VIRTUAL) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Choose FINAL or REARRANGEMENT.");
+        }
+        var job = placement.enqueue(actorId, id, mode);
+        return ResponseEntity.accepted()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(PlacementGenerationProgress.from(placement.jobStatus(actorId, job.path("id").asLong())));
     }
 
     // 담당 범위의 AI 작업 결과와 추천 후보를 조회한다.

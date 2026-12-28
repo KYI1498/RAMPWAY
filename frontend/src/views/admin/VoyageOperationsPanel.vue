@@ -1,4 +1,5 @@
 <script setup>
+// 1. 운항 단계와 차량 승하선 제어 화면
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getPlateLogs } from '../../services/adminPlateLogs'
 import {
@@ -16,11 +17,12 @@ import {
   voyageActions,
 } from './voyageOperationActions.js'
 import { runConfirmedVehicleOperation } from './operationalRamp.js'
-import { operationSteps } from './operationSteps.js'
+import { operationSteps, operationPlaceholder } from './operationSteps.js'
 import { stepNavigation } from './operationStepNavigation.js'
 import BoardingCallPanel from './BoardingCallPanel.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import { runOperationBatch } from '../../services/passengerOperations'
+import { hasStoredPlacementCoordinates } from './placementReadiness.js'
 import PassengerOperationsPanel from './PassengerOperationsPanel.vue'
 
 // ---------------------------------------------------------------------------
@@ -33,6 +35,8 @@ const props = defineProps({
   vehicles: { type: Array, default: () => [] },
   plan: { type: Object, default: null },
   sceneReady: { type: Boolean, default: false },
+  demoVoyage: { type: Boolean, default: false },
+  demoApprovalEligible: { type: Boolean, default: false },
   planReady: { type: Boolean, default: false },
   placementBusy: { type: Boolean, default: false },
   placementDirty: { type: Boolean, default: false },
@@ -51,6 +55,9 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['progress', 'generate-placement', 'approve-plan'])
+
+// 승하선 숫자는 처리 전에도 0일 수 있으므로 저장된 좌표를 기준으로 확정 가능 여부를 판단한다.
+const hasPlacementCoordinates = computed(() => hasStoredPlacementCoordinates(props.plan))
 
 // ---------------------------------------------------------------------------
 // 상태 및 상수
@@ -325,7 +332,11 @@ function canResolveNoShow(vehicle) {
 // 단계 내비게이션 & 표시 제어
 // ---------------------------------------------------------------------------
 const workflow = computed(() => {
-  if (!props.sceneReady) return null
+  const placeholder = hint => operationPlaceholder(selectedStop.value, hint)
+  if (!props.voyageId || !props.stopId) return placeholder('날짜와 항차, 기항지를 선택해 검색하세요.')
+  if (error.value && !progress.value) return placeholder('운항 상태 조회에 실패했습니다. 다시 검색해 주세요.')
+  if (!props.sceneReady || !progress.value) return placeholder('선택한 기항지의 운항 상태를 조회하고 있습니다.')
+  if (!props.planReady) return placeholder('선택한 기항지의 배치안을 조회하고 있습니다.')
   const flow = operationSteps({
     progress: progress.value,
     stopId: props.stopId,
@@ -353,11 +364,16 @@ const workflow = computed(() => {
       hint: '배치 좌표가 없는 신규 차량을 위해 재배치하세요.',
     }
   }
-  return flow
+  if (props.demoVoyage && flow && flow.action !== 'approve') {
+    return { ...flow, hint: '시연 항차는 실제 운항을 변경할 수 없습니다. 3D 뷰어의 시연 제어를 확인하세요.' }
+  }
+  return flow ?? placeholder('선택한 기항지의 운항 상태를 확인하세요. 현재 또는 다음 기항지를 선택할 수 있습니다.')
 })
 
 const canRestartPlacement = computed(() => (
-  !busy.value
+  !props.demoVoyage
+  && props.sceneReady
+  && !busy.value
   && !props.placementBusy
   && props.planReady
   && !props.rampFinalized
@@ -482,7 +498,7 @@ function actionEnabled(item) {
 // ---------------------------------------------------------------------------
 async function changeRamp(action) {
   const requiredStep = action === 'open' ? 'ramp-open' : 'ramp-close'
-  if (busy.value || displayedWorkflow.value?.action !== requiredStep) return
+  if (props.demoVoyage || busy.value || displayedWorkflow.value?.action !== requiredStep) return
   if (action === 'close' && !canCloseRamp.value) return
   busy.value = true
   error.value = ''
@@ -498,8 +514,9 @@ async function changeRamp(action) {
   }
 }
 
+// 2. 운항 실행
 async function runVoyage(item) {
-  if (!actionEnabled(item)) return
+  if (props.demoVoyage || !actionEnabled(item)) return
   const id = props.voyageId
   busy.value = true
   error.value = ''
@@ -551,8 +568,9 @@ async function advanceHistory(processedId, ids) {
   }
 }
 
+// 3. 차량 실행
 async function runVehicle(item, playback = null) {
-  if (busy.value || !canProcessVehicle(item) || !props.sceneReady) return
+  if (props.demoVoyage || busy.value || !canProcessVehicle(item) || !props.sceneReady) return
   const id = props.voyageId
   const stop = props.stopId
   const nextIds = nextHistoryIds(item.id, item.action)
@@ -577,8 +595,10 @@ async function runVehicle(item, playback = null) {
         keys.delete(operationKey)
         notice.value = `차량 ${item.id} · ${item.action === 'load' ? '승선 완료' : '하선 완료'}`
       },
-      onPlaybackError() {
-        error.value = '차량 처리는 완료됐지만 애니메이션을 재생하지 못했습니다.'
+      onPlaybackError(playbackError) {
+        error.value = playbackError?.message === 'PLAYBACK_UNAVAILABLE'
+          ? '서버 차량 처리는 완료됐지만 물리 램프 경로 proof가 없어 애니메이션을 생략했습니다.'
+          : '서버 차량 처리는 완료됐지만 검증 경로 애니메이션 재생 중 오류가 발생했습니다.'
       },
       refresh: async () => {
         refreshed = await finishUpdate(id, null, true)
@@ -669,6 +689,7 @@ async function showVehicleHistory(vehicle, page = 0) {
   }
 }
 
+// 4. 차량 이력 닫기
 function closeVehicleHistory() {
   historyRequest++
   historyVehicle.value = null
@@ -753,11 +774,14 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    v-if="voyageId"
     class="admin-panel vessel-detail-section operations-layout"
-    aria-label="실제 운항 처리"
+    aria-label="운항 상태 및 배치 순서"
   >
-    <h2>실제 운항 처리</h2>
+    <h2>운항 상태 및 배치 순서</h2>
+    <p v-if="progress && sceneReady" role="status">항차 상태 · {{ progress.status }}
+      <template v-if="progress.currentStop"> · 현재 기항지 {{ stopName(progress.currentStop.id) }}</template>
+      <template v-if="selectedStop"> · 선택 기항지 {{ selectedStop.portName }} ({{ selectedStop.status }})</template>
+    </p>
 
     <nav v-if="workflow" class="operation-steps" aria-label="현재 기항지 운항 단계">
       <ol>
@@ -785,7 +809,20 @@ onBeforeUnmount(() => {
       <p role="status"><strong>다음 작업</strong> · {{ displayedWorkflow.hint }}</p>
     </nav>
 
-    <div class="operations-columns">
+    <div v-if="demoVoyage" class="workflow-note">
+      <p>시연 항차 · 실제 운항과 승하선 상태는 변경할 수 없습니다. 램프와 경로는 아래 시연 제어에서 확인하세요.</p>
+      <div class="admin-row-actions" aria-label="시연 항차 배치 및 운항 제어">
+        <button type="button" class="admin-action" disabled title="시연 배치 생성은 전용 시연 화면에서 실행합니다.">배치 생성</button>
+        <button type="button" class="admin-action"
+          :disabled="!sceneReady || !planReady || !demoApprovalEligible || placementBusy || placementDirty
+            || !hasPlacementCoordinates || displayedWorkflow?.action !== 'approve' || plan?.status !== 'DRAFT'"
+          @click="emit('approve-plan')">시연 배치 확정</button>
+        <button type="button" class="admin-outline" disabled title="시연 항차의 실제 운항은 시작할 수 없습니다.">운항 시작</button>
+        <button type="button" class="admin-outline" disabled title="아래 시연 램프 제어를 이용하세요.">램프 개방</button>
+        <button type="button" class="admin-outline" disabled title="아래 시연 램프 제어를 이용하세요.">램프 폐쇄</button>
+      </div>
+    </div>
+    <div v-else class="operations-columns">
       <div class="operations-overview">
         <div class="panel-heading">운항 제어</div>
 
@@ -794,6 +831,9 @@ onBeforeUnmount(() => {
         </p>
         <p v-if="plan && String(plan.voyageStopId) === String(stopId)" role="status">
           현재 배치 상태 · {{ plan.status }}
+        </p>
+        <p v-if="plan?.status === 'DRAFT' && planReady && !hasPlacementCoordinates" role="status" class="workflow-note">
+          저장된 차량 좌표가 없습니다. 현장 체크인과 계근을 확인하고 배치를 다시 생성해 주세요.
         </p>
         <p v-if="placementFeedback" :role="placementFeedback.error ? 'alert' : 'status'" class="workflow-note">
           {{ placementFeedback.message }}
@@ -817,6 +857,7 @@ onBeforeUnmount(() => {
               busy
               || placementBusy
               || placementDirty
+              || !hasPlacementCoordinates
               || displayedWorkflow?.action !== 'approve'
               || plan?.status !== 'DRAFT'
             "
@@ -1027,276 +1068,4 @@ onBeforeUnmount(() => {
   <PassengerOperationsPanel v-if="currentAtStop && voyageId && stopId" :voyage-id="Number(voyageId)" :stop-id="Number(stopId)" />
 </template>
 
-<style scoped>
-.operations-layout > h2 {
-  margin: 0;
-  font-size: 20px;
-  line-height: 1.35;
-  font-weight: 700;
-}
-
-.operation-steps {
-  margin-top: 16px;
-  padding: 14px 16px;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-}
-
-.operation-steps ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.operation-steps li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 9px;
-  border: 1px solid #cbd5e1;
-  border-radius: 7px;
-  font-size: 13px;
-}
-
-.operation-steps li button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: inherit;
-  font: inherit;
-}
-
-.operation-steps li button:enabled {
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.operation-steps li button:disabled {
-  cursor: default;
-}
-
-.step-number {
-  display: grid;
-  place-items: center;
-  min-width: 21px;
-  height: 21px;
-  border-radius: 50%;
-  background: #e2e8f0;
-  color: #334155;
-  font-weight: 700;
-}
-
-.operation-steps li.done .step-number {
-  background: #d1fae5;
-  color: #065f46;
-}
-
-.operation-steps li[aria-current='step'] {
-  border-color: #2563eb;
-  color: #1d4ed8;
-  background: #dbeafe;
-  font-weight: 700;
-}
-
-.operation-steps li[aria-current='step'] .step-number {
-  background: #2563eb;
-  color: #ffffff;
-}
-
-.operation-steps p {
-  margin: 10px 0 0;
-  font-size: 14px;
-}
-
-.operations-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  margin-top: 16px;
-  padding-top: 18px;
-  border-top: 1px solid #cbd5e1;
-  font-size: 15px;
-  line-height: 1.55;
-}
-
-.operations-columns :is(p, ul) {
-  margin-block: 0;
-}
-
-.operations-columns :is(strong, summary) {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.operations-columns .admin-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.operations-columns :is(.admin-action, .admin-outline) {
-  min-height: 40px;
-  padding: 8px 14px;
-  font-size: 14px;
-  line-height: 1.3;
-}
-
-.operations-columns .next-operation:not(:disabled) {
-  outline: 2px solid #3b82f6;
-  outline-offset: 2px;
-  animation: next-operation-pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes next-operation-pulse {
-  50% { box-shadow: 0 0 0 5px #3b82f633; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .operations-columns .next-operation:not(:disabled) { animation: none; }
-}
-
-.operations-overview {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  padding-right: 24px;
-  min-width: 0;
-}
-
-.operations-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  border-left: 1px solid #cbd5e1;
-  padding-left: 24px;
-  min-width: 0;
-}
-
-.panel-heading {
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.55;
-}
-
-.workflow-note {
-  font-size: 15px;
-}
-
-.call-controls {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 12px 0;
-}
-
-.stop-flow-summary {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  padding: 0;
-}
-
-.stop-flow-summary p {
-  margin: 0;
-  font-size: 0.9rem;
-}
-
-.vehicle-counts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.vehicle-counts > div {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-}
-
-.vehicle-counts span {
-  font-size: 13px;
-}
-
-.vehicle-counts b {
-  font-size: 18px;
-}
-
-.onboard-details {
-  margin: 0;
-  border-top: 1px solid #cbd5e1;
-  padding-top: 12px;
-}
-
-.onboard-details ul {
-  padding: 0;
-  margin: 8px 0;
-  list-style: none;
-}
-
-.onboard-details li {
-  margin: 0;
-  padding: 6px 0;
-  border-bottom: 1px solid #dbe3ed;
-}
-
-.onboard-details .admin-row-actions {
-  margin-top: 10px;
-}
-
-.onboard-details .history-content {
-  width: 100%;
-  min-height: 76px;
-}
-
-.onboard-details .call-controls ul {
-  max-height: 110px;
-  overflow-y: auto;
-}
-
-.vehicle-history-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.vehicle-history-row span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.operations-columns .vehicle-history-row .admin-outline,
-.operations-columns .vehicle-pagination .admin-outline {
-  min-height: 30px;
-  padding: 4px 9px;
-  flex-shrink: 0;
-}
-
-@media (max-width: 800px) {
-  .operations-columns { grid-template-columns: minmax(0, 1fr); }
-  .operations-overview { padding-right: 0; }
-  .operations-actions {
-    border-left: 0;
-    border-top: 1px solid #cbd5e1;
-    padding: 16px 0 0;
-    margin-top: 12px;
-  }
-}
-
-@media (max-width: 480px) {
-  .vehicle-counts { grid-template-columns: 1fr; }
-}
-
-</style>
+<style scoped src="../../styles/pages/admin/voyage-operations-panel.css"></style>

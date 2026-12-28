@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · UiDropdown
 import { ref } from 'vue'
 defineProps({
   label: { type: String, default: '' },

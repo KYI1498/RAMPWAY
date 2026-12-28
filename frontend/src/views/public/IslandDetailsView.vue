@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · IslandDetailsView
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'

@@ -13,4 +13,6 @@ public final class BoardingCallDto {
     public record Alert(long stopId, Call current) {}
     public record Decision(Call call, long planId, long operator) {}
     public record Result(String status, Long placementJobId) {}
+    public record Update(long stopId, long vehicleId, String plateNumber, String status,
+                         Long placementJobId, Long placementPlanId, Instant occurredAt) {}
 }

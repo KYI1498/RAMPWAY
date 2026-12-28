@@ -10,6 +10,7 @@ import com.project.rampway.voyages.dto.VoyageDtos.AvailabilityRequest;
 import com.project.rampway.voyages.repository.VoyageStopRepository;
 import java.time.Instant;
 import java.util.UUID;
+import com.project.rampway.reservations.dto.ReservationDtos;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -40,13 +41,8 @@ public class CustomerPlacementPreviewService {
         this.placement = placement; this.engine = engine; this.plans = plans; this.json = json;
     }
 
-    public record Request(Long voyageId, Long boardingStopId, Long alightingStopId, Long vehicleModelId,
-            Integer passengers, String plateNumber, Long savedVehicleId, String kind,
-            Long reservationId, UUID requestId, String inputFingerprint) {}
-    public record Result(boolean available, String previewId) {}
-
     @Transactional
-    public Result preview(SessionPrincipal actor, Request body) {
+    public ReservationDtos.PlacementPreview preview(SessionPrincipal actor, ReservationDtos.PlacementPreviewRequest body) {
         Long modelId = body.vehicleModelId();
         String plate = body.plateNumber();
         Long saved = body.savedVehicleId();
@@ -57,8 +53,11 @@ public class CustomerPlacementPreviewService {
             if (body.reservationId() == null) throw PlacementPreviewVerifier.invalid();
             var reservation = reservations.findAuthorized(actor, body.reservationId(), false);
             var rows = vehicles.findByReservationIdOrderByIdAsc(reservation.getId());
-            if (rows.size() != 1) throw PlacementPreviewVerifier.invalid();
-            var old = rows.getFirst();
+            var pendingTarget = reservation.getChangeDetails() == null ? null : reservation.getChangeDetails().path("vehicleReplacementPreview");
+            var old = "REPLACEMENT".equals(body.kind()) && pendingTarget != null
+                    ? rows.stream().filter(row -> row.getId() == pendingTarget.path("replacementVehicleId").asLong()).findFirst().orElseThrow(PlacementPreviewVerifier::invalid)
+                    : (rows.size() == 1 ? rows.getFirst() : null);
+            if (old == null) throw PlacementPreviewVerifier.invalid();
             if ("REPLACEMENT".equals(body.kind())) {
                 var pending = reservation.getChangeDetails() == null ? null :
                         reservation.getChangeDetails().path("vehicleReplacementPreview");
@@ -86,7 +85,7 @@ public class CustomerPlacementPreviewService {
         var context = "SCHEDULE".equals(body.kind()) ? policy.inspectForSchedule(actor, request, capacity)
                 : policy.inspect(actor, request, capacity, replaced);
         if (!capacity.available() || context == null || context.allowedSpacePools().isEmpty()
-                || context.inputFingerprint() == null) return new Result(false, null);
+                || context.inputFingerprint() == null) return new ReservationDtos.PlacementPreview(false, null);
         if (!context.inputFingerprint().equals(body.inputFingerprint())) throw PlacementPreviewVerifier.invalid();
         var model = models.findById(modelId).orElseThrow(PlacementPreviewVerifier::invalid);
         var exit = stops.findById(body.alightingStopId()).orElseThrow(PlacementPreviewVerifier::invalid);
@@ -98,11 +97,9 @@ public class CustomerPlacementPreviewService {
             if (replaced == null || row.path("id").asLong() != replaced) rows.add(row.deepCopy());
         }
         long proposed = Math.addExact(maxId, 1);
-        var candidate = rows.addObject().put("id", proposed).put("vehicleModelId", modelId)
-                .put("lengthMm", model.getLengthMm()).put("widthMm", model.getWidthMm())
-                .put("heightMm", model.getHeightMm()).put("weightKg", model.getMaxWeightKg())
-                .put("status", "RESERVED").put("boardingStopOrder", input.path("currentStopOrder").asInt())
-                .put("alightingStopOrder", exit.getStopOrder());
+        var candidate = PlacementService.appendPreviewVehicle(rows, proposed, modelId,
+                com.project.rampway.reservations.entity.ReservationVehicle.Specifications.forBooking(model),
+                input.path("currentStopOrder").asInt(), exit.getStopOrder());
         input.set("vehicles", rows);
         placement.attachPreviewContract(input);
         for (String pool : context.allowedSpacePools()) {
@@ -133,8 +130,8 @@ public class CustomerPlacementPreviewService {
                     .put("expiresAt", Instant.now().plusSeconds(600).toString());
             verdict.set("candidate", selected);
             plans.saveValidation(plan, verdict);
-            return new Result(true, previewId);
+            return new ReservationDtos.PlacementPreview(true, previewId);
         }
-        return new Result(false, null);
+        return new ReservationDtos.PlacementPreview(false, null);
     }
 }

@@ -20,6 +20,17 @@ import java.util.Optional;
 public class PlacementJobService {
     private final PlacementJobRepository jobs;
     private final JpaJson json;
+    // 실패 상세를 작업의 JSONB 컬럼에 저장한다.
+    public void rememberFailure(long id, java.util.Map<String, Object> details) {
+        if (details.isEmpty()) return;
+        var job = jobs.findByIdForUpdate(id).orElseThrow();
+        if ("RUNNING".equals(job.getStatus())) job.setErrorDetails(json.persist(json.view(details)));
+    }
+
+    public JsonNode failureDetails(long id) {
+        var details = jobs.findById(id).orElseThrow().getErrorDetails();
+        return details == null ? null : json.view(details);
+    }
 
     public PlacementJobService(PlacementJobRepository jobs, JpaJson json) {
         this.jobs = jobs;
@@ -52,6 +63,15 @@ public class PlacementJobService {
     // 비동기 작업의 입력 스냅샷을 QUEUED로 저장한다.
     public long insertQueued(long stop, long voyage, long actor, JsonNode input, String mode) {
         return insert(stop, voyage, actor, input, mode, false);
+    }
+
+    // 동기 요청도 같은 기항지의 활성 작업으로 등록한다.
+    public long insertRunning(long stop, long voyage, long actor, JsonNode input, String mode) {
+        long id = insert(stop, voyage, actor, input, mode, false);
+        var job = jobs.findByIdForUpdate(id).orElseThrow();
+        job.setStatus("RUNNING");
+        job.setStartedAt(Instant.now().truncatedTo(MICROS));
+        return id;
     }
 
     // 작업을 잠가 대기·진행 상태에서만 취소를 허용한다.
@@ -115,6 +135,12 @@ public class PlacementJobService {
     // 작업 권한 검사용 기항지 ID를 읽는다.
     public Optional<Long> findStopId(long id) {
         return jobs.findById(id).map(PlacementJob::getVoyageStopId);
+    }
+
+    public Optional<Long> findActiveForStop(long stop) {
+        return jobs.findFirstByVoyageStopIdAndStatusInAndExecutionModeInOrderByRequestedAtDescIdDesc(
+                stop, java.util.List.of("QUEUED", "RUNNING"),
+                java.util.List.of("FINAL", "REARRANGEMENT")).map(PlacementJob::getId);
     }
 
     // 관리자 작업 상태 응답용 정보를 조회한다.

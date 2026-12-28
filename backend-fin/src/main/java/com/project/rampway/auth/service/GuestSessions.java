@@ -69,8 +69,29 @@ public class GuestSessions {
     public AuthDtos.ChallengeResponse start(AuthDtos.ChallengeRequest request) {
         String email = request.email().strip().toLowerCase(Locale.ROOT);
         String number = request.reservationNumber();
+        String plate = request.plateNumber();
         Long reservationId = null;
         if (request.purpose() == AuthDtos.Purpose.MANAGE) {
+            if (plate != null && !plate.isBlank()) {
+                if (number != null && !number.isBlank()) throw invalidRequest();
+                // 번호판과 이메일이 모두 일치하는 비회원 예약에만 인증을 발송한다.
+                // 같은 차량의 예약이 여러 건이면 출항일로 범위를 좁힐 수 있다.
+                var matches = jdbc.queryForList("""
+                        select distinct coalesce(r.round_trip_root_id, r.id)
+                        from public.reservations r
+                        join public.reservation_vehicles rv on rv.reservation_id = r.id
+                        join public.voyages v on v.id = r.voyage_id
+                        where r.booker_type = 'GUEST' and lower(trim(r.booker_email)) = ?
+                          and upper(regexp_replace(rv.plate_number, '[[:space:]-]', '', 'g')) =
+                              upper(regexp_replace(?, '[[:space:]-]', '', 'g'))
+                          and (cast(? as date) is null or v.operation_date = cast(? as date))
+                        limit 2
+                        """, Long.class, email, plate.strip(), request.operationDate(), request.operationDate());
+                if (matches.size() != 1) {
+                    return new AuthDtos.ChallengeResponse(UUID.randomUUID(), Instant.now().plus(CODE_TTL));
+                }
+                return deliver(request.purpose().name(), email, matches.get(0));
+            }
             if (number == null || number.isBlank()) {
                 throw invalidRequest();
             }
@@ -86,7 +107,8 @@ public class GuestSessions {
                 // 존재하지 않는 예약도 동일 상태와 형식으로 응답한다.
                 return new AuthDtos.ChallengeResponse(UUID.randomUUID(), Instant.now().plus(CODE_TTL));
             }
-        } else if (number != null && !number.isBlank()) {
+        } else if ((number != null && !number.isBlank()) || (plate != null && !plate.isBlank())
+                || request.operationDate() != null) {
             throw invalidRequest();
         }
         return deliver(request.purpose().name(), email, reservationId);

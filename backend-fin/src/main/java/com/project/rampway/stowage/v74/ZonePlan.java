@@ -59,6 +59,19 @@ public final class ZonePlan {
     public static Car car(Grid grid,Vehicle v,double x,double z,int original) {
         return new Car(v,x,z,original,grid.occupy(v,x,z));
     }
+    /** Physical-coordinate placement for DYNAMIC lane policy; path and clearance proofs remain mandatory. */
+    public static Car dynamicCar(Grid grid,Vehicle v,double x,double z) {
+        double lo=z-v.length()/2d,hi=z+v.length()/2d;
+        var occupied=new ArrayList<Segment>();
+        for(var lanes:List.of(grid.bow(),grid.stern()))if(!lanes.isEmpty()) {
+            double start=lanes.getFirst().start(),end=lanes.getFirst().end();
+            if(lo<end && hi>start)
+                occupied.add(new Segment("DYNAMIC:"+v.id()+":"+lanes.getFirst().zone(),
+                        lanes.getFirst().zone(),x,v.width(),start,end));
+        }
+        if(occupied.isEmpty())throw new IllegalArgumentException("OUTSIDE_DYNAMIC_DECK");
+        return new Car(v,x,z,-1,occupied);
+    }
     public record Frame(Grid grid,List<Car> cars) {
         public Frame {cars=List.copyOf(cars);}
         public TreeSet<Long> ids(){var r=new TreeSet<Long>();for(var a:cars)r.add(a.v.id());return r;}

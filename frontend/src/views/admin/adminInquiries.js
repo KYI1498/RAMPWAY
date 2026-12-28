@@ -1,3 +1,4 @@
+// 1. 화면 · adminInquiries
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { adminRequest, adminError, dateLabel } from '../../services/adminData'

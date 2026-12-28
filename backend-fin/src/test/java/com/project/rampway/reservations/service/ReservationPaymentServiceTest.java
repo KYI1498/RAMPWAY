@@ -28,7 +28,7 @@ class ReservationPaymentServiceTest {
     // 일반적인 결제 대기 예약을 준비한다.
     @BeforeEach
     void prepareReservation() {
-        when(reservations.findAuthorized(actor, 42L, true)).thenReturn(reservation);
+        when(reservations.findForPayment(actor, 42L, true)).thenReturn(reservation);
         when(reservation.getId()).thenReturn(42L);
         when(reservation.getRoundTripRootId()).thenReturn(null);
         when(reservation.getStatus()).thenReturn("PENDING");
@@ -122,7 +122,7 @@ class ReservationPaymentServiceTest {
     @Test
     void checksOwnershipBeforePaymentLookup() {
         var guest = new SessionPrincipal(null, 1L, Role.GUEST, "MANAGE", "guest@example.com", 41L);
-        when(reservations.findAuthorized(guest, 42L, true)).thenThrow(ApiException.forbidden());
+        when(reservations.findForPayment(guest, 42L, true)).thenThrow(ApiException.forbidden());
 
         assertEquals(403, assertThrows(ApiException.class,
                 () -> service.start(guest, 42L, null, "key")).getStatus().value());

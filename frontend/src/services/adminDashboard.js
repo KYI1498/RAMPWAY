@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · adminDashboard
 import { http } from './http'
 import { useAdminAuthStore } from '../stores/adminAuth'
 

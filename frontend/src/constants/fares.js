@@ -1,3 +1,4 @@
+// 1. 공통 상수 · fares
 // Fare amounts approved for RampWay from the project's Notion fare tables.
 // Column order: general empty, general loaded, resident empty, resident loaded.
 export const VEHICLE_CLASSES = [

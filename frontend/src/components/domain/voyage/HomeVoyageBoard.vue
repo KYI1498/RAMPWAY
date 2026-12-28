@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · HomeVoyageBoard
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiTable from '../../ui/UiTable.vue'
@@ -32,6 +33,7 @@ function formatTime(value) {
   }).format(new Date(value))
 }
 
+// 2. 승선 불러오기
 async function loadBoard() {
   requestController?.abort()
   const current = requestController = new AbortController()
@@ -77,7 +79,12 @@ onBeforeUnmount(() => {
 
 <template>
   <article class="info-panel home-voyage-board" aria-live="polite">
-    <header><h2>{{ t('homeVoyageBoard.title') }}</h2></header>
+    <header>
+      <h2>{{ t('guidance.title') }}</h2>
+      <RouterLink :to="{ name: 'display-select' }">
+        {{ t('guidance.detail') }} <span aria-hidden="true">›</span>
+      </RouterLink>
+    </header>
     <p class="home-voyage-note"><time :datetime="displayedDate">{{ displayedDate }}</time></p>
     <p v-if="loading && !rows.length">{{ t('supportPages.loading') }}</p>
     <p v-else-if="error" role="alert">{{ t('homeVoyageBoard.loadError') }}</p>

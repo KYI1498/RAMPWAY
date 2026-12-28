@@ -117,8 +117,12 @@ public class AdminDashboardService {
     }
 
     // 담당 선박의 날짜별 운항·정원·대기·선적 현황과 다음 출항을 조회한다.
-    public VesselSummary vesselSummary(long actor, LocalDate date, int page, int size) {
+    public VesselSummary vesselSummary(long actor, LocalDate date, int page, int size, String mode) {
         if (scopes.role(actor) != AdminRole.VESSEL_MANAGER) throw forbidden();
+        if (!List.of("OPERATIONAL", "DEMO").contains(mode)) {
+            throw new com.project.rampway.common.exception.AdminRequestException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "INVALID_VOYAGE_MODE", "조회 모드를 확인해 주세요.");
+        }
         var today = LocalDate.now(KOREA);
         var day = date == null ? today : date;
         org.springframework.data.jpa.domain.Specification<com.project.rampway.voyages.entity.Voyage> assigned = (v, q, cb) -> {
@@ -127,7 +131,9 @@ public class AdminDashboardService {
             sub.select(a.get("vesselId")).where(cb.equal(a.get("memberId"), actor), cb.isNull(a.get("endedAt")));
             return v.get("vesselId").in(sub);
         };
-        var selected = voyages.findAll(assigned.and((v, q, cb) -> cb.equal(v.get("operationDate"), day)),
+        // 담당 선박 범위 안에서만 운영·시연 항차를 분리해 페이지를 계산한다.
+        var modeFilter = com.project.rampway.voyages.service.DemoVoyageGuard.adminMode(mode);
+        var selected = voyages.findAll(assigned.and(modeFilter).and((v, q, cb) -> cb.equal(v.get("operationDate"), day)),
                 org.springframework.data.domain.PageRequest.of(page, size,
                         org.springframework.data.domain.Sort.by("scheduledDepartureAt", "id")));
         var ids = selected.getContent().stream().map(v -> v.getId()).toList();

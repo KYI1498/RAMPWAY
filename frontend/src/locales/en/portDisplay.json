@@ -1,0 +1,27 @@
+{
+  "portDisplay": {
+    "title": "Sailing information",
+    "arrival": "Scheduled arrival",
+    "next": "Next scheduled port",
+    "nextArrival": "Scheduled arrival at next port",
+    "calls": "Vehicle boarding calls",
+    "openCallBoard": "Open boarding display",
+    "currentCall": "Current call",
+    "nextCall": "Next call",
+    "noNextCall": "Waiting for next call",
+    "boardNow": "Please board now",
+    "voiceOn": "Enable voice",
+    "voiceOff": "Disable voice",
+    "notLinked": "Boarding calls not connected",
+    "fullscreen": "Full screen",
+    "fullscreenError": "Full screen unavailable.",
+    "status": {
+      "SCHEDULED": "Scheduled",
+      "BOARDING": "Boarding",
+      "SAILING": "Sailing",
+      "CANCELLED": "Cancelled",
+      "COMPLETED": "Completed",
+      "UNKNOWN": "Status unavailable"
+    }
+  }
+}

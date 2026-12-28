@@ -16,7 +16,7 @@ public final class VehicleDtos {
     public record Model(Long id, String manufacturer, String modelName, Integer modelYear,
                         String trimName, String vehicleType, Integer lengthMm, Integer widthMm,
                         Integer heightMm, BigDecimal curbWeightKg, BigDecimal maxWeightKg,
-                        Integer seatCount, String fareClassCode) {}
+                        Integer seatCount, String fareClassCode, String visualModelKey) {}
 
     // 마이페이지 차량 응답에는 DB 소유자 식별자를 넣지 않는다.
     public record SavedVehicle(Long id, String plateNumber, Long vehicleModelId, String vehicleType,
@@ -38,6 +38,15 @@ public final class VehicleDtos {
         // 확인할 수 없는 번호판은 미매칭을 정상 응답으로 처리한다.
         public static LookupResult unmatched() {
             return new LookupResult(false, null, null, null);
+        }
+    }
+    // 관리자 예약 조회는 차량 마스터와 모델의 실제 값을 반환한다. 운임·중량 누락은 조회 실패와 구분한다.
+    public record AdminBookingVehicle(boolean matched, Long vehicleId, String plateNumber,
+                                      Long vehicleModelId, String modelName, String vehicleType,
+                                      Integer lengthMm, Integer widthMm, Integer heightMm,
+                                      BigDecimal curbWeightKg, BigDecimal maxWeightKg, String fareClassCode) {
+        public static AdminBookingVehicle unmatched() {
+            return new AdminBookingVehicle(false, null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 }

@@ -1,3 +1,4 @@
+/* 1. booking 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트, 입력과 접근성 */
 .booking-page {
   padding-block: 32px 56px;
   background: rgb(var(--v-theme-background));
@@ -235,6 +236,167 @@
   justify-self: center;
 }
 
+.booking-lookup-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-lookup-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 18px;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-surface));
+}
+
+.booking-lookup-item-info {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.booking-lookup-item-info strong {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.booking-lookup-item-info > span {
+  color: rgb(var(--v-theme-muted));
+  font-size: 0.95rem;
+}
+
+.booking-lookup-item-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.booking-status-tag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.booking-status-tag--success {
+  color: #17613d;
+  background: #dcefe4;
+}
+
+.booking-status-tag--pending {
+  color: #795000;
+  background: #fff0cb;
+}
+
+.booking-status-tag--cancelled {
+  color: #9b3030;
+  background: #fbe2e2;
+}
+
+.booking-status-tag--neutral {
+  color: rgb(var(--v-theme-ink));
+  background: rgb(var(--v-theme-background));
+}
+
+.booking-lookup-item-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 조회 목록에서는 결제와 상세 버튼을 같은 높이로 배치합니다. */
+.booking-lookup-item-actions > button {
+  width: auto;
+  min-width: 100px;
+  min-height: 44px;
+  padding: 8px 16px;
+  white-space: nowrap;
+}
+
+/* 상세 화면의 이동 링크와 작업 버튼은 내용에 맞는 크기로 표시합니다. */
+.booking-lookup-detail > .auth-outline {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.booking-lookup-detail-actions {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.booking-lookup-detail-actions > :is(button, a),
+.booking-lookup-confirm .booking-actions > button {
+  width: auto;
+  min-height: 44px;
+  padding: 8px 16px;
+  white-space: nowrap;
+}
+
+.booking-lookup-confirm .booking-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.booking-widget-dialog {
+  width: min(calc(100% - 32px), 520px);
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-ink));
+}
+
+.booking-widget-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.booking-widget-dialog h2 {
+  margin: 0 0 16px;
+  font-size: 1.25rem;
+}
+
+.booking-widget-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.booking-widget-actions > button {
+  width: auto;
+}
+
+@media (max-width: 600px) {
+  .booking-lookup-item {
+    flex-wrap: wrap;
+    padding: 14px;
+  }
+
+  .booking-lookup-item-actions {
+    margin-left: auto;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
 .booking-lookup-table .ui-table {
   min-width: 560px;
 }
@@ -293,4 +455,46 @@
 .booking-lookup-dialog-actions {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 24px;
+}
+.booking-wait-dialog {
+  width: min(calc(100% - 32px), 400px);
+  margin: auto;
+  padding: 32px 24px;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-ink));
+  text-align: center;
+}
+
+.booking-wait-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.booking-wait-dialog h2 {
+  margin: 16px 0 8px;
+  font-size: 1.15rem;
+}
+
+.booking-wait-dialog p {
+  margin: 0;
+  color: rgb(var(--v-theme-muted));
+}
+
+.booking-wait-spinner {
+  display: inline-block;
+  width: 36px;
+  height: 36px;
+  border: 3px solid rgb(var(--v-theme-border));
+  border-top-color: rgb(var(--v-theme-primary));
+  border-radius: 50%;
+  animation: booking-wait-spin 0.8s linear infinite;
+}
+
+@keyframes booking-wait-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .booking-wait-spinner { animation: none; }
 }

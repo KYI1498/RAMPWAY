@@ -8,6 +8,11 @@ final class ManualPlacementValidation {
     private ManualPlacementValidation() {}
 
     static String validate(long deckId, double maxKg, List<StowageEngine.Vehicle> manifest, JsonNode rows) {
+        return validate(deckId, maxKg, manifest, rows, null);
+    }
+
+    static String validate(long deckId, double maxKg, List<StowageEngine.Vehicle> manifest, JsonNode rows,
+                           List<FreeSpaceAccess.Proof> trace) {
         try {
             var expected = new HashMap<Long, StowageEngine.Vehicle>();
             for (var v : manifest) if (v.board() == 0) expected.put(v.id(), v);
@@ -49,6 +54,7 @@ final class ManualPlacementValidation {
                 var proof = FreeSpaceAccess.plan(0, sequence, true, car, gate, active, 5000, 30000).proof();
                 if (proof == null) return "BOARDING_PATH_UNVERIFIED:" + car.v().id();
                 FreeSpaceVerifier.verify(proof, 0, sequence++, true, car, gate, active);
+                if (trace != null) trace.add(proof);
                 active.add(car);
             }
             var unloading = new ArrayList<>(active);
@@ -61,6 +67,7 @@ final class ManualPlacementValidation {
                         active, 5000, 30000).proof();
                 if (proof == null) return "UNLOADING_PATH_UNVERIFIED:" + car.v().id();
                 FreeSpaceVerifier.verify(proof, car.v().exit(), sequence++, false, car, gate, active);
+                if (trace != null) trace.add(proof);
                 active.remove(car);
             }
             return null;

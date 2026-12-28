@@ -1,3 +1,4 @@
+// 1. 재사용 상태 로직 · usePagination
 import { onBeforeUnmount, ref } from 'vue'
 
 export function usePagination(fetchPage, initialSize = 10) {

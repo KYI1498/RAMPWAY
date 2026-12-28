@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · VoyageTimetableView
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiTable from '../../components/ui/UiTable.vue'

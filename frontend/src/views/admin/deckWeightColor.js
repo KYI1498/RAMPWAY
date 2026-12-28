@@ -1,3 +1,4 @@
+// 1. 화면 · deckWeightColor
 import { scaleThreshold } from 'd3-scale';
 import { resolveVehicleWeight } from './vehicleWeightColor.js';
 

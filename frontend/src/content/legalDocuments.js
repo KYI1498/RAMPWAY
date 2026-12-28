@@ -1,3 +1,4 @@
+// 1. 콘텐츠 데이터 · legalDocuments
 // 법령을 참고한 검토용 초안입니다. 운영 주체의 승인 전에는 게시 버전과 시행일을 지정하지 않습니다.
 export const legalDocuments = {
   approved: false,

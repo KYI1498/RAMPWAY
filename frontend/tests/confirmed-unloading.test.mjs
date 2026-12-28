@@ -36,3 +36,15 @@ test('재생 실패에도 성공한 서버 상태를 재조회한다', async () 
   })
   assert.deepEqual(events, ['confirmed', 'cancel', 'error', 'refresh'])
 })
+
+test('경로 proof가 없어 재생을 건너뛰어도 가상 완료 처리 없이 실제 상태를 재조회한다', async () => {
+  const events = []
+  await runConfirmedVehicleOperation({
+    request: async () => events.push('request'),
+    held: { complete: async () => false, cancel: () => events.push('cancel') },
+    onConfirmed: () => events.push('confirmed'),
+    onPlaybackError: error => events.push(`playback:${error.message}`),
+    refresh: async () => events.push('refresh'),
+  })
+  assert.deepEqual(events, ['request', 'confirmed', 'playback:PLAYBACK_UNAVAILABLE', 'refresh'])
+})

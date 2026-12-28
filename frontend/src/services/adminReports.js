@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · adminReports
 import { adminRequest } from './adminData'
 
 // 보고서별 CSV 열과 화면 제목을 같은 계약으로 관리한다.

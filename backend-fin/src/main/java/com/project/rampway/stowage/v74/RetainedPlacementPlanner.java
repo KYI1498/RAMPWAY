@@ -77,6 +77,11 @@ final class RetainedPlacementPlanner {
         return live.stream().filter(o -> o.v().id() != v.id()).allMatch(o -> ZoneReplay.gap(c, o) >= 600);
     }
     private boolean path(Car c, Collection<Car> live, boolean entering, int sequence) {
+        return path(c, live, entering, sequence, null);
+    }
+
+    private boolean path(Car c, Collection<Car> live, boolean entering, int sequence,
+                         List<FreeSpaceAccess.Proof> trace) {
         var search = FreeSpaceAccess.plan(stop, sequence, entering, c, gate, live, 5000, 30000);
         var proof = search.proof();
         if (proof == null) {
@@ -84,6 +89,7 @@ final class RetainedPlacementPlanner {
             return false;
         }
         FreeSpaceVerifier.verify(proof, stop, sequence, entering, c, gate, live);
+        if (trace != null) trace.add(proof);
         return true;
     }
     private double score(Collection<Car> cars) {
@@ -170,13 +176,15 @@ final class RetainedPlacementPlanner {
         for(var option:options)if(selected.size()<limit)selected.add(option);
         return List.copyOf(selected);
     }
-    private boolean unloadable(List<Car> cars) {
+    private boolean unloadable(List<Car> cars) { return unloadable(cars, null); }
+
+    private boolean unloadable(List<Car> cars, List<FreeSpaceAccess.Proof> trace) {
         var live = new ArrayList<>(cars);
         var stops=new TreeSet<Integer>();
         for(var c:cars)stops.add(overdue.contains(c.v().id())?stop:c.v().exit());
         for(int visit:stops) {
             var off=live.stream().filter(c->(overdue.contains(c.v().id())?stop:c.v().exit())==visit).toList();
-            if(!unloadAt(visit,live,off,null))return false;
+            if(!unloadAt(visit,live,off,trace))return false;
         }
         return true;
     }
@@ -339,7 +347,9 @@ final class RetainedPlacementPlanner {
         }
         return rows;
     }
-    String validate(JsonNode rows) {
+    String validate(JsonNode rows) { return validate(rows, null); }
+
+    String validate(JsonNode rows, List<FreeSpaceAccess.Proof> trace) {
         try {
             if (!rows.isArray() || rows.size() != manifest.size()) return "INCOMPLETE_VEHICLE_SET";
             var byId = new HashMap<Long, Vehicle>(); manifest.forEach(v -> byId.put(v.id(), v));
@@ -364,14 +374,15 @@ final class RetainedPlacementPlanner {
             }
             var live = new ArrayList<>(fixed.values());
             if (!live.stream().allMatch(c -> geometry(c, live))) return "INVALID_FIXED_STATE";
-            if(!dischargeCurrent(live))return "UNLOADING_PATH_UNVERIFIED";
-            int sequence = 0;
+            var due = live.stream().filter(c -> overdue.contains(c.v().id())).toList();
+            if (!unloadAt(stop, live, due, trace)) return "UNLOADING_PATH_UNVERIFIED";
+            int sequence = trace == null ? 0 : trace.size();
             for (var c : ordered.values()) {
-                if (!geometry(c, live) || !path(c, live, true, sequence++)) return "BOARDING_PATH_OR_GEOMETRY";
+                if (!geometry(c, live) || !path(c, live, true, sequence++, trace)) return "BOARDING_PATH_OR_GEOMETRY";
                 live.add(c);
             }
             if (!capacity(live)) return "WEIGHT_OR_GROUP";
-            return unloadable(live) ? null : "UNLOADING_PATH_UNVERIFIED";
+            return unloadable(live, trace) ? null : "UNLOADING_PATH_UNVERIFIED";
         } catch (IllegalArgumentException | IllegalStateException ex) { return "RETAINED_VALIDATION_FAILED"; }
     }
 }

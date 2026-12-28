@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · InquiryHistory
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PaginationBar from '../../ui/PaginationBar.vue'
@@ -37,6 +38,7 @@ watch(selected, async (id, _, onCleanup) => {
   }
 })
 
+// 2. 페이지 변경
 function changePage(next) {
   selected.value = null
   return pager.changePage(next, { status: status.value || undefined })

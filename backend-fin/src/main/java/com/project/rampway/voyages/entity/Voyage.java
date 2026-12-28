@@ -30,6 +30,12 @@ public class Voyage {
         return voyageNumber != null && voyageNumber.startsWith("TEST-V74-DAILY-");
     }
 
+    // 시연 운항은 관리자에게만 노출하고 고객 검색·예약에서는 제외한다.
+    public boolean isCustomerHidden() {
+        return isAdminTestVoyage() || "STERN_40_DEMO".equals(statusReason)
+                || "에스트래픽호-20261230-0750".equals(voyageNumber);
+    }
+
     // id 컬럼에 매핑한다.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -61,12 +67,17 @@ public class Voyage {
     @Column(name = "online_booking_closes_at")
     private Instant onlineBookingClosesAt;
 
-    // 이전 항차에도 첫 출항일 한국 시각 00시 정책을 적용한다.
+    // 명시된 마감을 유지하고 미설정 항차는 출항 전날 한국 시간 23:59에 마감한다.
     public Instant onlineBookingDeadline() {
         if (onlineBookingClosesAt != null) return onlineBookingClosesAt;
-        if (scheduledDepartureAt == null) return null;
+        return defaultOnlineBookingDeadline(scheduledDepartureAt);
+    }
+
+    public static Instant defaultOnlineBookingDeadline(Instant departure) {
+        if (departure == null) return null;
         var zone = java.time.ZoneId.of("Asia/Seoul");
-        return scheduledDepartureAt.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
+        return departure.atZone(zone).toLocalDate().minusDays(1)
+                .atTime(23, 59).atZone(zone).toInstant();
     }
 
     // scheduled_arrival_at 컬럼에 매핑한다.

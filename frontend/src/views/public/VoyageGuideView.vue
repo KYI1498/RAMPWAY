@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · VoyageGuideView
 import UiTable from '../../components/ui/UiTable.vue'
 import { sampleVoyage as voyage } from '../../constants/sample-voyage'
 
@@ -103,17 +104,4 @@ const fares = voyage.fares.map(fare => ({ ...fare, price: won.format(fare.amount
   </div>
 </template>
 
-<style scoped>
-.voyage-guide { background: rgb(var(--v-theme-surface)); }
-.voyage-guide .voyage-card { background: rgb(var(--v-theme-background)); }
-.voyage-guide :is(.voyage-panel, .voyage-timeline) { background: rgb(var(--v-theme-surface)); }
-.guide-heading { margin-block: 24px 28px; }
-.guide-heading h1 { margin: 0 0 8px; font-size: clamp(32px, 4vw, 48px); }
-.guide-heading p { margin: 0; }
-.voyage-content h2 small { margin-inline-start: 4px; font-size: 0.75em; font-weight: 500; }
-.voyage-section-nav a:hover { box-shadow: inset 0 -2px currentColor; }
-.guide-route { padding-bottom: 12px; border-bottom: 1px solid rgb(var(--v-theme-border)); }
-.guide-route svg { width: 100%; max-height: 104px; display: block; }
-.guide-route circle { fill: rgb(var(--v-theme-primary)); }
-.guide-route div { display: flex; justify-content: space-between; gap: 8px; }
-</style>
+<style scoped src="../../styles/pages/public/voyage-guide-view.css"></style>

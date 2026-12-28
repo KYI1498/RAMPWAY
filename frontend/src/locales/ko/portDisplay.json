@@ -1,0 +1,27 @@
+{
+  "portDisplay": {
+    "title": "운항 안내",
+    "arrival": "도착 예정",
+    "next": "다음 기항지",
+    "nextArrival": "다음 기항지 도착 예정",
+    "calls": "차량 승선 호출",
+    "openCallBoard": "호출 전광판 열기",
+    "currentCall": "현재 호출",
+    "nextCall": "다음 호출",
+    "noNextCall": "다음 호출 대기",
+    "boardNow": "지금 승선해 주세요",
+    "voiceOn": "음성 켜기",
+    "voiceOff": "음성 끄기",
+    "notLinked": "승선 호출 정보 미연동",
+    "fullscreen": "전체 화면",
+    "fullscreenError": "전체 화면을 사용할 수 없습니다.",
+    "status": {
+      "SCHEDULED": "출항 예정",
+      "BOARDING": "승선 중",
+      "SAILING": "운항 중",
+      "CANCELLED": "결항",
+      "COMPLETED": "운항 종료",
+      "UNKNOWN": "상태 확인 중"
+    }
+  }
+}

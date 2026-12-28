@@ -1,8 +1,9 @@
+// 1. 화면 · placementSceneLoader
 import { watch } from 'vue'
 
 // Keep the last successful scene mounted while refreshing the same stop.
 export function watchPlacementScene({
-  isLoadingPage, signedIn, stopId, selectedPlanId, selectedPlanStopId, reloadScene,
+  isLoadingPage, signedIn, stopId, selectedPlanId, selectedPlanStopId, plansLoadedStopId, reloadScene,
   liveScene, livePlanDetail, loadedSceneStopId, loadingScene,
   getScene, getPlan, onReset, onSuccess, onError,
 }) {
@@ -64,7 +65,7 @@ export function watchPlacementScene({
     }
   }
 
-  watch([isLoadingPage, signedIn, stopId, selectedPlanId, selectedPlanStopId, reloadScene], ([loading, authenticated, id], _, onCleanup) => {
+  watch([isLoadingPage, signedIn, stopId, selectedPlanId, selectedPlanStopId, plansLoadedStopId, reloadScene], ([loading, authenticated, id], _, onCleanup) => {
     onCleanup(cancelRequest)
     const requestStop = loading && authenticated && id ? String(id) : null
     if (requestStop !== lastRequestedStopId) {
@@ -75,6 +76,13 @@ export function watchPlacementScene({
       liveScene.value = null
       livePlanDetail.value = null
       loadedSceneStopId.value = null
+    }
+    // Wait until the new stop's plan list has resolved so its selected plan can
+    // be included in the first scene request instead of issuing an unplanned
+    // request that is immediately aborted when the plan list arrives.
+    if (requestStop && String(plansLoadedStopId.value) !== requestStop) {
+      loadingScene.value = true
+      return
     }
     if (requestStop && acceptedPlanId != null && String(acceptedPlanId) === String(selectedPlanId.value)
       && String(loadedSceneStopId.value) === requestStop) {

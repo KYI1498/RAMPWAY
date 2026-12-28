@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · socialAuth
 import { http } from './http'
 
 // 제공자 화면으로 이동시켜 서버가 OAuth 인증과 복귀를 처리하게 한다.

@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · NoticesView
 import { apiErrorMessage } from '../../services/http'
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, ref, watch } from 'vue'
@@ -92,6 +93,7 @@ function search() {
   return resetAndLoad(params.value)
 }
 
+// 2. 날짜 형식 변환
 function formatDate(value) {
   return formatDisplayDate(value, locale.value, { dateStyle: 'medium' })
 }

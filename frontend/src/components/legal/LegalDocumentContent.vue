@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · LegalDocumentContent
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { legalDocuments } from '../../content/legalDocuments'

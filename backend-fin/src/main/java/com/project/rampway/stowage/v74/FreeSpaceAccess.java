@@ -67,6 +67,16 @@ public final class FreeSpaceAccess {
         for(var r:blocks) {
             for(double x:new double[]{r.x0,r.x1})if(x>=min&&x<=max)xs.add(x);
             for(double z:new double[]{r.z0,r.z1})if(z>half&&z<car.z())zs.add(z);
+            // Add derived approach points before each obstacle edge. A legal lateral
+            // translation needs a longitudinal run of max(vehicle length, 2*dx); using
+            // only obstacle edges can omit that run-up waypoint from the monotone graph.
+            if(r.z0>half&&r.z0<car.z())for(double edgeX:new double[]{r.x0,r.x1}) {
+                double run=Math.max(v.length(),2*Math.abs(edgeX-car.x()));
+                double approach=r.z0-run;
+                if(approach>half&&approach<car.z())zs.add(approach);
+            }
+            double after=r.z1+v.length();
+            if(after>half&&after<car.z())zs.add(after);
         }
         // Direct aligned path is a fast common case.
         double aligned=Math.max(min,Math.min(max,car.x()));var entry=new Point(aligned,-half);var inside=new Point(aligned,half);var target=new Point(car.x(),car.z());

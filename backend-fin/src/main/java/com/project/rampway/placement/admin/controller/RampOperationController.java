@@ -21,22 +21,43 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/voyage-stops/{stop}/ramp")
 public class RampOperationController {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RampOperationController.class);
     private final VoyageStopRepository stops;
     private final PlacementPlanRepository plans;
     private final AdminScopeService scope;
     private final ReservationRepository reservations;
     private final ReservationVehicleRepository vehicles;
     private final ApplicationEventPublisher events;
+    private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
 
     public RampOperationController(VoyageStopRepository stops, PlacementPlanRepository plans,
                                    AdminScopeService scope, ReservationRepository reservations,
-                                   ReservationVehicleRepository vehicles, ApplicationEventPublisher events) {
+                                   ReservationVehicleRepository vehicles, ApplicationEventPublisher events,
+                                   com.project.rampway.voyages.service.DemoVoyageGuard modeGuard) {
         this.stops = stops;
         this.plans = plans;
         this.scope = scope;
         this.reservations = reservations;
         this.vehicles = vehicles;
         this.events = events;
+        this.modeGuard = modeGuard;
+    }
+
+    // 시연 램프 응답만 반환하며 실제 기항지 상태와 운항 이벤트는 변경하지 않는다.
+    @PostMapping("/demo/{action}")
+    @Transactional(readOnly = true)
+    public Map<String, Object> demoChange(@PathVariable long stop, @PathVariable String action, Principal actor) {
+        long member = Long.parseLong(actor.getName());
+        if (scope.role(member) != AdminRole.VESSEL_MANAGER) throw AdminScopeService.forbidden();
+        scope.requireStop(member, stop, false);
+        modeGuard.requireDemoStop(member, stop);
+        if (!action.equals("open") && !action.equals("close"))
+            throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_RAMP_ACTION", "램프 동작을 확인해 주세요.");
+        var target = stops.findById(stop).orElseThrow();
+        log.warn("시연 램프 제어: actor={}, voyageId={}, stopId={}, action={}",
+                member, target.getVoyageId(), stop, action);
+        return Map.of("rampState", action.equals("open") ? "OPEN" : "CLOSED",
+                "rampFinalized", false, "simulation", true);
     }
 
     @PostMapping("/{action}")
@@ -45,6 +66,7 @@ public class RampOperationController {
         long member = Long.parseLong(actor.getName());
         if (scope.role(member) != AdminRole.VESSEL_MANAGER) throw AdminScopeService.forbidden();
         scope.requireStop(member, stop, false);
+        modeGuard.requireOperationalStop(member, stop);
         if (!action.equals("open") && !action.equals("close"))
             throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_RAMP_ACTION", "램프 동작을 확인해 주세요.");
         var target = stops.findByIdForUpdate(stop).orElseThrow();

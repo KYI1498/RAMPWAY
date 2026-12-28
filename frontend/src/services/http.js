@@ -1,3 +1,4 @@
+// 1. HTTP 요청과 서버 오류 처리
 import axios from 'axios'
 import i18n from '../plugins/i18n'
 

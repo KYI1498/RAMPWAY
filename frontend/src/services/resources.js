@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · resources
 import { http } from './http'
 
 export async function getResources(params, { demo, signal }) {

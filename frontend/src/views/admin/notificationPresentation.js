@@ -1,3 +1,4 @@
+// 1. 화면 · notificationPresentation
 export function presentBoardingAlerts(value) {
   if (!Array.isArray(value)) return []
   return value.flatMap(alert => {
@@ -6,6 +7,7 @@ export function presentBoardingAlerts(value) {
     if (!call || !Number.isSafeInteger(stop) || stop <= 0 || !call.plateNumber) return []
     const titles = {
       ENTERED: '번호판 인식 · 승선 확인 필요',
+      REMINDER_2: '승선 3회 안내 · 현장 확인 필요',
       NO_SHOW_ALERTED: '재안내 종료 · 현장 확인 필요',
     }
     if (!titles[call.phase]) return []

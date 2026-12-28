@@ -1,3 +1,4 @@
+// 1. 항구와 운항 기준 목록 API 연결
 import { http } from './http'
 
 async function read(path, params, signal) {

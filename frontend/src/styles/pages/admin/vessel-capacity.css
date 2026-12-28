@@ -1,3 +1,4 @@
+/* 1. vessel-capacity 스타일 · 배치, 크기와 여백 */
 .vessel-capacity {
   display: grid;
   grid-template-columns: 1fr auto;

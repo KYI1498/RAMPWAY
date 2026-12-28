@@ -1,5 +1,7 @@
 {
   "bookingLookup": {
+    "departureDateOptional": "出航日期（选填）",
+    "statusLabels": {"payment": {"PENDING": "等待付款", "PAID": "付款完成", "FAILED": "付款失败", "PARTIALLY_REFUNDED": "部分退款", "REFUNDED": "退款完成", "CANCELLED": "付款取消"}, "refund": {"REQUESTED": "退款申请", "PROCESSING": "退款处理中", "COMPLETED": "退款完成", "FAILED": "退款失败", "REJECTED": "退款被拒"}},
     "title": "查询与取消预订",
     "demo": "查询与取消的开发演示",
     "member": "会员预订",

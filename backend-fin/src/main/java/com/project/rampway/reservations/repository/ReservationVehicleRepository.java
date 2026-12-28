@@ -16,6 +16,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 // reservation_vehicles 영속 데이터에 접근한다.
 public interface ReservationVehicleRepository extends JpaRepository<ReservationVehicle, Long>, JpaSpecificationExecutor<ReservationVehicle> {
+    @Query(value = """
+        select exists(select 1 from vehicle_events where reservation_vehicle_id = :vehicleId)
+            or exists(select 1 from vehicle_placements where reservation_vehicle_id = :vehicleId)
+            or exists(select 1 from unplaced_vehicles where reservation_vehicle_id = :vehicleId)
+            or exists(select 1 from passenger_events where reservation_id = :reservationId)
+        """, nativeQuery = true)
+    boolean hasOperationalHistory(Long vehicleId, Long reservationId);
+
+
     // 구간 점유 계산에 필요한 예약 차량을 한 번에 조회한다.
     List<ReservationVehicle> findByReservationIdIn(Collection<Long> reservationIds);
 

@@ -25,7 +25,7 @@ class ReservationQuoteServiceTest {
     private final VoyageStopRepository stops = mock(VoyageStopRepository.class);
     private final VehicleModelRepository models = mock(VehicleModelRepository.class);
     private final FareRepository fares = mock(FareRepository.class);
-    private final ReservationQuoteService service = new ReservationQuoteService(voyages, stops, models, fares);
+    private final ReservationQuoteService service = new ReservationQuoteService(voyages, stops, models, fares, mock(com.project.rampway.voyages.service.CustomerVoyageVisibility.class));
 
     @Test
     void pricesBothDirectionsWithServerModelAndKeepsZeroFare() {

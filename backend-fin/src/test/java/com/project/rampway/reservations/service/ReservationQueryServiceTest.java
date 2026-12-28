@@ -36,7 +36,8 @@ class ReservationQueryServiceTest {
     private final PassengerRepository passengers = mock(PassengerRepository.class);
     private final ReservationVehicleRepository vehicles = mock(ReservationVehicleRepository.class);
     private final ReservationQueryService service = new ReservationQueryService(
-            reservations, passengers, vehicles, payments, mock(RefundRepository.class), new ObjectMapper());
+            reservations, passengers, vehicles, payments, mock(RefundRepository.class), new ObjectMapper(),
+            mock(com.project.rampway.members.admin.service.AdminScopeService.class));
 
     // 인증된 주문은 가는 편과 오는 편을 반환하고 다른 주문의 관리 토큰은 거절한다.
     @Test

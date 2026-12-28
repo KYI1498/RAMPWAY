@@ -11,6 +11,7 @@ import com.project.rampway.reservations.service.ReservationCapacityService.NewLo
 import com.project.rampway.voyages.entity.VoyageStop;
 import com.project.rampway.voyages.repository.VoyageRepository;
 import com.project.rampway.voyages.repository.VoyageStopRepository;
+import com.project.rampway.voyages.service.CustomerVoyageVisibility;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -27,18 +28,21 @@ public class ReservationAvailabilityService {
     private final VoyageStopRepository stopRepository;
     private final LoadCapacityService loadCapacityService;
     private final ReservationCapacityService capacityService;
+    private final CustomerVoyageVisibility visibility;
 
     // 항차·기항지 정보와 기존 점유량 및 한도 계산 서비스를 주입받는다.
     public ReservationAvailabilityService(
             VoyageRepository voyageRepository,
             VoyageStopRepository stopRepository,
             LoadCapacityService loadCapacityService,
-            ReservationCapacityService capacityService
+            ReservationCapacityService capacityService,
+            CustomerVoyageVisibility visibility
     ) {
         this.voyageRepository = voyageRepository;
         this.stopRepository = stopRepository;
         this.loadCapacityService = loadCapacityService;
         this.capacityService = capacityService;
+        this.visibility = visibility;
     }
 
     // 서버가 확인한 신규 적재량과 선박 한도를 사용해 사전 조회 결과를 계산한다.
@@ -57,6 +61,11 @@ public class ReservationAvailabilityService {
     // 고객이 변경하는 차량의 ID는 예약 소유권을 확인한 서비스에서만 전달한다.
     public Inspection inspect(LegSelection leg, NewLoad newLoad, CapacityLimits limits, BigDecimal otherLoadKg,
                               Long replacedVehicleId) {
+        return inspect(leg, newLoad, limits, otherLoadKg, replacedVehicleId, false);
+    }
+
+    public Inspection inspect(LegSelection leg, NewLoad newLoad, CapacityLimits limits, BigDecimal otherLoadKg,
+                              Long replacedVehicleId, boolean onsite) {
         if (leg == null || !positive(leg.voyageId()) || !positive(leg.boardingStopId())
                 || !positive(leg.alightingStopId())) {
             throw invalidRoute();
@@ -64,7 +73,7 @@ public class ReservationAvailabilityService {
 
         // 취소됐거나 끝난 항차는 남은 공간이 있더라도 예약 대상으로 판단하지 않는다.
         var voyage = voyageRepository.findById(leg.voyageId())
-                .filter(row -> !row.isAdminTestVoyage())
+                .filter(row -> !visibility.isHidden(row))
                 .orElseThrow(() -> new ApiException(ErrorCode.HTTP_404, "요청한 항차를 찾을 수 없습니다."));
         if ("CANCELLED".equals(voyage.getStatus()) || "COMPLETED".equals(voyage.getStatus())) {
             return new Inspection(new CapacityCheck(false, null, FailureReason.VOYAGE_NOT_BOOKABLE), List.of());
@@ -84,7 +93,7 @@ public class ReservationAvailabilityService {
         // 공통 온라인 마감과 더 이른 기항지별 마감을 함께 확인한다.
         Instant now = Instant.now();
         Instant onlineDeadline = voyage.onlineBookingDeadline();
-        if ((onlineDeadline != null && !now.isBefore(onlineDeadline)) || boardingClosed(boarding, now)) {
+        if ((!onsite && onlineDeadline != null && !now.isBefore(onlineDeadline)) || (onsite ? onsiteBoardingClosed(boarding, now) : boardingClosed(boarding, now))) {
             return new Inspection(new CapacityCheck(false, null, FailureReason.BOARDING_CLOSED), List.of());
         }
 
@@ -94,6 +103,12 @@ public class ReservationAvailabilityService {
                 : loadCapacityService.getSegmentUsages(leg.voyageId(), boarding.getStopOrder(), alighting.getStopOrder(),
                         replacedVehicleId);
         return new Inspection(capacityService.check(segments, newLoad, limits, otherLoadKg), segments);
+    }
+
+    private boolean onsiteBoardingClosed(VoyageStop stop, Instant now) {
+        return stop.getActualDepartureAt() != null || (stop.getScheduledDepartureAt() != null && !now.isBefore(stop.getScheduledDepartureAt()))
+                || (stop.getBoardingDeadlineAt() != null && !now.isBefore(stop.getBoardingDeadlineAt()))
+                || java.util.Set.of("DEPARTED", "ARRIVED", "COMPLETED", "CANCELLED").contains(stop.getStatus());
     }
 
     // 다른 항차의 기항지를 섞어서 예약할 수 없도록 확인한다.

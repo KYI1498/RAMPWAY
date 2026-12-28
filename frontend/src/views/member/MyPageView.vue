@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · MyPageView
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -134,11 +135,13 @@ watch(selectedBooking, async (id, _, onCleanup) => {
   }
 })
 
+// 2. 차량 열기
 function openVehicle(entry) {
   vehicleForm.value = { ...entry }
   if (live.value && !modelPager.content.value.length) void modelPager.resetAndLoad()
 }
 
+// 3. 페이지 변경
 async function changePage(index) {
   selectedBooking.value = ''
   await currentPager.value.changePage(index, section.value === 'notifications' ? { unreadOnly: unreadOnly.value } : {})
@@ -191,6 +194,7 @@ function confirmEmailChange(event) {
   }, 'profileSaved')
 }
 
+// 4. 비밀번호 저장
 function savePassword(event) {
   const data = new FormData(event.currentTarget)
   if (data.get('newPassword') !== data.get('confirmation')) {
@@ -207,6 +211,7 @@ function savePassword(event) {
   })
 }
 
+// 5. 차량 저장
 function saveVehicle() {
   const entry = vehicleForm.value
   return update(async () => {
@@ -218,6 +223,7 @@ function saveVehicle() {
   }, 'profileSaved')
 }
 
+// 6. 차량 제거
 function removeVehicle(id) {
   return update(async () => {
     await deleteMyVehicle(await token(), id)
@@ -234,6 +240,7 @@ function markRead(id) {
   })
 }
 
+// 7. 예약 취소
 function cancelBooking() {
   bookingDialog.value?.close()
   if (live.value && (!liveDetail.value || liveDetail.value.roundTripRootId)) return
@@ -367,6 +374,10 @@ const buttonText = useButtonText()
                           <RouterLink v-if="liveDetail" class="auth-outline"
                             :to="{ name: 'booking-lookup', query: { reservationId: liveDetail.id } }">
                             {{ t('reservationChanges.manageMember') }}
+                          </RouterLink>
+                          <RouterLink v-if="liveDetail" class="auth-outline"
+                            :to="{ name: 'personal-boarding', params: { reservationId: liveDetail.id } }">
+                            {{ t('personalBoarding.open') }}
                           </RouterLink>
                           <button v-if="section === 'bookings' && (!live || (liveDetail && !liveDetail.roundTripRootId && ['PENDING','CONFIRMED','PARTIALLY_CANCELLED'].includes(liveDetail.reservationStatus)))" type="button" class="auth-outline" @click="bookingDialog.showModal()">
                             {{ buttonText('cancelBooking', 'mypage.cancelBooking') }}

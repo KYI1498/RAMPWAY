@@ -7,6 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class SavedPlacementRegressionTest {
+    @Test void rejectsBlockedVirtualEntryWithoutExportingAProof() {
+        var vehicles = new ArrayList<StowageEngine.Vehicle>();
+        vehicles.add(new StowageEngine.Vehicle(1, VehicleType.MEDIUM, PriorityType.GENERAL, 4000, 10000, 2000, 2000, 0, 1));
+        vehicles.add(new StowageEngine.Vehicle(2, VehicleType.MEDIUM, PriorityType.GENERAL, 4000, 1800, 2000, 2000, 0, 1));
+        var rows = new ObjectMapper().createArrayNode();
+        rows.addObject().put("reservationVehicleId", 1).put("vesselDeckId", 1)
+                .put("xMm", 6400).put("yMm", 12000).put("rotationDeg", 0).put("loadingOrder", 1);
+        rows.addObject().put("reservationVehicleId", 2).put("vesselDeckId", 1)
+                .put("xMm", 6400).put("yMm", 22000).put("rotationDeg", 0).put("loadingOrder", 2);
+        var trace = new ArrayList<FreeSpaceAccess.Proof>();
+        assertEquals("BOARDING_PATH_UNVERIFIED:2", ManualPlacementValidation.validate(1, 175277, vehicles, rows, trace));
+    }
+
     @Test void validatesStoredCoordinatesIncludingHalfMillimeters() throws Exception {
         double[][] data = {
             {1,9495,43295,12610,2490,2870,20000},
@@ -48,10 +61,22 @@ class SavedPlacementRegressionTest {
         ((tools.jackson.databind.node.ObjectNode) input.path("decks").get(0).path("layoutData").path("v74"))
                 .put("geometryFingerprint", HeightZoneProfile.STERN_40.geometryFingerprint);
         var engine = new StowageEngineService(json);
-        assertEquals(true, engine.request("validate", input).path("valid").asBoolean());
+        var initial = engine.request("validate", input);
+        assertEquals(true, initial.path("valid").asBoolean(),
+                "Saved deck geometry is still validated independently of physical-ramp certification");
+        assertEquals(false, initial.path("safe").asBoolean(),
+                "Virtual full-width gate cannot be reported as physical route safety");
+        assertEquals("UNVERIFIED", initial.path("physicalRampStatus").asString());
+        assertEquals("VERIFIED", initial.path("virtualPathStatus").asString());
+        assertEquals("VERIFIED", initial.path("routeProof").path("virtualPathStatus").asString());
+        assertEquals(true, initial.path("routeProof").path("virtualPlaybackEligible").asBoolean());
+        assertEquals(2, initial.path("routeProof").path("events").size());
+        assertEquals("PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE", initial.path("physicalValidationReason").asString());
         ((tools.jackson.databind.node.ObjectNode) input.path("plan").path("placements").get(0)).put("xMm",100);
         var result = engine.request("validate", input);
         assertEquals(false, result.path("valid").asBoolean());
         assertEquals("BOUNDARY_HEIGHT_OR_CASING", result.path("reason").asString());
+        assertEquals("UNVERIFIED", result.path("virtualPathStatus").asString());
+        assertEquals(0, result.path("routeProof").path("events").size());
     }
 }

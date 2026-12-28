@@ -50,6 +50,7 @@ class QueuedPlacementWorker {
                     job.input(),
                     candidates);
         } catch (AdminRequestException error) {
+            jobs.rememberFailure(job.id(), error.properties());
             jobs.failRunning(job.id(), error.code());
         } catch (RuntimeException error) {
             LOGGER.warn("Placement job {} failed", job.id(), error);

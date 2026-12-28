@@ -178,7 +178,8 @@ public class OnsiteReservationStore {
     // 현장 예약·승객·예약 차량을 함께 저장한다.
     // ONSITE·생성 관리자를 기록하고 요청 원본은 기존 change_details에 보존한다.
     public Reservation insert(
-            long actor, String number, Booking input, Priced priced, JsonNode request) {
+            long actor, String number, Booking input, Priced priced, JsonNode request,
+            com.project.rampway.reservations.service.BatchVehicleBookingService.Prepared allocations) {
         Instant expires = Instant.now().truncatedTo(MICROS).plusSeconds(900);
         if (priced.deadline().toInstant().isBefore(expires))
             expires = priced.deadline().toInstant();
@@ -199,8 +200,24 @@ public class OnsiteReservationStore {
         r.setExpiresAt(free ? null : expires);
         if (free) r.setConfirmedAt(Instant.now().truncatedTo(MICROS));
         r.setBookingChannel("ONSITE");
+        // 공통 관리자 접수도 기존 채널을 재사용한다. 접수자 ID와 당시 역할로 추적하며 새 테이블은 만들지 않는다.
         r.setCreatedBy(actor);
         r.setOnsiteRequest(json.persist(request));
+        var snapshot = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        snapshot.put("totalAmount", priced.quote().totalAmount());
+        snapshot.put("createdByRole", members.findById(actor).orElseThrow().getRole().name());
+        // 역할은 접수 당시 스냅샷이다. 이후 접근 권한 판정은 이 값 대신 현재 역할·배정을 조회한다.
+        var passengerLines = snapshot.putArray("passengers");
+        for (var item : priced.passengers()) passengerLines.addObject().put("fareId", item.input().fareId())
+                .put("category", item.input().passengerType()).put("amount", item.amount());
+        // 다중 차량 운임은 차량별 배열로 보존한다. 모델 ID·번호판·운임·공간 풀을 같은 순서로 기록한다.
+        var vehicleLines = snapshot.putArray("vehicles");
+        for (int i = 0; i < priced.vehicles().size(); i++) {
+            var item = priced.vehicles().get(i);
+            vehicleLines.addObject().put("vehicleModelId", item.input().vehicleModelId()).put("plateNumber", item.plate())
+                    .put("fareId", item.input().fareId()).put("amount", item.amount()).put("allocatedSpacePool", allocations.vehicles().get(i).pool());
+        }
+        r.setFareSnapshot(snapshot);
         reservations.saveAndFlush(r);
         var passengerIds = new ArrayList<Long>();
         for (var item : priced.passengers()) {
@@ -214,7 +231,10 @@ public class OnsiteReservationStore {
             p.setFareAmount(item.amount());
             passengerIds.add(passengers.saveAndFlush(p).getId());
         }
-        for (var item : priced.vehicles()) {
+        // 예약·승객·차량 저장은 호출 서비스의 한 트랜잭션에 속한다. 중간 차량 실패 시 전체 접수를 롤백한다.
+        for (int index = 0; index < priced.vehicles().size(); index++) {
+            var item = priced.vehicles().get(index);
+            var allocation = allocations.vehicles().get(index);
             var v = ReservationVehicle.createForAdmin();
             v.setReservationId(r.getId());
             v.setDriverPassengerId(passengerIds.get(item.input().driverPassengerIndex()));
@@ -224,7 +244,11 @@ public class OnsiteReservationStore {
             v.setLengthMm(item.model().length());
             v.setWidthMm(item.model().width());
             v.setHeightMm(item.model().height());
-            v.setWeightKg(item.input().declaredWeightKg());
+            v.setVehicleModelId(item.input().vehicleModelId());
+            v.setWeightKg(allocation.specs().weightKg());
+            v.allocateSpace(allocation.pool());
+            if ("WHITELIST".equals(allocation.pool())) v.recordWhitelistVerification(allocation.context().whitelist().vehicleId(), Instant.now());
+
             v.setFareAmount(item.amount());
             v.setVoyageId(input.voyageId());
             v.setBookerType("GUEST");

@@ -1,10 +1,20 @@
+// 1. 화면 · operationSteps
 // Derive the next action from server state and the existing operation guards.
+export function operationStepLabels(stop) {
+  return Number(stop?.stopOrder ?? 1) === 1
+    ? ['배치 생성', '배치 확정', '운항 시작', '램프 개방', '승선 개방', '승선 완료', '램프 폐쇄', '출항']
+    : ['기항지 도착', '램프 개방', '하선 처리', '승선 개방', '재배치', '배치 확정', '승선 완료', '램프 폐쇄', '출항']
+}
+
+// 조회가 끝나기 전에도 단계는 표시하고 실행할 작업은 지정하지 않는다.
+export function operationPlaceholder(stop, hint) {
+  return { steps: operationStepLabels(stop), index: -1, action: null, hint }
+}
+
 export function operationSteps({ progress, stopId, stop, plan, rows, rampOpen, rampFinalized }) {
   if (!progress || !stop) return null
   const first = Number(stop.stopOrder) === 1
-  const steps = first
-    ? ['배치 생성', '배치 확정', '운항 시작', '램프 개방', '승선 개방', '승선 완료', '램프 폐쇄', '출항']
-    : ['기항지 도착', '램프 개방', '하선 처리', '승선 개방', '재배치', '배치 확정', '승선 완료', '램프 폐쇄', '출항']
+  const steps = operationStepLabels(stop)
   const result = (index, action, hint) => ({ steps, index, action, hint })
   const current = progress.currentStop
   const next = progress.nextStop

@@ -16,7 +16,7 @@ class TtsTextTest(unittest.TestCase):
 class TtsIntegrationTest(unittest.TestCase):
     def test_announce_returns_audio(self):
         class Communicate:
-            def __init__(self, text, voice):
+            def __init__(self, text, voice, rate=None):
                 self.text = text
                 captured_text.append(text)
 
@@ -30,4 +30,4 @@ class TtsIntegrationTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.content, b'mp3-test')
                 self.assertIn('audio/mpeg', response.headers['content-type'])
-        self.assertEqual(captured_text, ['차량번호 일 이 가 삼 사 오 육번 차량은 다시 승선해 주세요.'])
+        self.assertEqual(captured_text, ['차량번호 일 이 가 삼 사 오 육님, 다시 안내드립니다. 지금 승선해 주세요.'])

@@ -45,6 +45,18 @@ public class BoardingCallController {
                 .body(calls.alerts(Long.parseLong(actor.getName())));
     }
 
+    @GetMapping("/voyage-stops/{stop}/boarding-updates")
+    public ResponseEntity<java.util.List<Update>> updates(@PathVariable long stop, Principal actor) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(calls.vesselUpdates(Long.parseLong(actor.getName()), stop));
+    }
+
+    @GetMapping("/boarding-updates")
+    public ResponseEntity<java.util.List<Update>> allUpdates(Principal actor) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(calls.vesselUpdates(Long.parseLong(actor.getName())));
+    }
+
     @PostMapping("/voyage-stops/{stop}/boarding-calls/{vehicle}/confirm")
     public ResponseEntity<Result> confirm(@PathVariable long stop, @PathVariable long vehicle,
             @RequestParam boolean noShow, Principal actor) {

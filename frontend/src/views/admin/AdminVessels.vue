@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · AdminVessels
 import { onMounted, ref } from 'vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
@@ -148,10 +149,4 @@ onMounted(() => load())
   </div>
 </template>
 
-<style scoped>
-.vessel-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; }
-.vessel-form-grid label { display: grid; gap: 6px; font-weight: 600; }
-.vessel-form-grid input, .vessel-form-grid select { min-height: 44px; border: 1px solid var(--admin-border, #aabbd0); border-radius: 8px; padding: 8px 12px; color: inherit; background: var(--admin-surface, transparent); }
-.vessel-form-grid dd { margin: 4px 0 0; font-weight: 600; }
-.vessel-form-actions { margin-top: 20px; }
-</style>
+<style scoped src="../../styles/pages/admin/admin-vessels.css"></style>

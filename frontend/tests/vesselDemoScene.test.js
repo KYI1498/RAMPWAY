@@ -36,7 +36,7 @@ test('시연용 소형·중형 DB 모델은 ID가 달라도 실제 배치 결과
     vehicles: [{ id: 88, vehicleModelId: 1001, plateNumber: '98시2901', vehicleType: 'PASSENGER_CAR' }],
   }
   const models = [{ id: 1001, manufacturer: 'RAMPWAY DEMO', modelName: '시연 소형 승용차',
-    vehicleType: 'PASSENGER_CAR', lengthMm: 3595, widthMm: 1595, heightMm: 1460 }]
+    vehicleType: 'PASSENGER_CAR', visualModelKey: 'compact_car', lengthMm: 3595, widthMm: 1595, heightMm: 1460 }]
   const candidate = { placements: [{ reservationVehicleId: 88, vesselDeckId: 1,
     xMm: 3000, yMm: 10000, rotationDeg: 0, loadingOrder: 1,
     lengthMm: 3595, widthMm: 1595, heightMm: 1460, weightKg: 1300 }] }
@@ -61,6 +61,6 @@ test('차종과 제원이 일치하지 않는 신규 DB 모델은 추정해 렌�
     lengthMm: 4000, widthMm: 1700, heightMm: 1500, weightKg: 1300 }] }
 
   const result = adaptPlacementCandidate(candidate, input, models, 1)
-  assert.equal(result.placements.length, 0)
-  assert.match(result.excluded[0].reason, /기존 차량 모델 그래픽 매핑 없음/)
+  assert.equal(result.placements.length, 1)
+  assert.equal(result.placements[0].modelKey, 'generic_equipment')
 })

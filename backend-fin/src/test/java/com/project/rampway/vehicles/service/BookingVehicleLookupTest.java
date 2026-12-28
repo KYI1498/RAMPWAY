@@ -45,7 +45,8 @@ class BookingVehicleLookupTest {
 
         assertTrue(service.lookupForBooking(guest, new VehicleDtos.Lookup("12가3456")).matched());
         assertFalse(service.lookupForBooking(guest, new VehicleDtos.Lookup("34나5678")).matched());
-        verifyNoInteractions(vehicles);
+        verify(vehicles).findPublicWhitelistModelIds("12가3456", false);
+        verify(vehicles).findPublicWhitelistModelIds("34나5678", false);
     }
 
     // 인증 전에는 승인 목록도 조회하지 않으며, 미매칭 응답에는 세 개의 null 필드가 유지된다.
@@ -63,6 +64,19 @@ class BookingVehicleLookupTest {
         verifyNoInteractions(models, vehicles);
     }
 
+    @Test
+    void guestFindsPublicWhitelistModelFromDatabase() {
+        var guest = new SessionPrincipal(null, 1L, Role.GUEST, "CREATE", "guest@example.test", null);
+        when(vehicles.findPublicWhitelistModelIds("97에3008", true)).thenReturn(List.of(40L));
+        when(models.findById(40L)).thenReturn(Optional.of(model("PASSENGER_CAR")));
+        var visibility = mock(com.project.rampway.voyages.service.CustomerVoyageVisibility.class);
+        when(visibility.allowEstrDemo()).thenReturn(true);
+        var service = new VehicleService(vehicles, models, mock(MemberRepository.class),
+                new BookingVehicleLookupProperties(List.of()),
+                mock(com.project.rampway.members.admin.service.AdminScopeService.class), visibility);
+        assertTrue(service.lookupForBooking(guest, new VehicleDtos.Lookup("97에3008")).matched());
+    }
+
     // 운임 분류가 없는 모델은 예매에 바로 사용할 수 없으므로 미매칭을 반환한다.
     @Test
     void modelWithoutFareClassIsNotMatched() {
@@ -76,7 +90,8 @@ class BookingVehicleLookupTest {
 
     private VehicleService service(List<BookingVehicleLookupProperties.ApprovedVehicle> approved) {
         return new VehicleService(vehicles, models, mock(MemberRepository.class),
-                new BookingVehicleLookupProperties(approved));
+                new BookingVehicleLookupProperties(approved), mock(com.project.rampway.members.admin.service.AdminScopeService.class),
+                mock(com.project.rampway.voyages.service.CustomerVoyageVisibility.class));
     }
 
     private VehicleModel model(String fareClass) {

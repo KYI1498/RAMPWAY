@@ -49,7 +49,9 @@ class BoardingBatchSecurityTest {
     @RestController
     static class Probe {
         @PostMapping({"/api/admin/passenger-batches/boarding", "/api/admin/vehicle-batches/LOAD",
-                "/api/admin/vehicle-batches/UNLOAD"})
+                "/api/admin/vehicle-batches/UNLOAD", "/api/admin/vehicle-reservations",
+                "/api/admin/vehicle-reservations/vehicle-lookup", "/api/admin/vehicle-reservations/1/payments",
+                "/api/admin/vehicle-reservations/1/payments/confirm"})
         String accepted() { return "ok"; }
     }
     @Autowired WebApplicationContext context;
@@ -72,6 +74,16 @@ class BoardingBatchSecurityTest {
         when(member.getStatus()).thenReturn("ACTIVE");
         when(member.getRole()).thenReturn(role);
         when(members.findById(1L)).thenReturn(Optional.of(member));
+    }
+    @Test void sharedBookingEndpointsAllowOnlyAdministratorRoles() throws Exception {
+        for (Role current : new Role[]{Role.ADMIN,Role.SUPER_ADMIN,Role.FIELD_MANAGER,Role.VESSEL_MANAGER,Role.USER}) {
+            role(current);
+            for (String path : new String[]{"/api/admin/vehicle-reservations","/api/admin/vehicle-reservations/vehicle-lookup",
+                    "/api/admin/vehicle-reservations/1/payments","/api/admin/vehicle-reservations/1/payments/confirm"}) {
+                mvc.perform(post(path).header("Authorization",bearer))
+                    .andExpect(current==Role.USER?status().isForbidden():status().isOk());
+            }
+        }
     }
     @Test void vesselCanBoardButOrdinaryAndSuperAdminCannot() throws Exception {
         role(Role.VESSEL_MANAGER);

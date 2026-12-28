@@ -12,10 +12,10 @@ class BoardingCallPhaseTest {
         }
     }
 
-    @Test void threeRemindersThenOneTerminalAlert() {
+    @Test void threeCallsThenOneTerminalAlert() {
         var phase = BoardingCallPhase.CALLED;
         for (var expected : new BoardingCallPhase[]{BoardingCallPhase.REMINDER_1, BoardingCallPhase.REMINDER_2,
-                BoardingCallPhase.REMINDER_3, BoardingCallPhase.NO_SHOW_ALERTED}) {
+                BoardingCallPhase.NO_SHOW_ALERTED}) {
             phase = phase.onTimeout();
             assertEquals(expected, phase);
         }

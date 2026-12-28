@@ -31,6 +31,10 @@ public class VehicleModel {
     @Column(name = "id")
     private Long id;
 
+    // 차량 외형을 선택하는 화면 전용 키다. 배치 제원과 분리한다.
+    @Column(name = "visual_model_key", length = 64)
+    private String visualModelKey;
+
     // manufacturer 컬럼에 매핑한다.
     @Column(name = "manufacturer", nullable = false, length = 50)
     private String manufacturer;

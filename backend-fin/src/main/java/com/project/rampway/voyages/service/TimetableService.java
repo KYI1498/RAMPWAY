@@ -20,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class TimetableService {
     private final NamedParameterJdbcTemplate jdbc;
+    private final CustomerVoyageVisibility visibility;
 
-    public TimetableService(NamedParameterJdbcTemplate jdbc) {
+    public TimetableService(NamedParameterJdbcTemplate jdbc, CustomerVoyageVisibility visibility) {
         this.jdbc = jdbc;
+        this.visibility = visibility;
     }
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
@@ -36,8 +38,13 @@ public class TimetableService {
                 select coalesce(min(v.operation_date) filter (where v.operation_date >= :today),
                                 max(v.operation_date))
                 from voyages v where v.status <> 'CANCELLED' and v.voyage_number not like 'TEST-V74-DAILY-%'
+                  and ((coalesce(v.status_reason, '') <> 'STERN_40_DEMO'
+                        and v.voyage_number <> '에스트래픽호-20261230-0750')
+                       or (:allowDemo = true and v.status_reason = 'STERN_40_DEMO'
+                           and v.voyage_number = '에스트래픽호-20261230-0750'))
                   and exists (select 1 from voyage_stops s where s.voyage_id = v.id)
-                """, java.util.Map.of("today", java.sql.Date.valueOf(today)), LocalDate.class);
+                """, java.util.Map.of("today", java.sql.Date.valueOf(today),
+                        "allowDemo", visibility.allowEstrDemo()), LocalDate.class);
         return new Reference(date, date == null ? null : list(date, null, null, page));
     }
 
@@ -52,6 +59,10 @@ public class TimetableService {
             join ports a on a.id = last_stop.port_id
             where t.scheduled_departure_at >= :start and t.scheduled_departure_at < :end
               and t.status <> 'CANCELLED' and t.voyage_number not like 'TEST-V74-DAILY-%'
+              and ((coalesce(t.status_reason, '') <> 'STERN_40_DEMO'
+                    and t.voyage_number <> '에스트래픽호-20261230-0750')
+                   or (:allowDemo = true and t.status_reason = 'STERN_40_DEMO'
+                       and t.voyage_number = '에스트래픽호-20261230-0750'))
               and (cast(:departure as bigint) is null or d.id = :departure)
               and (cast(:arrival as bigint) is null or a.id = :arrival)
             """;
@@ -63,6 +74,7 @@ public class TimetableService {
                 .addValue("start", date.atStartOfDay(SEOUL).toOffsetDateTime())
                 .addValue("end", date.plusDays(1).atStartOfDay(SEOUL).toOffsetDateTime())
                 .addValue("departure", departure).addValue("arrival", arrival)
+                .addValue("allowDemo", visibility.allowEstrDemo())
                 .addValue("offset", paging.getOffset()).addValue("limit", paging.getPageSize());
         long total = jdbc.queryForObject("select count(*) " + FILTER, params, Long.class);
         var rows = jdbc.query("""

@@ -1,8 +1,10 @@
+// 1. 서버 요청 및 응답 · adminPlateLogs
 import { useAdminAuthStore } from '../stores/adminAuth'
 import { http } from './http'
+import { requireAiApiBase } from './aiEndpoints'
 
 const headers = () => ({ Authorization: 'Bearer ' + useAdminAuthStore().adminAccessToken() })
-const cameraBase = () => (import.meta.env.VITE_AI_API_BASE_URL || 'http://localhost:8001').replace(/\/+$/, '')
+const cameraBase = () => requireAiApiBase()
 export const getIncheonRecognitionContext = () => http.get('/admin/plate-logs/incheon-context', { headers: headers() }).then(r => r.data)
 export const getIncheonRecognitionVoyages = (date, signal) => http.get('/admin/plate-logs/incheon-voyages', {
   headers: headers(), params: { date }, signal,
@@ -14,7 +16,7 @@ export const lookupPlateReservations = (stop, plate, signal, entryOnly = false) 
 export const getCameraResults = (cameraId, signal) => http.get(`${cameraBase()}/api/cameras/${encodeURIComponent(cameraId)}/results`, { signal }).then(r => r.data)
 export const getCameraStatus = (cameraId, signal) => http.get(`${cameraBase()}/api/cameras/${encodeURIComponent(cameraId)}/status`, { signal }).then(r => r.data)
 export const cameraStreamUrl = cameraId => `${cameraBase()}/api/cameras/${encodeURIComponent(cameraId)}/stream`
-export const cameraAction = (id, action) => http.post(`${cameraBase()}/api/cameras/${encodeURIComponent(id)}/${action}`).then(r => r.data)
+export const cameraAction = (id, action, body) => http.post(`${cameraBase()}/api/cameras/${encodeURIComponent(id)}/${action}`, body).then(r => r.data)
 export const importPlateResult = body => http.post('/admin/plate-logs/ai-import', body, { headers: headers() }).then(r => r.data)
 export const correctPlateLog = (id, plateNumber, reason) => http.patch(
   `/admin/plate-logs/${id}/correction`, { plateNumber, reason }, { headers: headers() },

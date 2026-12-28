@@ -15,6 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 // 컨트롤러에 도달하기 전의 보안 오류를 공통 JSON으로 반환한다.
 @Component
 public class SecurityErrors implements AuthenticationEntryPoint, AccessDeniedHandler {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SecurityErrors.class);
     // MVC에서 사용하는 JSON 매퍼와 설정을 공유한다.
     private final ObjectMapper json;
     private final LocalizedErrors errors;
@@ -35,6 +36,9 @@ public class SecurityErrors implements AuthenticationEntryPoint, AccessDeniedHan
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException exception)
             throws IOException {
+        // 토큰·요청 본문을 기록하지 않고 보안 필터의 거부임을 구분한다.
+        log.warn("보안 필터 접근 거부: method={}, path={}, reason={}",
+                request.getMethod(), request.getServletPath(), exception.getClass().getSimpleName());
         write(request, response, ErrorCode.FORBIDDEN);
     }
 

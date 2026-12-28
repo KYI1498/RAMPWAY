@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · AdminLayout
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { VIcon } from 'vuetify/components'

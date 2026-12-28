@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · adminVessels
 import { adminRequest } from './adminData'
 
 export const listAdminVessels = page => adminRequest('get', '/vessels', { params: { page, size: 20 } })

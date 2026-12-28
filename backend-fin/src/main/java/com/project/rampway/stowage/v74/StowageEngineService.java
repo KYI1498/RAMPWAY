@@ -90,10 +90,15 @@ public final class StowageEngineService {
             String status = row.path("status").asString();
             require(!status.equals("LOADED"), "UNSUPPORTED_RETAINED_STATE",
                     "Loaded vehicles need a verified position ledger.");
-            if (mode.equals("FINAL") && board == 0)
-                require(status.equals("CHECKED_IN") && row.path("actualWeightKg").isNumber() &&
-                        !row.path("yardState").asString().equals("TEMP_EXIT"),
-                        "MEASUREMENT_REQUIRED", "Current vehicles need completed check-in and weighing.");
+            if (mode.equals("FINAL") && board == 0
+                    && (!status.equals("CHECKED_IN") || !row.path("actualWeightKg").isNumber()
+                        || row.path("yardState").asString().equals("TEMP_EXIT"))) {
+                String reason = !status.equals("CHECKED_IN") ? "CHECK_IN_REQUIRED"
+                        : row.path("yardState").asString().equals("TEMP_EXIT") ? "VEHICLE_OFF_SITE" : "WEIGHT_REQUIRED";
+                throw new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT, "MEASUREMENT_REQUIRED",
+                        "Current vehicles need completed check-in and weighing.", Map.of("vehicleDiagnostics",
+                        List.of(Map.of("reservationVehicleId", id, "reasonCode", reason))));
+            }
             JsonNode kinds = contract.path("vehicleTypes");
             JsonNode modelId = row.path("vehicleModelId");
             String model = modelId.isString() ? modelId.asString()
@@ -112,11 +117,30 @@ public final class StowageEngineService {
                 default -> throw rejected("UNMAPPED_PRIORITY", "Unknown allocation pool.");
             };
             JsonNode weight = mode.equals("FINAL") && board == 0 ? row.path("actualWeightKg") : row.path("weightKg");
-            require(weight.isNumber() && weight.asDouble() > 0, "INVALID_WEIGHT", "Vehicle weight required.");
+            if (!weight.isNumber() || weight.asDouble() <= 0) {
+                throw new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_WEIGHT",
+                        "Vehicle weight required.", Map.of("vehicleDiagnostics", List.of(
+                        Map.of("reservationVehicleId", id, "reasonCode", "WEIGHT_REQUIRED"))));
+            }
             vehicles.add(new StowageEngine.Vehicle(id, type, priority,
                     number(row,"lengthMm"), number(row,"widthMm"), number(row,"heightMm"),
                     weight.asDouble(), board, exit));
         }
+        var limits = new ArrayList<Map<String, Object>>();
+        double maxWeight = deck.path("maxWeightKg").asDouble(Double.POSITIVE_INFINITY);
+        for (var vehicle : vehicles) {
+            if (vehicle.height() > HeightZoneProfile.JOB.openMaxHeightMm) {
+                limits.add(Map.of("reservationVehicleId", vehicle.id(), "reasonCode", "HEIGHT_LIMIT",
+                        "heightMm", vehicle.height(), "limitMm", HeightZoneProfile.JOB.openMaxHeightMm));
+            }
+            if (vehicle.kg() > maxWeight) {
+                limits.add(Map.of("reservationVehicleId", vehicle.id(), "reasonCode", "WEIGHT_LIMIT",
+                        "weightKg", vehicle.kg(), "limitKg", maxWeight));
+            }
+        }
+        if (!limits.isEmpty()) throw new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT,
+                "VEHICLE_LIMIT_EXCEEDED", "차량이 갑판 높이 또는 중량 한도를 초과합니다.",
+                Map.of("vehicleDiagnostics", limits));
         var stops = IntStream.range(0, visits.size()).mapToObj(i ->
                 new MultiStopPlanner.Stop(i, String.valueOf(integer(visits.get(i),"id")),
                         vehicles.stream().filter(v -> v.board() == i).toList())).toList();
@@ -153,11 +177,13 @@ public final class StowageEngineService {
                     .filter(vehicle -> choices.getOrDefault(vehicle.id(), List.of()).isEmpty())
                     .map(StowageEngine.Vehicle::id)
                     .toList();
-            var rootStatus = "phase=" + root.searchPhase() + ", trials=" + root.trials()
+            var failureCategory = searchFailureCategory(seed, root, noPoseIds);
+            var rootStatus = "failureCategory=" + failureCategory + ", phase=" + root.searchPhase() + ", trials=" + root.trials()
                     + ", expanded=" + root.expanded() + ", checked=" + root.checked()
                     + ", failedVehicleCounts=" + RootLayoutSearch.summarizeFailedVehicles(root.trialDiagnostics())
                     + ", trialSummary=" + RootLayoutSearch.summarizeTrials(root.trialDiagnostics());
             var detail = "현재 탐색에서 해를 찾지 못함"
+                    + "; failureCategory=" + failureCategory
                     + "; partial=" + seed.status()
                     + "(expanded=" + seed.expanded() + ", staticPruned=" + seed.staticPruned()
                     + ", complete=" + seed.complete() + ", checked=" + seed.checked()
@@ -177,9 +203,42 @@ public final class StowageEngineService {
                     + ", groupOrWeightPruned=" + seed.groupOrWeightPruned() + ")"
                     + "; root=" + rootStatus
                     + (noPoseIds.isEmpty() ? "" : "; noStaticPoseVehicleIds=" + noPoseIds);
-            throw rejected("NO_VALID_PLAN_FOUND", detail);
+            var vehicleDiagnostics = new ArrayList<Map<String, Object>>();
+            for (long id : noPoseIds) {
+                vehicleDiagnostics.add(Map.of("reservationVehicleId", id, "reasonCode", "NO_STATIC_POSE"));
+            }
+            // 탐색 중 관측한 차량은 물리적 불가능으로 단정하지 않는다.
+            if (seed.failureVehicleId() != null && seed.failureVehicleId().matches("[0-9]+")
+                    && seed.failureReason() != null && !seed.failureReason().isBlank()) {
+                long id = Long.parseLong(seed.failureVehicleId());
+                if (!noPoseIds.contains(id)) vehicleDiagnostics.add(Map.of(
+                        "reservationVehicleId", id, "reasonCode", "SEARCH_DIAGNOSTIC",
+                        "detail", seed.failureReason()));
+            }
+            throw new AdminRequestException(HttpStatus.UNPROCESSABLE_CONTENT, "NO_VALID_PLAN_FOUND", detail,
+                    Map.of("category", failureCategory, "vehicleDiagnostics", vehicleDiagnostics));
         }
         return candidate;
+    }
+
+    /** Bounded-search failure is never reported as proof of physical infeasibility. */
+    private static String searchFailureCategory(PartialPlacementSearch.Result partial,
+                                                RootLayoutSearch.Result root,
+                                                List<Long> noStaticPoseVehicleIds) {
+        String phase = root.searchPhase();
+        if (phase.contains("TIME_LIMIT") || "TIME_LIMIT".equals(partial.backtrackStatus()))
+            return "SEARCH_TIMEOUT";
+        if (root.searchPhase().contains("MAXRECTS_UNLOAD_PATH_REPLAY_FAILED")
+                || root.checked() > 0
+                || root.trialDiagnostics().stream().anyMatch(d -> d.stopReason().startsWith("PATH_REPLAY_")))
+            return "UNLOAD_PATH_REPLAY_FAILED";
+        if (phase.contains("CANDIDATE_LIMIT") || phase.contains("EXPANSION_LIMIT")
+                || "SEARCH_BUDGET_EXHAUSTED".equals(partial.status()))
+            return "SEARCH_CANDIDATE_LIMIT";
+        if (!noStaticPoseVehicleIds.isEmpty()) return "SAFETY_GEOMETRY_REJECTED";
+        if (String.valueOf(partial.failureReason()).contains("GROUP_OR_WEIGHT_LIMIT"))
+            return "SAFETY_GROUP_OR_WEIGHT_REJECTED";
+        return "FEASIBILITY_NOT_PROVEN";
     }
 
     private static BigDecimal coordinate(double value, BigDecimal offset, BigDecimal maximum) {
@@ -188,6 +247,11 @@ public final class StowageEngineService {
         require(result.signum() >= 0 && result.compareTo(maximum) <= 0,
                 "INVALID_COORDINATE", "Coordinate is outside the deck.");
         return result;
+    }
+
+    private static BigDecimal pathCoordinate(double value, BigDecimal offset) {
+        require(Double.isFinite(value), "INVALID_COORDINATE", "Path coordinate must be finite.");
+        return BigDecimal.valueOf(value).add(offset);
     }
 
     private static boolean sameNumber(JsonNode actual, JsonNode expected) {
@@ -275,12 +339,20 @@ public final class StowageEngineService {
             var candidate = response.putArray("candidates").addObject();
             candidate.set("placements", rows);
             candidate.putArray("unplacedVehicles");
+            candidate.set("routeProof", unverifiedRampProof("RETAINED_GEOMETRIC_PATH"));
             return response;
         }
-        String failure = planner.validate(input.path("plan").path("placements"));
+        var trace = new ArrayList<FreeSpaceAccess.Proof>();
+        String failure = planner.validate(input.path("plan").path("placements"), trace);
         var verdict = json.createObjectNode().put("valid", failure == null).put("safe", failure == null)
-                .put("algorithmVersion", "V7.4").put("validationScope", "RETAINED_AND_ORDERED_PATHS");
+                .put("algorithmVersion", "V7.4").put("validationScope", "RETAINED_AND_ORDERED_PATHS")
+                .put("virtualPathStatus", failure == null ? "VERIFIED" : "UNVERIFIED");
         if (failure != null) verdict.put("reason", failure);
+        verdict.set("routeProof", failure == null
+                ? validatedRouteProof(input, trace, "RETAINED_GEOMETRIC_PATH")
+                : unverifiedRampProof("RETAINED_GEOMETRIC_PATH"));
+        verdict.put("physicalRampStatus", "UNVERIFIED").put("animationEligible", false);
+        if (failure == null) verdict.put("physicalValidationReason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
         return verdict;
     }
 
@@ -349,9 +421,10 @@ public final class StowageEngineService {
         // Validate the saved coordinates for both automatic and manual plans.
         if (operation.equals("validate") || operation.equals("validate-manual")) {
             Context context = prepare(input);
+            var trace = new ArrayList<FreeSpaceAccess.Proof>();
             String failure = ManualPlacementValidation.validate(context.deckId(),
                     input.path("decks").get(0).path("maxWeightKg").asDouble(), context.vehicles(),
-                    input.path("plan").path("placements"));
+                    input.path("plan").path("placements"), trace);
             ObjectNode verdict = json.createObjectNode();
             int expected = (int) context.vehicles().stream().filter(v -> v.board() == 0).count();
             boolean complete = input.path("plan").path("placements").size() == expected;
@@ -360,6 +433,13 @@ public final class StowageEngineService {
                     .put("validationScope", "SAVED_GEOMETRY_AND_ORDERED_PATHS");
             if (failure != null) verdict.put("reason", failure);
             else if (!complete) verdict.put("reason", "INCOMPLETE_VEHICLE_SET");
+            verdict.put("virtualPathStatus", failure == null && complete ? "VERIFIED" : "UNVERIFIED");
+            verdict.set("routeProof", failure == null && complete
+                    ? validatedRouteProof(input, trace, "VIRTUAL_DECK_GATE_ONLY")
+                    : unverifiedRampProof("VIRTUAL_DECK_GATE_ONLY"));
+            verdict.put("physicalRampStatus", "UNVERIFIED").put("animationEligible", false);
+            verdict.put("safe", false);
+            if (failure == null && complete) verdict.put("physicalValidationReason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
             return verdict;
         }
         require(operation.equals("recommend") || operation.equals("validate"), "UNSUPPORTED_OPERATION", operation);
@@ -375,6 +455,7 @@ public final class StowageEngineService {
         }
         catch (IllegalArgumentException error) { throw rejected("ENGINE_WITNESS_FAILED", error.getMessage()); }
         var placements = json.createArrayNode();
+        var routeProof = routeProof(context, candidate.proof());
         int order = 0;
         for (var event : candidate.proof()) if (event.stop() == context.order() && event.entering()) {
             var car = event.vehicle();
@@ -383,13 +464,15 @@ public final class StowageEngineService {
                     .put("xMm", coordinate(car.x(), BigDecimal.valueOf(6400), BigDecimal.valueOf(12800)))
                     .put("yMm", coordinate(car.z(), BigDecimal.ZERO, BigDecimal.valueOf(50200)))
                     .put("rotationDeg", 0).put("isFixed", false)
-                    .put("loadingOrder", ++order);
+                    .put("loadingOrder", ++order)
+                    .put("unloadingOrder", unloadOrder(context, candidate.proof(), car.v().id()));
         }
         if (operation.equals("recommend")) {
             var response = json.createObjectNode();
             var generated = response.putArray("candidates").addObject();
             generated.set("placements", placements);
             generated.putArray("unplacedVehicles");
+            generated.set("routeProof", routeProof);
             return response;
         }
         JsonNode actual = input.path("plan").path("placements");
@@ -405,13 +488,118 @@ public final class StowageEngineService {
                         && sameNumber(row.path("xMm"), match.path("xMm"))
                         && sameNumber(row.path("yMm"), match.path("yMm"))
                         && row.path("rotationDeg").asInt(-1) == 0
-                        && row.path("loadingOrder").asInt(-1) == match.path("loadingOrder").asInt();
+                        && row.path("loadingOrder").asInt(-1) == match.path("loadingOrder").asInt()
+                        && row.path("unloadingOrder").asInt(-1) == match.path("unloadingOrder").asInt();
             }
         }
         ObjectNode verdict = json.createObjectNode();
         if (!valid) verdict.put("reason", "RECOMPUTED_PLAN_MISMATCH");
-        verdict.put("valid", valid).put("algorithmVersion", "V7.4")
+        verdict.put("valid", valid).put("safe", valid).put("algorithmVersion", "V7.4")
                 .put("validationScope", "EXACT_RECOMPUTED_CANDIDATE_ONLY");
+        verdict.set("routeProof", routeProof);
+        // The signed STERN_40 contract has no physical bow-ramp dimensions. The internal
+        // full-width gate remains a virtual search boundary and cannot authorize live playback.
+        verdict.put("physicalRampStatus", "UNVERIFIED")
+                .put("animationEligible", false)
+                .put("physicalValidationReason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
+        verdict.put("safe", false);
         return verdict;
+    }
+
+    private int unloadOrder(Context context, List<FreeSpaceAccess.Proof> events, long vehicleId) {
+        int targetStop = -1;
+        for (var event : events) {
+            if (!event.entering() && event.vehicle().v().id() == vehicleId) {
+                targetStop = event.stop();
+                break;
+            }
+        }
+        if (targetStop < 0) return 0;
+        int order = 0;
+        for (var event : events) {
+            if (event.stop() == targetStop && !event.entering()) {
+                order++;
+                if (event.vehicle().v().id() == vehicleId) return order;
+            }
+        }
+        return 0;
+    }
+
+    private ObjectNode routeProof(Context context, List<FreeSpaceAccess.Proof> events) {
+        return routeProof(events, "VIRTUAL_DECK_GATE_ONLY", i -> i >= 0 && i < context.fixture().visits().size()
+                ? Long.parseLong(context.fixture().visits().get(i).port()) : -1L, i -> i + 1);
+    }
+
+    private ObjectNode validatedRouteProof(JsonNode input, List<FreeSpaceAccess.Proof> events, String scope) {
+        var stops = new ArrayList<JsonNode>();
+        input.path("route").forEach(stops::add);
+        stops.sort(Comparator.comparingInt(s -> s.path("stopOrder").asInt()));
+        var proof = routeProof(events, scope,
+                i -> i >= 0 && i < stops.size() ? stops.get(i).path("id").asLong(-1) : -1L,
+                i -> i >= 0 && i < stops.size() ? stops.get(i).path("stopOrder").asInt(-1) : -1);
+        proof.put("virtualPathStatus", "VERIFIED");
+        proof.put("virtualPlaybackEligible", !events.isEmpty() && proof.path("events").size() == events.size());
+        return proof;
+    }
+
+    private ObjectNode routeProof(List<FreeSpaceAccess.Proof> events, String scope,
+                                  java.util.function.IntToLongFunction stopId,
+                                  java.util.function.IntUnaryOperator stopOrder) {
+        var root = json.createObjectNode();
+        root.put("schemaVersion", 1)
+                .put("algorithmVersion", "V7.4")
+                .put("coordinateSystem", "DECK_LOCAL_X_PORT_TO_STARBOARD_Y_BOW_TO_STERN_MM")
+                .put("proofScope", scope)
+                .put("gateSource", "VIRTUAL_FULL_DECK_WIDTH")
+                .put("physicalRampStatus", "UNVERIFIED")
+                .put("animationEligible", false);
+        var rows = root.putArray("events");
+        Map<String, Integer> actionOrders = new HashMap<>();
+        int eventSequence = 0;
+        for (var event : events) {
+            long visitId = stopId.applyAsLong(event.stop());
+            if (visitId <= 0) continue;
+            String action = event.entering() ? "BOARD" : "UNLOAD";
+            String key = visitId + ":" + action;
+            int actionOrder = actionOrders.merge(key, 1, Integer::sum);
+            var row = rows.addObject();
+            row.put("stopId", visitId)
+                    .put("stopOrder", stopOrder.applyAsInt(event.stop()))
+                    .put("eventSequence", ++eventSequence)
+                    .put("action", action)
+                    .put("actionOrder", actionOrder)
+                    .put("reservationVehicleId", event.vehicle().v().id())
+                    .put("xMm", coordinate(event.vehicle().x(), BigDecimal.valueOf(6400), BigDecimal.valueOf(12800)))
+                    .put("yMm", coordinate(event.vehicle().z(), BigDecimal.ZERO, BigDecimal.valueOf(50200)))
+                    .put("rotationDeg", 0)
+                    .put("lengthMm", event.vehicle().v().length())
+                    .put("widthMm", event.vehicle().v().width())
+                    .put("heightMm", event.vehicle().v().height())
+                    .put("gateMinXMm", coordinate(event.gate().minX(), BigDecimal.valueOf(6400), BigDecimal.valueOf(12800)))
+                    .put("gateMaxXMm", coordinate(event.gate().maxX(), BigDecimal.valueOf(6400), BigDecimal.valueOf(12800)))
+                    .put("gateYmm", coordinate(event.gate().z(), BigDecimal.ZERO, BigDecimal.valueOf(50200)))
+                    .put("policy", event.policy())
+                    .put("snapshotHash", event.snapshotHash())
+                    .put("digest", event.digest())
+                    .put("verified", true);
+            var waypoints = row.putArray("waypoints");
+            for (var point : event.waypoints()) {
+                waypoints.addObject()
+                        .put("xMm", pathCoordinate(point.x(), BigDecimal.valueOf(6400)))
+                        .put("yMm", pathCoordinate(point.z(), BigDecimal.ZERO));
+            }
+        }
+        return root;
+    }
+
+    private ObjectNode unverifiedRampProof(String scope) {
+        var proof = json.createObjectNode();
+        proof.put("schemaVersion", 1).put("algorithmVersion", "V7.4")
+                .put("coordinateSystem", "DECK_LOCAL_X_PORT_TO_STARBOARD_Y_BOW_TO_STERN_MM")
+                .put("proofScope", scope).put("gateSource", "VIRTUAL_FULL_DECK_WIDTH")
+                .put("physicalRampStatus", "UNVERIFIED").put("animationEligible", false)
+                .put("proofExportStatus", "UNAVAILABLE");
+        proof.putArray("events");
+        return proof;
     }
 }

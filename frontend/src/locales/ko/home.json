@@ -11,6 +11,7 @@
     "description": "승선권 예매부터 이용 안내까지,\nRAMPWAY에서 편리하게 이용하세요."
   },
   "action": {
+    "confirm": "확인",
     "booking": "승선권 예매",
     "bookingDesc": "원하는 항로와 날짜로 간편하게 예매하세요",
     "lookup": "예매 조회",

@@ -36,6 +36,7 @@ import java.util.Map;
 // 현장 예약의 기항지·마감·운임·차량 제원과 구간별 정원·중량을 확인해 실제 예약 금액을 계산한다.
 @Service
 public class OnsiteFareService {
+    // 기존 승객 유형 허용 목록이다. 아래 숫자는 현재 용량 계산에 사용하지 않고 공통 loads.passengerWeightKg를 사용한다.
     private static final Map<String, BigDecimal> PASSENGER_WEIGHTS =
             Map.of(
                     "ADULT",
@@ -56,6 +57,7 @@ public class OnsiteFareService {
     private final ReservationVehicleRepository vehicles;
     private final PassengerRepository passengerRows;
     private final PaymentRepository payments;
+    private final com.project.rampway.reservations.service.ReservationLoadProperties loads;
 
     public OnsiteFareService(
             VoyageRepository voyages,
@@ -67,7 +69,7 @@ public class OnsiteFareService {
             ReservationRepository reservations,
             ReservationVehicleRepository vehicles,
             PassengerRepository passengerRows,
-            PaymentRepository payments) {
+            PaymentRepository payments, com.project.rampway.reservations.service.ReservationLoadProperties loads) {
         this.voyages = voyages;
         this.stops = stops;
         this.segments = segments;
@@ -78,6 +80,7 @@ public class OnsiteFareService {
         this.vehicles = vehicles;
         this.passengerRows = passengerRows;
         this.payments = payments;
+        this.loads = loads;
     }
 
     // 기항지 순서·마감·운임·차량 제원과 구간별 정원·중량·중복 차량을 검증하여 현장 예약 금액을 서버에서 계산한다.
@@ -91,7 +94,7 @@ public class OnsiteFareService {
                 || input.passengers().isEmpty()
                 || input.passengers().size() > 100
                 || input.vehicles() == null
-                || input.vehicles().size() > 100
+                || input.vehicles().size() > 10
                 || PhoneNumbers.normalize(input.bookerPhone()) == null) {
             throw invalidRequest();
         }
@@ -101,6 +104,8 @@ public class OnsiteFareService {
             throw invalidRequest();
         }
         Route route = route(input, lockVoyage);
+        if (lockVoyage && segments.lockBookingSegments(input.voyageId(), route.boardOrder(), route.leaveOrder()).size()
+                != route.leaveOrder() - route.boardOrder()) throw conflict("RESERVATION_CLOSED", "예약 구간이 변경되었습니다.");
         List<PricedPassenger> passengers = new ArrayList<>();
         List<PricedVehicle> vehicles = new ArrayList<>();
         List<Line> lines = new ArrayList<>();
@@ -117,7 +122,8 @@ public class OnsiteFareService {
                     || item.fareId() == null) {
                 throw invalidRequest();
             }
-            BigDecimal weight = PASSENGER_WEIGHTS.get(item.passengerType());
+            BigDecimal weight = loads.passengerWeightKg();
+            if (weight == null || weight.signum() <= 0) throw conflict("CAPACITY_POLICY_UNAVAILABLE", "여객 기준 중량이 설정되지 않았습니다.");
             long amount = fare(route, item.fareId(), "PASSENGER", item.passengerType(), lockVoyage);
             load = load.add(weight);
             total = addAmount(total, amount);
@@ -152,6 +158,10 @@ public class OnsiteFareService {
                     || (model.maxWeight() != null && weight.compareTo(model.maxWeight()) > 0)) {
                 throw invalidRequest();
             }
+            // 신고 중량의 범위를 확인한 뒤 예약 용량은 온라인·공간 정책과 같은 모델 최대중량으로 확보한다.
+            // 신고값만으로 자리를 적게 점유하도록 낮출 수 없으며 원래 신고값은 현장 요청 이력에 남는다.
+            if (model.maxWeight() == null || model.maxWeight().signum() <= 0) throw invalidRequest();
+            weight = model.maxWeight();
             if (weight.compareTo(route.maxVehicleWeight()) > 0) {
                 throw conflict("CAPACITY_EXCEEDED", "The vehicle exceeds the vessel weight limit.");
             }

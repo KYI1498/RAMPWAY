@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · FaqView
 import { apiErrorMessage } from '../../services/http'
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, ref, watch } from 'vue'
