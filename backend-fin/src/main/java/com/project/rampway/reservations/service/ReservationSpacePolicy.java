@@ -1,47 +1,72 @@
 package com.project.rampway.reservations.service;
 
+import com.project.rampway.placement.admin.dto.PlacementDtos.AreaSummary;
+
+import com.project.rampway.placement.admin.dto.PlacementDtos.PoolSummary;
+
+import com.project.rampway.placement.admin.dto.PlacementDtos.WhitelistSpaceStatus;
+
+import com.project.rampway.reservations.dto.ReservationDtos.SegmentRevision;
+
 import com.project.rampway.common.exception.ApiException;
 import com.project.rampway.common.exception.ErrorCode;
 import com.project.rampway.security.JwtTokens;
 import com.project.rampway.security.Role;
 import com.project.rampway.security.SessionPrincipal;
 import com.project.rampway.voyages.dto.VoyageDtos;
+import com.project.rampway.voyages.service.CustomerVoyageVisibility;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import tools.jackson.databind.ObjectMapper;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.project.rampway.voyages.repository.VoyageRepository;
+import com.project.rampway.voyages.repository.VoyageSegmentRepository;
+import com.project.rampway.vehicles.repository.VehicleModelRepository;
+import com.project.rampway.vehicles.repository.VehicleRepository;
+import com.project.rampway.members.repository.MemberRepository;
+import com.project.rampway.reservations.repository.ReservationRepository;
 import org.springframework.stereotype.Service;
 
 // 확정된 항차 정책과 현재 점유량에서 고객이 사용할 수 있는 공간 유형을 산정한다.
 @Service
 public class ReservationSpacePolicy {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ReservationSpacePolicy.class);
     private static final String GENERAL = "GENERAL";
     private static final String RESIDENT = "ISLAND_RESIDENT";
     private static final String WHITELIST = "WHITELIST";
 
-    private final JdbcTemplate jdbc;
+    private final VoyageRepository voyages;
+    private final VoyageSegmentRepository segments;
+    private final VehicleModelRepository models;
+    private final VehicleRepository registeredVehicles;
+    private final MemberRepository members;
+    private final ReservationRepository reservations;
     private final JwtTokens tokens;
     private final ObjectMapper json;
     private final ReservationLoadProperties loads;
+    private final CustomerVoyageVisibility visibility;
 
-    public ReservationSpacePolicy(JdbcTemplate jdbc, JwtTokens tokens, ObjectMapper json, ReservationLoadProperties loads) {
-        this.jdbc = jdbc;
+    public ReservationSpacePolicy(VoyageRepository voyages, VoyageSegmentRepository segments,
+            VehicleModelRepository models, VehicleRepository registeredVehicles, MemberRepository members,
+            ReservationRepository reservations, JwtTokens tokens, ObjectMapper json, ReservationLoadProperties loads,
+            CustomerVoyageVisibility visibility) {
+        this.voyages = voyages;
+        this.segments = segments;
+        this.models = models;
+        this.registeredVehicles = registeredVehicles;
+        this.members = members;
+        this.reservations = reservations;
         this.tokens = tokens;
         this.json = json;
         this.loads = loads;
+        this.visibility = visibility;
     }
 
     // 배치 검증이나 왕복 견적 처리 중 마감 시각을 넘겼는지 저장 직전에 다시 확인한다.
     public void requireOnlineOpen(Long voyageId) {
-        Boolean closed = jdbc.queryForObject("""
-            select clock_timestamp() >= coalesce(online_booking_closes_at,
-                date_trunc('day', scheduled_departure_at at time zone 'Asia/Seoul') at time zone 'Asia/Seoul')
-            from voyages where id = ?
-            """, Boolean.class, voyageId);
+        Boolean closed = voyages.isOnlineBookingClosed(voyageId);
         if (Boolean.TRUE.equals(closed)) {
             throw new ApiException(ErrorCode.RESERVATION_CAPACITY_CHANGED);
         }
@@ -66,37 +91,39 @@ public class ReservationSpacePolicy {
 
     private Context inspect(SessionPrincipal actor, VoyageDtos.AvailabilityRequest request,
                             VoyageDtos.Availability availability, Long replacedVehicleId, boolean management) {
+        return inspectBatch(actor, request, availability, replacedVehicleId, management, List.of());
+    }
+
+    // 동일 요청의 앞선 차량을 임시 점유로 더한다. 각 차량을 빈 공간에서 따로 검사하면 다중 접수가 초과될 수 있다.
+    public Context inspectBatch(SessionPrincipal actor, VoyageDtos.AvailabilityRequest request,
+            VoyageDtos.Availability availability, List<VehicleInput> pending) {
+        return inspectBatch(actor, request, availability, null, actor != null && "MANAGE".equals(actor.guestPurpose()), pending);
+    }
+
+    private Context inspectBatch(SessionPrincipal actor, VoyageDtos.AvailabilityRequest request,
+            VoyageDtos.Availability availability, Long replacedVehicleId, boolean management, List<VehicleInput> pending) {
         if (request.vehicleModelId() == null || !availability.available()) return null;
         // 공통 DB가 잡고 있는 교체 공간은 새 차량으로 다시 사용할 수 없다.
-        Boolean held = jdbc.queryForObject("""
-            select booking_vehicle_change_in_progress(?, b.stop_order, a.stop_order)
-            from voyage_stops b join voyage_stops a on a.voyage_id = b.voyage_id
-            where b.voyage_id = ? and b.id = ? and a.id = ?
-            """, Boolean.class, request.voyageId(), request.voyageId(), request.boardingStopId(), request.alightingStopId());
+        Boolean held = reservations.hasVehicleChangeHold(request.voyageId(), request.boardingStopId(), request.alightingStopId());
         if (Boolean.TRUE.equals(held)) {
             return new Context(List.of(), List.of(), null, null, null, "VEHICLE_CHANGE_SPACE_HELD", null);
         }
 
-        var rows = jdbc.query("""
-            select v.vehicle_space_policy_snapshot::text as policy, m.length_mm, m.width_mm, m.max_weight_kg,
-                   b.port_id as boarding_port, a.port_id as alighting_port, v.operation_date,
-                   booking_vehicle_group(m.vehicle_type, m.max_weight_kg, m.model_name) as vehicle_group
-            from voyages v join voyage_stops b on b.id = ? and b.voyage_id = v.id
-            join voyage_stops a on a.id = ? and a.voyage_id = v.id
-            join vehicle_models m on m.id = ? where v.id = ?
-            """, (rs, row) -> new Policy(rs.getString("policy"),
-                (long) rs.getInt("length_mm") * rs.getInt("width_mm"), rs.getBigDecimal("max_weight_kg"),
-                rs.getLong("boarding_port"), rs.getLong("alighting_port"), rs.getString("vehicle_group"),
-                rs.getObject("operation_date", java.time.LocalDate.class)),
-                request.boardingStopId(), request.alightingStopId(), request.vehicleModelId(), request.voyageId());
-        if (rows.isEmpty()) throw unavailable();
-        var policy = rows.getFirst();
+        var stored = voyages.findBookingSpacePolicy(request.voyageId(), request.boardingStopId(), request.alightingStopId(), request.vehicleModelId())
+                .orElseThrow(this::unavailable);
+        var policy = new Policy(stored.getSnapshot(), stored.getArea(), stored.getWeight(), stored.getBoardingPort(),
+                stored.getAlightingPort(), stored.getGroupCode(), stored.getOperationDate());
         Instant now = Instant.now();
         // 보호구역 정책과 별개로 모든 항차에서 구간별 차량 그룹 한도를 검사한다.
         var occupancy = availability.segments().stream().map(segment -> occupied(segment.segmentId(), now))
                 .map(value -> replacedVehicleId == null ? value : new Occupied(value.revision(), value.whitelistReleasedAt(),
                     value.residentReleasedAt(), value.vehicles().stream().filter(vehicle -> vehicle.id() != replacedVehicleId).toList()))
                 .toList();
+        occupancy = occupancy.stream().map(value -> {
+            var all = new ArrayList<>(value.vehicles());
+            all.addAll(pending);
+            return new Occupied(value.revision(), value.whitelistReleasedAt(), value.residentReleasedAt(), List.copyOf(all));
+        }).toList();
         if (!"GENERAL".equals(policy.group())) {
             for (int i = 0; i < occupancy.size(); i++) {
                 if (groupLimitReached(policy.group(), occupancy.get(i))) {
@@ -105,7 +132,9 @@ public class ReservationSpacePolicy {
                 }
             }
         }
-        if (policy.snapshot() == null) return null;
+        // 항차 생성 시 확정된 정책 스냅샷을 사용한다. 호출자는 스냅샷 없는 차량 판정을 성공으로 간주하면 안 된다.
+        // 차량 예약은 항차 공간 정책이 없으면 보호 구역 검사를 건너뛸 수 없다.
+        if (policy.snapshot() == null) throw unavailable();
         var configuration = json.readTree(policy.snapshot());
         long area = 0;
         for (var deck : configuration.path("decks")) {
@@ -122,15 +151,27 @@ public class ReservationSpacePolicy {
         var inputs = new ArrayList<String>();
         for (int i = 0; i < occupancy.size(); i++) {
             var segment = availability.segments().get(i);
+            BigDecimal pendingWeight = pending.stream().map(VehicleInput::weight).reduce(BigDecimal.ZERO, BigDecimal::add);
+            segment = new VoyageDtos.SegmentCapacity(segment.segmentId(), segment.status(), segment.remainingPassengers(),
+                    segment.remainingVehicles() - pending.size(), segment.remainingVehicleWeightKg().subtract(pendingWeight),
+                    segment.remainingCombinedVehicleWeightKg().subtract(pendingWeight), segment.remainingTotalLoadKg().subtract(pendingWeight));
+            final var capacitySegment = segment;
             var occupied = occupancy.get(i);
-            if (occupied.vehicles().stream().anyMatch(vehicle -> vehicle.pool() == null)) throw unavailable();
+            // 누락된 차량 ID만 제한적으로 기록해 운영자가 구역 배정 데이터를 찾을 수 있게 한다.
+            var missing = occupied.vehicles().stream().filter(vehicle -> vehicle.pool() == null).toList();
+            if (!missing.isEmpty()) {
+                log.warn("예약 공간 구역 누락: voyageId={}, segmentId={}, nullPoolCount={}, reservationVehicleIds={}",
+                        request.voyageId(), segment.segmentId(), missing.size(),
+                        missing.stream().map(VehicleInput::id).sorted().limit(5).toList());
+                throw unavailable();
+            }
             revisions.add(new SegmentRevision(segment.segmentId(), occupied.revision()));
             inputs.add(occupied.toString());
             final long usableArea = area;
             candidates.removeIf(pool -> !fits(pool, configuration, usableArea, policy,
-                    request.passengers(), segment, occupied, now));
+                    request.passengers(), capacitySegment, occupied, now));
         }
-        // 판정은 구간 버전뿐 아니라 대기 예약 만료로 바뀐 실제 점유 목록에도 묶는다.
+        // 구간 버전과 실제 점유 목록을 함께 포함해 대기 예약 만료로 공간이 바뀐 경우도 구분한다.
         String fingerprint = tokens.digest("booking-space-v5", request.voyageId() + "|" + request.boardingStopId()
                 + "|" + request.alightingStopId() + "|" + request.passengers() + "|" + request.vehicleModelId()
                 + "|" + (replacedVehicleId == null ? "" : replacedVehicleId)
@@ -146,18 +187,8 @@ public class ReservationSpacePolicy {
      * {@link #fits(String, tools.jackson.databind.JsonNode, long, Policy, int, VoyageDtos.SegmentCapacity, Occupied, Instant)}.
      */
     public WhitelistSpaceStatus whitelistSpaceStatus(long voyageId, long stopId) {
-        var rows = jdbc.query("""
-            select v.vehicle_space_policy_snapshot::text as policy, p.name as port_name,
-                   s.id as segment_id
-            from voyage_stops vs
-            join voyages v on v.id = vs.voyage_id
-            join ports p on p.id = vs.port_id
-            left join voyage_segments s on s.voyage_id = vs.voyage_id and s.departure_stop_id = vs.id
-            where vs.voyage_id = ? and vs.id = ?
-            """, (rs, row) -> new WhitelistSegmentMeta(rs.getString("policy"), rs.getString("port_name"),
-                (Long) rs.getObject("segment_id")), voyageId, stopId);
-        if (rows.isEmpty()) throw unavailable();
-        var meta = rows.getFirst();
+        var stored = segments.findWhitelistSegmentPolicy(voyageId, stopId).orElseThrow(this::unavailable);
+        var meta = new WhitelistSegmentMeta(stored.getPolicy(), stored.getPortName(), stored.getSegmentId());
         if (meta.policy() == null) throw unavailable();
 
         long usableArea = usableVehicleArea(meta.policy());
@@ -200,13 +231,6 @@ public class ReservationSpacePolicy {
 
     private record WhitelistSegmentMeta(String policy, String portName, Long segmentId) {}
 
-    public record WhitelistSpaceStatus(long voyageId, long stopId, String portName, Long segmentId,
-                                       long totalUsableAreaMm2, long allocatedAreaMm2, long usedAreaMm2,
-                                       long protectedRemainingAreaMm2, long releasedUnusedAreaMm2,
-                                       BigDecimal allocatedRatioPercent, BigDecimal usedOfAllocationPercent,
-                                       BigDecimal protectedRemainingPercent, BigDecimal releasedUnusedPercent,
-                                       boolean released, Instant releasedAt, boolean hasOutboundSegment) {}
-
     static List<String> orderedPools(boolean whitelist, boolean resident) {
         var pools = new ArrayList<String>();
         if (whitelist) pools.add(WHITELIST);
@@ -223,41 +247,24 @@ public class ReservationSpacePolicy {
                 : com.project.rampway.vehicles.service.VehicleService.normalizePlate(request.plateNumber());
         Long memberId = actor.role() == Role.USER ? actor.memberId() : null;
         if (request.savedVehicleId() != null) {
-            var saved = jdbc.queryForList("""
-                select plate_number from vehicles where id = ? and member_id = ? and deleted_at is null
-                    and vehicle_model_id = ?
-                """, String.class, request.savedVehicleId(), memberId, request.vehicleModelId());
-            if (saved.isEmpty() || (plate != null && !plate.equals(saved.getFirst()))) {
+            var saved = registeredVehicles.findByIdAndMemberIdAndDeletedAtIsNull(request.savedVehicleId(), memberId)
+                    .filter(vehicle -> java.util.Objects.equals(vehicle.getVehicleModelId(), request.vehicleModelId()));
+            if (saved.isEmpty() || (plate != null && !plate.equals(saved.get().getPlateNumber()))) {
                 throw new ApiException(ErrorCode.INVALID_INPUT, "등록 차량 정보를 확인해 주세요.");
             }
-            plate = saved.getFirst();
+            plate = saved.get().getPlateNumber();
         }
         if (plate == null) return null;
-        return jdbc.query("""
-            select w.id from vehicles w join vehicle_models m on m.id = ?
-            where upper(w.plate_number) = ? and w.whitelist_enabled and w.deleted_at is null
-              and w.whitelist_valid_until >= ? and (w.member_id is null or w.member_id = ?)
-              and (w.vehicle_model_id = m.id or (w.vehicle_model_id is null
-                and w.vehicle_type = m.vehicle_type and w.length_mm = m.length_mm
-                and w.width_mm = m.width_mm and w.height_mm = m.height_mm))
-            """, (rs, row) -> new Whitelist(rs.getLong(1)), request.vehicleModelId(), plate, date, memberId)
-                .stream().findFirst().orElse(null);
+        // 활성 화이트리스트의 소유권, 유효기간 및 차량 제원을 확인한다.
+        return registeredVehicles.findQualifiedWhitelistIds(request.vehicleModelId(), plate, date, memberId).stream()
+                .findFirst().map(Whitelist::new).orElse(null);
     }
 
     // 운영자가 확인한 항구와 유효기간만 인정한다. 고객이 입력한 자격 값은 읽지 않는다.
     private Resident resident(SessionPrincipal actor, Policy policy) {
         if (actor == null || actor.role() != Role.USER) return null;
-        return jdbc.query("""
-            select (proof->>'verifiedAt')::timestamptz, (proof->>'verifiedBy')::bigint
-            from (select island_resident_verification as proof from members
-                  where id = ? and status = 'ACTIVE' and deleted_at is null) m
-            where (proof->>'portId')::bigint in (?, ?)
-              and (proof->>'validUntil')::date >= (now() at time zone 'Asia/Seoul')::date
-              and (proof->>'verifiedAt')::timestamptz <= now()
-              and exists (select 1 from members admin where admin.id = (proof->>'verifiedBy')::bigint
-                  and admin.role in ('ADMIN','SUPER_ADMIN','FIELD_MANAGER'))
-            """, (rs, row) -> new Resident(rs.getTimestamp(1).toInstant(), rs.getLong(2)),
-                actor.memberId(), policy.boardingPort(), policy.alightingPort()).stream().findFirst().orElse(null);
+        return members.findBookingResident(actor.memberId(), policy.boardingPort(), policy.alightingPort()).stream()
+                .findFirst().map(value -> new Resident(value.getVerifiedAt(), value.getVerifiedBy())).orElse(null);
     }
 
     // 공용 접수는 보호구역의 미사용 면적과 별도로 설정한 보호 중량을 남겨야 한다.
@@ -304,34 +311,20 @@ public class ReservationSpacePolicy {
         };
     }
 
-    public record PoolSummary(String pool, int policyPercent, long reservedAreaMm2, long usedAreaMm2,
-                              long loadedCount, long reservedCount, long releasedToGeneralAreaMm2,
-                              long transferredInAreaMm2, long effectiveAreaMm2, long remainingAreaMm2,
-                              BigDecimal usedPercent) {}
-    public record AreaSummary(long segmentId, long usableAreaMm2, long whitelistAreaMm2,
-                              long whitelistUsedMm2, long protectedAreaMm2, boolean released,
-                              List<PoolSummary> pools) {}
-
     // 출항 구간의 예약 정책과 유효 점유를 동일한 기준으로 집계한다.
     public AreaSummary areaSummary(long stopId) {
-        record Row(long segment, String snapshot) {}
-        var rows = jdbc.query("""
-            select s.id, v.vehicle_space_policy_snapshot::text
-            from voyage_stops b join voyage_segments s
-              on s.voyage_id = b.voyage_id and s.departure_stop_id = b.id
-            join voyages v on v.id = b.voyage_id where b.id = ?
-            """, (rs, n) -> new Row(rs.getLong(1), rs.getString(2)), stopId);
-        if (rows.isEmpty() || rows.getFirst().snapshot() == null) return null;
-        var row = rows.getFirst();
+        var stored = segments.findOutboundSpacePolicy(stopId);
+        if (stored.isEmpty() || stored.get().getSnapshot() == null) return null;
+        var row = stored.get();
         long area = 0;
-        for (var deck : json.readTree(row.snapshot()).path("decks")) {
+        for (var deck : json.readTree(row.getSnapshot()).path("decks")) {
             long value = deck.path("usableVehicleAreaMm2").asLong();
             if (value <= 0) throw unavailable();
             area = Math.addExact(area, value);
         }
         if (area <= 0) return null;
         var now = Instant.now();
-        var occupied = occupied(row.segment(), now);
+        var occupied = occupied(row.getSegmentId(), now);
         long reserved = area / 10;
         long used = area(occupied, WHITELIST);
         boolean released = released(occupied.whitelistReleasedAt(), now);
@@ -348,7 +341,7 @@ public class ReservationSpacePolicy {
                     budget.releasedToGeneral(), budget.transferredIn(), budget.effective(),
                     Math.max(0, budget.remaining()), percent(budget.used(), budget.effective())));
         }
-        return new AreaSummary(row.segment(), area, reserved, used,
+        return new AreaSummary(row.getSegmentId(), area, reserved, used,
                 released ? 0 : Math.max(0, reserved - used), released, List.copyOf(pools));
     }
 
@@ -372,46 +365,21 @@ public class ReservationSpacePolicy {
     private boolean groupLimitReached(String candidate, Occupied occupied) {
         var counts = occupied.vehicles().stream().collect(java.util.stream.Collectors.groupingBy(
                 VehicleInput::group, java.util.stream.Collectors.counting()));
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "select booking_vehicle_group_limit_reached(?, ?, ?, ?, ?)", Boolean.class, candidate,
-                counts.getOrDefault("MEDIUM", 0L), counts.getOrDefault("LARGE", 0L),
-                counts.getOrDefault("MIXER", 0L), counts.getOrDefault("TANKER", 0L)));
+        return models.bookingGroupLimitReached(candidate, counts.getOrDefault("MEDIUM", 0L), counts.getOrDefault("LARGE", 0L),
+                counts.getOrDefault("MIXER", 0L), counts.getOrDefault("TANKER", 0L));
     }
 
     // 각 구간의 실제 유효 차량만 읽는다. 번호판·예약자·이메일은 배치 입력에 넣지 않는다.
+    // DB 조회는 레포지토리에서 수행하고 여기서는 정책 계산에 필요한 내부 상태로만 변환한다.
+    // 차량이 없는 구간도 구간 버전·보호 공간 해제 시각은 필요하므로 조회 결과의 빈 차량 행을 보존해 읽는다.
     private Occupied occupied(Long segmentId, Instant now) {
-        var rows = jdbc.query("""
-            select s.placement_input_revision, s.whitelist_released_at, s.island_resident_released_at,
-                   rv.id, rv.allocated_space_pool, rv.length_mm, rv.width_mm, rv.height_mm,
-                   coalesce(rv.actual_weight_kg, rv.weight_kg) as weight, rv.actual_position::text as position,
-                   rv.status, rv.vehicle_group
-            from voyage_segments s
-            left join lateral (
-              select rv.*, booking_vehicle_group(rv.vehicle_type, coalesce(vm.max_weight_kg,rv.weight_kg),vm.model_name) as vehicle_group
-              from reservations r join reservation_vehicles rv on rv.reservation_id = r.id
-              left join vehicles registered on registered.id = coalesce(rv.whitelist_vehicle_id,rv.vehicle_id)
-              left join vehicle_models vm on vm.id = coalesce(case when jsonb_typeof(r.fare_snapshot->'vehicle'->'vehicleModelId') = 'number'
-                  then (r.fare_snapshot->'vehicle'->>'vehicleModelId')::bigint end, registered.vehicle_model_id)
-              where r.voyage_id = s.voyage_id and r.boarding_stop_order <= s.segment_order
-                and s.segment_order < r.alighting_stop_order
-                and rv.status not in ('CANCELLED','NO_SHOW','UNLOADED')
-                and (r.status in ('CONFIRMED','PARTIALLY_CANCELLED')
-                  or (r.status = 'PENDING' and (r.expires_at > ? or exists (
-                    select 1 from payments p where p.reservation_id = coalesce(r.round_trip_root_id,r.id)
-                    and p.status = 'PENDING' and p.payment_key is not null))))
-            ) rv on true where s.id = ? order by rv.id
-            """, (rs, row) -> new OccupiedRow(rs.getLong(1), instant(rs.getTimestamp(2)), instant(rs.getTimestamp(3)),
-                rs.getObject("id") == null ? null : new VehicleInput(rs.getLong("id"), rs.getString("allocated_space_pool"),
-                rs.getInt("length_mm"), rs.getInt("width_mm"), rs.getInt("height_mm"), rs.getBigDecimal("weight"),
-                rs.getString("position"), rs.getString("status"), rs.getString("vehicle_group"))), Timestamp.from(now), segmentId);
+        var rows = segments.findBookingOccupancy(segmentId, now);
         if (rows.isEmpty()) throw unavailable();
         var first = rows.getFirst();
-        return new Occupied(first.revision(), first.whitelistReleasedAt(), first.residentReleasedAt(),
-                rows.stream().map(OccupiedRow::vehicle).filter(java.util.Objects::nonNull).toList());
-    }
-
-    private Instant instant(Timestamp timestamp) {
-        return timestamp == null ? null : timestamp.toInstant();
+        var vehicles = rows.stream().filter(row -> row.getVehicleId() != null).map(row -> new VehicleInput(
+                row.getVehicleId(), row.getPool(), row.getLength(), row.getWidth(), row.getHeight(), row.getWeight(),
+                row.getPosition(), row.getStatus(), row.getGroupCode())).toList();
+        return new Occupied(first.getRevision(), first.getWhitelistReleasedAt(), first.getResidentReleasedAt(), vehicles);
     }
 
     private ApiException unavailable() {
@@ -419,14 +387,13 @@ public class ReservationSpacePolicy {
     }
 
     record Policy(String snapshot, long area, BigDecimal weight, long boardingPort, long alightingPort, String group, java.time.LocalDate operationDate) {}
-    record VehicleInput(long id, String pool, int length, int width, int height, BigDecimal weight,
+    public record VehicleInput(long id, String pool, int length, int width, int height, BigDecimal weight,
                                 String position, String status, String group) {
         long area() { return (long) length * width; }
     }
-    private record OccupiedRow(long revision, Instant whitelistReleasedAt, Instant residentReleasedAt, VehicleInput vehicle) {}
     record Occupied(long revision, Instant whitelistReleasedAt, Instant residentReleasedAt, List<VehicleInput> vehicles) {}
     public record Resident(Instant verifiedAt, Long verifiedBy) {}
-    public record SegmentRevision(Long segmentId, long revision) {}
+
     public record Whitelist(Long vehicleId) {}
     public record Context(List<String> allowedSpacePools, List<SegmentRevision> segmentRevisions,
                           String inputFingerprint, Resident resident, Whitelist whitelist,

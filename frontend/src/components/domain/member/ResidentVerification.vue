@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · ResidentVerification
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useButtonText } from '../../../composables/useButtonText'
@@ -25,6 +26,7 @@ const pending = computed(() => application.value?.status === 'PENDING')
 const activePorts = computed(() => ports.value.filter(port => port.status === 'ACTIVE'))
 const portName = id => ports.value.find(port => port.id === id)?.name ?? `#${id}`
 
+// 2. 항구 목록 불러오기
 async function loadPorts() {
   const result = []
   for (let page = 0, last = false; !last;) {
@@ -127,9 +129,4 @@ onBeforeUnmount(() => controller.abort())
   </div>
 </template>
 
-<style scoped>
-.resident-verification {
-  display: grid;
-  gap: 1rem;
-}
-</style>
+<style scoped src="../../../styles/components/domain/member/resident-verification.css"></style>

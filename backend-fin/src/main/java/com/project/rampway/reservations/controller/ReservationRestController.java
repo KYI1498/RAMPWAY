@@ -1,5 +1,7 @@
 package com.project.rampway.reservations.controller;
 
+import com.project.rampway.reservations.dto.ReservationChangeDtos;
+
 import com.project.rampway.common.dto.PageResponse;
 import com.project.rampway.payments.dto.PaymentDtos;
 import com.project.rampway.reservations.dto.ReservationDtos;
@@ -96,15 +98,15 @@ public class ReservationRestController {
 
     // 변경할 왕복 편만 지정하며 두 편을 지정하면 한 번에 확정된다.
     @PostMapping("/orders/{orderNumber}/changes/schedule")
-    public ResponseEntity<com.project.rampway.reservations.service.ReservationScheduleChangeService.RoundTripResult> moveRoundTrip(
+    public ResponseEntity<ReservationChangeDtos.ScheduleRoundTripResult> moveRoundTrip(
             @AuthenticationPrincipal SessionPrincipal actor, @PathVariable("orderNumber") String orderNumber,
-            @Valid @RequestBody com.project.rampway.reservations.service.ReservationScheduleChangeService.RoundTripRequest request) {
+            @Valid @RequestBody ReservationChangeDtos.ScheduleRoundTripRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(schedules.moveRoundTrip(actor, orderNumber, request));
     }
 
     // 주문을 인증한 회원·비회원이 변경할 왕복 편의 배치 입력을 가져온다.
     @PostMapping("/orders/{orderNumber}/legs/{id}/changes/schedule/vehicle/preview")
-    public ResponseEntity<com.project.rampway.reservations.service.ReservationScheduleChangeService.VehicleSchedulePreview> previewRoundVehicleSchedule(
+    public ResponseEntity<ReservationChangeDtos.VehicleSchedulePreview> previewRoundVehicleSchedule(
             @AuthenticationPrincipal SessionPrincipal actor, @PathVariable("orderNumber") String orderNumber,
             @PathVariable("id") Long id, @Valid @RequestBody ReservationDtos.LegSelection destination) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -113,10 +115,10 @@ public class ReservationRestController {
 
     // 왕복 변경의 차액을 대표 예약 한 건의 추가 결제로 연결한다.
     @PostMapping("/orders/{orderNumber}/changes/schedule/priced")
-    public ResponseEntity<com.project.rampway.reservations.dto.ReservationChangeDtos.Result> requestPricedRoundTrip(
+    public ResponseEntity<ReservationChangeDtos.Result> requestPricedRoundTrip(
             @AuthenticationPrincipal SessionPrincipal actor, @PathVariable("orderNumber") String orderNumber,
             @RequestHeader("Idempotency-Key") java.util.UUID key,
-            @Valid @RequestBody com.project.rampway.reservations.service.ReservationScheduleChangeService.PricedRoundTrip request) {
+            @Valid @RequestBody ReservationChangeDtos.SchedulePricedRoundTrip request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(schedules.requestPricedRoundTrip(actor, orderNumber, key, request));
     }

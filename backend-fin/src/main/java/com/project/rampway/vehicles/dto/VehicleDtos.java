@@ -40,4 +40,13 @@ public final class VehicleDtos {
             return new LookupResult(false, null, null, null);
         }
     }
+    // 관리자 예약 조회는 차량 마스터와 모델의 실제 값을 반환한다. 운임·중량 누락은 조회 실패와 구분한다.
+    public record AdminBookingVehicle(boolean matched, Long vehicleId, String plateNumber,
+                                      Long vehicleModelId, String modelName, String vehicleType,
+                                      Integer lengthMm, Integer widthMm, Integer heightMm,
+                                      BigDecimal curbWeightKg, BigDecimal maxWeightKg, String fareClassCode) {
+        public static AdminBookingVehicle unmatched() {
+            return new AdminBookingVehicle(false, null, null, null, null, null, null, null, null, null, null, null);
+        }
+    }
 }

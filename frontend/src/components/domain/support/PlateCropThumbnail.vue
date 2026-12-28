@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · PlateCropThumbnail
 import { ref, watch } from 'vue'
 import { getPlateCrop } from '../../../services/adminPlateLogs'
 

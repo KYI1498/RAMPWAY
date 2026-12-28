@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · fieldBoarding
 import { http } from './http'
 import { useAdminAuthStore } from '../stores/adminAuth'
 
@@ -23,5 +24,11 @@ export const markFieldVehicleLoaded = (vehicleId, stopId, key) => http.patch(
 
 export const markFieldVehicleNoShow = (vehicleId, stopId, key) => http.patch(
   `/admin/reservation-vehicles/${vehicleId}/no-show`, { voyageStopId: stopId },
+  { headers: headers({ 'Idempotency-Key': key }) },
+)
+
+// 차량 접수는 서버의 기항지 상태와 처리 조건을 따른다.
+export const checkInFieldVehicle = (vehicleId, stopId, key) => http.patch(
+  `/reservation-vehicles/${vehicleId}/check-in`, { voyageStopId: stopId },
   { headers: headers({ 'Idempotency-Key': key }) },
 )

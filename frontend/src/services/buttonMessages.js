@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · buttonMessages
 import { shallowReactive } from 'vue'
 import { http } from './http'
 

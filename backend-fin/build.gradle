@@ -56,6 +56,8 @@ tasks.register('regressionTest', Test) {
     exclude '**/FrontendContractPersistenceTest.class'
     exclude '**/MemberEmailChangePersistenceTest.class'
     exclude '**/Voyage1259Mixed30SuccessGateTest.class'
+    exclude '**/TenVehicleBookingIntegrationTest.class'
+    exclude '**/PublicBookingDemoIntegrationTest.class'
     environment 'DB_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
     environment 'SPRING_DATASOURCE_URL', 'jdbc:postgresql://127.0.0.1:1/disabled'
     doFirst {
@@ -95,9 +97,12 @@ tasks.register('isolatedDbTest', Test) {
     include '**/AdminCustomerCareIntegrationTest.class'
     include '**/FrontendContractPersistenceTest.class'
     include '**/MemberEmailChangePersistenceTest.class'
+    include '**/TenVehicleBookingIntegrationTest.class'
+    include '**/PublicBookingDemoIntegrationTest.class'
     def dbUrl = providers.environmentVariable('DB_URL').orNull
     environment 'RAMPWAY_EQUIPMENT_DB', 'true'
     environment 'RAMPWAY_CONTRACT_DB', 'true'
+    environment 'RAMPWAY_BOOKING_DB', 'true'
     environment 'SPRING_JPA_HIBERNATE_DDL_AUTO', 'validate'
     environment 'SPRING_SQL_INIT_MODE', 'never'
     doFirst {

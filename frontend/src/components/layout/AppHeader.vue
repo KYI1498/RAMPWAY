@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · AppHeader
 import { useButtonText } from '../../composables/useButtonText'
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -156,6 +157,7 @@ const buttonText = useButtonText()
           <button
             class="tool-button language-button"
             type="button"
+            :aria-label="languages.find((item) => item.code === locale)?.label"
             :aria-expanded="languageOpen"
             @click="languageOpen = !languageOpen"
           >
@@ -251,63 +253,4 @@ const buttonText = useButtonText()
   </header>
 </template>
 
-<style scoped>
-.member-header-icon + .member-header-icon {
-  margin-inline-start: -8px;
-}
-
-.my-account-icon {
-  position: relative;
-  display: block;
-  width: 28px;
-  height: 28px;
-  overflow: hidden;
-  border-radius: 50%;
-}
-
-.my-account-icon img {
-  position: absolute;
-  width: 36px;
-  height: 36px;
-  max-width: none;
-  inset: -4px auto auto -4px;
-}
-
-.v-theme--rampwayDark .my-account-icon img {
-  filter: brightness(0) invert(1);
-}
-
-.auth-button.logout-button {
-  border-color: rgb(var(--v-theme-border));
-  background: rgb(var(--v-theme-surface));
-}
-
-.auth-button.logout-button:hover {
-  background: rgb(var(--v-theme-background));
-}
-
-.header-mobile-auth {
-  display: none;
-}
-
-@media (max-width: 700px) {
-  .header-inner {
-    grid-template-columns: 1fr auto auto;
-    gap: 8px;
-  }
-  .header-tools {
-    display: flex;
-  }
-  .header-tools .language-picker,
-  .header-tools .auth-button {
-    display: none;
-  }
-
-  .header-mobile-auth {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 8px;
-  }
-}
-</style>
+<style scoped src="../../styles/components/layout/app-header.css"></style>

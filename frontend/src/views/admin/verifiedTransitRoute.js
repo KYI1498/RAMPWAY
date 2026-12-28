@@ -1,6 +1,8 @@
-export function verifiedTransitRoute({ proof, plan, vehicleId, action, stopOrder, dimensions }) {
-  if (!plan || !plan.routeProofCurrent || !plan.animationEligible
-    || !proof?.animationEligible || proof.planId !== plan.id
+// 1. 화면 · verifiedTransitRoute
+export function verifiedTransitRoute({ proof, plan, vehicleId, action, stopOrder, dimensions, virtualPlayback = false }) {
+  const eligible = virtualPlayback ? plan?.virtualPlaybackEligible === true
+    : plan?.animationEligible && proof?.animationEligible
+  if (!plan || !plan.routeProofCurrent || !eligible || !proof || proof.planId !== plan.id
     || proof.planRevision !== plan.revision) {
     return {
       ok: false,

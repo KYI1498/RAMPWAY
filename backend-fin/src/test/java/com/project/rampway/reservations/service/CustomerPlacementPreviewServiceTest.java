@@ -33,14 +33,14 @@ class CustomerPlacementPreviewServiceTest {
         var service = new CustomerPlacementPreviewService(availability, policy, reservations, vehicles,
                 passengers, models, stops, placement, engine, plans, json);
         var actor = new SessionPrincipal(7L, null, com.project.rampway.security.Role.USER, null, null, null);
-        var request = new CustomerPlacementPreviewService.Request(1L, 2L, 3L, 4L, 1, "12가3456", null,
+        var request = new com.project.rampway.reservations.dto.ReservationDtos.PlacementPreviewRequest(1L, 2L, 3L, 4L, 1, "12가3456", null,
                 "BOOKING", null, null, "fingerprint");
         var capacity = new VoyageDtos.Availability(1L, 2L, 3L, true, 10, 1, BigDecimal.TEN, null, List.of(), null, null);
         when(availability.getAvailability(any(), isNull())).thenReturn(capacity);
         when(policy.inspect(eq(actor), any(), eq(capacity), isNull())).thenReturn(
-                new ReservationSpacePolicy.Context(List.of("GENERAL"), List.of(new ReservationSpacePolicy.SegmentRevision(9L, 1)),
+                new ReservationSpacePolicy.Context(List.of("GENERAL"), List.of(new com.project.rampway.reservations.dto.ReservationDtos.SegmentRevision(9L, 1)),
                         "fingerprint", null));
-        var model = new VehicleModel(); model.setLengthMm(5000); model.setWidthMm(1800);
+        var model = new VehicleModel(); model.setVehicleType("PASSENGER_CAR"); model.setLengthMm(5000); model.setWidthMm(1800);
         model.setHeightMm(1500); model.setMaxWeightKg(BigDecimal.TEN);
         when(models.findById(4L)).thenReturn(Optional.of(model));
         var stop = new VoyageStop(); stop.setStopOrder(2);

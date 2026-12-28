@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · member
 import { http } from './http'
 
 const memberPath = '/members/me'

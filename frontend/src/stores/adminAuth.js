@@ -1,3 +1,4 @@
+// 1. 관리자 인증 상태 관리
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { http } from '../services/http'

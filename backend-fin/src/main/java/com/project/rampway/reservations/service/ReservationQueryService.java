@@ -32,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @Transactional(readOnly = true)
 public class ReservationQueryService {
+    private final com.project.rampway.members.admin.service.AdminScopeService adminScopes;
     private final ReservationRepository reservations;
     private final PassengerRepository passengers;
     private final ReservationVehicleRepository vehicles;
@@ -42,7 +43,9 @@ public class ReservationQueryService {
     // 예약과 탑승 명단, 결제·환불 이력에 필요한 저장소를 생성자로 받는다.
     public ReservationQueryService(ReservationRepository reservations, PassengerRepository passengers,
                                    ReservationVehicleRepository vehicles, PaymentRepository payments,
-                                   RefundRepository refunds, ObjectMapper objectMapper) {
+                                   RefundRepository refunds, ObjectMapper objectMapper,
+                                   com.project.rampway.members.admin.service.AdminScopeService adminScopes) {
+        this.adminScopes = adminScopes;
         this.reservations = reservations;
         this.passengers = passengers;
         this.vehicles = vehicles;
@@ -129,6 +132,17 @@ public class ReservationQueryService {
     Reservation lockForPaymentReconciliation(Long id) {
         return reservations.lockById(id).orElseThrow(() ->
                 new ApiException(ErrorCode.RESERVATION_NOT_FOUND));
+    }
+
+    // 결제 업무 전용: 관리자 접수 예약과 현재 배정을 확인한다. 일반 예약 조회 권한은 넓히지 않는다.
+    Reservation findForPayment(SessionPrincipal actor, Long id, boolean lock) {
+        if (actor != null && java.util.Set.of(Role.ADMIN, Role.SUPER_ADMIN, Role.FIELD_MANAGER, Role.VESSEL_MANAGER).contains(actor.role())) {
+            var row = reservations.findByIdForUpdate(id).filter(r -> "ONSITE".equals(r.getBookingChannel()))
+                    .orElseThrow(ReservationQueryService::notFound);
+            adminScopes.requireBookingStop(actor.memberId(), row.getBoardingStopId());
+            return row;
+        }
+        return findAuthorized(actor,id,lock);
     }
 
     Reservation findAuthorized(SessionPrincipal actor, Long id, boolean forUpdate) {

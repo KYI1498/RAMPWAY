@@ -1,3 +1,4 @@
+// 1. 화면 · operationBatch
 /** Run bounded requests and retain per-item failures even when HTTP succeeds. */
 export async function executeOperationBatch(ids, send, onProgress = () => {}) {
   const results = []

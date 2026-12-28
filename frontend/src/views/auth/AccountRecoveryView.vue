@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · AccountRecoveryView
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -98,7 +99,7 @@ const buttonText = useButtonText()
   <section class="auth-page">
     <h1>{{ t(isIdLookup ? 'auth.findId' : 'auth.findPassword') }}</h1>
     <div class="auth-panel auth-panel--login">
-      <form v-if="!token && !['resetComplete', 'passwordChanged'].includes(status)" :key="kind" @submit.prevent="submitRecovery">
+      <form v-if="!token && status !== 'passwordChanged'" :key="kind" @submit.prevent="submitRecovery">
         <label class="auth-field">
           {{ t(isIdLookup ? 'auth.name' : 'auth.loginId') }}
           <input name="identifier" :autocomplete="isIdLookup ? 'name' : 'username'" maxlength="50" required />

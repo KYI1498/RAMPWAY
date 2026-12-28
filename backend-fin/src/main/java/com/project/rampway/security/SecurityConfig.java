@@ -71,8 +71,10 @@ public class SecurityConfig {
                         paths.matcher("/api/voyage-stops/{id}/whitelist-space"),
                         paths.matcher("/api/voyage-stops/{id}/placement-input"),
                         paths.matcher("/api/voyage-stops/{id}/placement-scene"),
+                        paths.matcher("/api/voyage-stops/{id}/placement-demo"),
                         paths.matcher("/api/voyage-stops/{id}/placement-plans"),
                         paths.matcher("/api/voyage-stops/{id}/placement-diagnostics"),
+                        paths.matcher("/api/voyage-stops/{id}/placement-generation"),
                         paths.matcher("/api/voyage-stops/{id}/placement-jobs")))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -116,11 +118,19 @@ public class SecurityConfig {
 
                                         .requestMatchers(HttpMethod.POST, "/api/admin/voyage-stops/{stop}/ramp/{action}")
                                         .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/voyage-stops/{stop}/ramp/demo/{action}")
+                                        .hasRole("VESSEL_MANAGER")
+                                        .requestMatchers("/api/admin/voyage-stops/{stop}/demo-boarding-calls")
+                                        .hasRole("VESSEL_MANAGER")
                                         .requestMatchers("/api/admin/voyage-stops/{stop}/boarding-calls",
                                                 "/api/admin/voyage-stops/{stop}/boarding-calls/{action}")
                                         .hasRole("VESSEL_MANAGER")
                                         .requestMatchers(HttpMethod.GET, "/api/admin/boarding-alerts")
                                         .hasRole("FIELD_MANAGER")
+                                        .requestMatchers(HttpMethod.GET,
+                                                "/api/admin/boarding-updates",
+                                                "/api/admin/voyage-stops/{stop}/boarding-updates")
+                                        .hasRole("VESSEL_MANAGER")
                                         .requestMatchers(HttpMethod.POST, "/api/admin/voyage-stops/{stop}/boarding-calls/{vehicle}/confirm")
                                         .hasRole("FIELD_MANAGER")
                                         .requestMatchers(HttpMethod.PATCH, "/api/admin/reservation-vehicles/{id}/no-show")
@@ -137,10 +147,13 @@ public class SecurityConfig {
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
                                         .requestMatchers(HttpMethod.PATCH, "/api/admin/inquiries/{id}/answer")
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN")
-                                        // 사이트 관리자도 예약 목록과 상세 정보를 조회한다.
+                                        // 현장 예약은 별도 API에서 활성 기항지 배정을 검사한다.
+                                        .requestMatchers(HttpMethod.GET, "/api/admin/field-reservations", "/api/admin/field-reservations/{id}")
+                                        .hasRole("FIELD_MANAGER")
+                                        // 공통 경로는 현장 배정 범위를 서비스에서 검사하고 최고 관리자는 전체 조회한다.
                                         .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/reservations", "/api/admin/reservations/{id}")
-                                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                                        .hasAnyRole("FIELD_MANAGER", "SUPER_ADMIN")
                                         // 도서민 심사와 환불은 최고관리자 정책을 유지한다.
                                         .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/resident-applications", "/api/admin/resident-applications/**",
@@ -170,8 +183,9 @@ public class SecurityConfig {
                                         .requestMatchers("/api/admin/dashboard/**")
                                         .hasAnyRole(
                                                 "FIELD_MANAGER", "VESSEL_MANAGER", "SUPER_ADMIN")
-                                        .requestMatchers("/api/admin/onsite-reservations/**")
-                                        .hasRole("FIELD_MANAGER")
+                                        .requestMatchers("/api/admin/onsite-reservations/**", "/api/admin/vehicle-reservations/**")
+                                        // 역할 허용은 진입 조건이며 기항지/선박 범위는 예약·결제 서비스에서 재검사한다.
+                                        .hasAnyRole("ADMIN", "SUPER_ADMIN", "FIELD_MANAGER", "VESSEL_MANAGER")
                                         .requestMatchers(
                                                 "/api/admin/voyages/{id}/operations",
                                                 "/api/placement-plans/**",
@@ -291,6 +305,10 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // 로그인 전에도 고객 화면 버튼 문구를 받아올 수 있다.
                         .requestMatchers(HttpMethod.GET, "/api/public/messages").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/guidance/voyage-stops/{stop}/boarding-call",
+                                "/api/guidance/voyage-stops/{stop}/alighting-plan",
+                                "/api/guidance/voyage-stops/{stop}/demo-boarding-call").permitAll()
                         // 일반 가입의 코드 발송과 Google 공개 인증 경로다.
                         .requestMatchers(HttpMethod.GET, "/api/auth/availability").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/email-verify",
@@ -308,6 +326,7 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/reservations/quote",
                                 "/api/booking/vehicle-lookup",
+                                "/api/guidance/vehicle-deck",
                                 "/api/auth/refresh",
                                 "/api/auth/logout",
                                 "/api/auth/guest/challenges",
@@ -315,6 +334,11 @@ public class SecurityConfig {
                                 "/api/auth/guest/challenges/resend",
                                 "/api/reservations/availability")
                         .permitAll()
+                        // 미리보기는 익명 일반 공간 조회도 허용하며 관리자 토큰은 거절한다.
+                        .requestMatchers(HttpMethod.POST, "/api/reservations/placement-preview",
+                                "/api/reservations/placement-preview/batch")
+                        .access((authentication, context) -> new AuthorizationDecision(
+                                scopes.bookingPreview(authentication.get())))
                         // 로그인한 일반 회원에게 본인 정보와 활동 목록 조회를 허용한다.
                         .requestMatchers(HttpMethod.GET,
                                 "/api/members/me",
@@ -398,9 +422,14 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/vessels/{vesselId}/decks",
                                 "/api/vessels/{vesselId}/decks/{id}",
+                                "/api/voyage-stops/{id}/placement-input",
+                                "/api/voyage-stops/{id}/placement-scene",
+                                "/api/voyage-stops/{id}/whitelist-space",
                                 "/api/voyage-stops/{id}/placement-plans",
+                                "/api/voyage-stops/{id}/placement-generation",
                                 "/api/placement-plans/{id}",
                                 "/api/placement-jobs/{id}",
+                                "/api/placement-jobs/{id}/progress",
                                 "/api/placement-jobs/{id}/result",
                                 "/api/placement-plans/{id}/unplaced-vehicles",
                                 "/api/reservation-vehicles/{id}/actual-positions")
@@ -499,6 +528,8 @@ public class SecurityConfig {
                                 "/api/placement-plans/{id}/reject",
                                 "/api/reservation-vehicles/{id}/actual-positions",
                                 "/api/voyage-stops/{id}/placement-jobs",
+                                "/api/voyage-stops/{id}/placement-generation",
+                                "/api/voyage-stops/{id}/placement-demo",
                                 "/api/voyage-stops/{id}/placement-diagnostics",
                                 "/api/placement-plans/{id}/validate",
                                 "/api/placement-jobs/{id}/cancel")

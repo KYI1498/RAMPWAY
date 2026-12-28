@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · AppFooter
 import { useI18n } from 'vue-i18n'
 import { faqRoute } from '../../constants/navigation'
 const { t } = useI18n()

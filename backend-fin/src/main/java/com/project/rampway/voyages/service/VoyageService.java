@@ -32,6 +32,7 @@ public class VoyageService {
     private final VoyageSegmentRepository segmentRepository;
     private final PortRepository portRepository;
     private final AdminScopeService adminScopes;
+    private final CustomerVoyageVisibility visibility;
 
     // 운항, 기항지, 운항 구간, 항구 저장소를 생성자로 주입
     public VoyageService(
@@ -39,13 +40,15 @@ public class VoyageService {
             VoyageStopRepository stopRepository,
             VoyageSegmentRepository segmentRepository,
             PortRepository portRepository,
-            AdminScopeService adminScopes
+            AdminScopeService adminScopes,
+            CustomerVoyageVisibility visibility
     ) {
         this.voyageRepository = voyageRepository;
         this.stopRepository = stopRepository;
         this.segmentRepository = segmentRepository;
         this.portRepository = portRepository;
         this.adminScopes = adminScopes;
+        this.visibility = visibility;
     }
 
     // 운항 조회
@@ -72,7 +75,7 @@ public class VoyageService {
             throw invalidSearch();
         }
 
-        var voyages = voyageRepository.searchRoute(
+        var voyages = voyageRepository.searchVisibleRoute(
                 search.date(),
                 from.getId(),
                 to.getId(),
@@ -125,7 +128,8 @@ public class VoyageService {
     // 항차 한건의 선박 정보와 전체 기항 순서를 반환함
     public PageResponse<VoyageDtos.StatusRow> statusBoard(java.time.LocalDate date, Long departurePortId, Integer page) {
         if (departurePortId != null) resolvePort(departurePortId, null);
-        var voyages = voyageRepository.findStatusBoard(date, departurePortId, ListPaging.request(page));
+        var voyages = voyageRepository.findVisibleStatusBoard(date, departurePortId,
+                ListPaging.request(page));
         if (voyages.isEmpty()) return PageResponse.from(voyages.map(voyage -> statusRow(voyage, List.of())));
 
         var ids = voyages.stream().map(Voyage::getId).toList();
@@ -265,7 +269,7 @@ public class VoyageService {
     // 존재하지 않는 항차의 기항지나 구간을 조회하지 않도록 확인
     private Voyage requireVoyage(Long voyageId) {
         return voyageRepository.findById(voyageId)
-                .filter(voyage -> !voyage.isAdminTestVoyage())
+                .filter(voyage -> !visibility.isHidden(voyage))
                 .orElseThrow(this::notFound);
     }
 
@@ -305,6 +309,7 @@ public class VoyageService {
                 return new VoyageDtos.Trip(
                         voyage.getId(),
                         voyage.getVesselId(),
+                        voyage.getVesselIdReference().getName(),
                         from.getPortCode(),
                         to.getPortCode(),
                         voyage.getOperationDate(),

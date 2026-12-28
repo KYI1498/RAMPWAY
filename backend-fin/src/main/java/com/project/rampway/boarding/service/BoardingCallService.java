@@ -32,22 +32,25 @@ public class BoardingCallService {
     private final Map<Long, Long> operators = new ConcurrentHashMap<>();
     private final Map<Long, Long> pendingApproval = new ConcurrentHashMap<>();
     private final Set<Long> decisions = ConcurrentHashMap.newKeySet();
+    private final Map<Long, List<Update>> updates = new ConcurrentHashMap<>();
     private final AdminScopeService scope;
     private final VoyageStopRepository stops;
     private final PlacementPlanRepository plans;
     private final VehiclePlacementRepository placements;
     private final StopAssignmentRepository assignments;
     private final PlateLogRepository plates;
+    private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
 
     public BoardingCallService(AdminScopeService scope, VoyageStopRepository stops,
             PlacementPlanRepository plans, VehiclePlacementRepository placements, StopAssignmentRepository assignments,
-            PlateLogRepository plates) {
+            PlateLogRepository plates, com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard) {
         this.scope = scope;
         this.stops = stops;
         this.plans = plans;
         this.placements = placements;
         this.assignments = assignments;
         this.plates = plates;
+        this.modeGuard = modeGuard;
     }
 
     private record Queue(long planId, Call current, Set<Long> skipped, Instant updatedAt) {}
@@ -55,6 +58,11 @@ public class BoardingCallService {
 
     public State current(long actor, long stop) {
         authorize(actor, stop);
+        return currentForGuidance(stop);
+    }
+
+    // 조회 전용 안내에서 현재 호출을 확인한다. 호출 상태를 변경하지 않는다.
+    public State currentForGuidance(long stop) {
         var target = stops.findById(stop).orElseThrow(AdminScopeService::forbidden);
         if (!isOpen(target)) return new State(null);
         Queue queue = queues.get(stop);
@@ -66,8 +74,23 @@ public class BoardingCallService {
                 ? queue.current() : null);
     }
 
+    // 호출 순서를 조회만 한다. 실제 호출 큐를 진행하거나 미준비 차량을 호출하지 않는다.
+    public Call nextForGuidance(long stop, Call current) {
+        if (current == null) return null;
+        Queue queue = queues.get(stop);
+        if (expired(queue, Instant.now()) || queue.current() == null
+                || queue.current().vehicleId() != current.vehicleId()) return null;
+        var plan = approvedPlan(stop);
+        if (plan == null || !plan.getId().equals(queue.planId())) return null;
+        return eligibleVehicles(plan.getId(), stop).stream()
+                .filter(row -> row.call().vehicleId() != current.vehicleId()
+                        && !queue.skipped().contains(row.call().vehicleId()))
+                .findFirst().filter(Candidate::ready).map(Candidate::call).orElse(null);
+    }
+
     public State call(long actor, long stop, String action, Long expectedVehicle) {
         authorize(actor, stop);
+        modeGuard.requireOperationalStop(actor, stop);
         if (decisions.contains(stop)) throw conflict("BOARDING_DECISION_BUSY", "현장 확인을 처리하고 있습니다.");
         if (!Set.of("next", "recall", "skip").contains(action)) {
             throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_CALL_ACTION", "호출 동작을 확인해 주세요.");
@@ -260,6 +283,36 @@ public class BoardingCallService {
             queues.remove(stop);
         }
         decisions.remove(stop);
+    }
+
+    public void recordUpdate(long stop, Call call, String status, Long job, Long plan) {
+        var update = new Update(stop, call.vehicleId(), call.plateNumber(), status, job, plan, Instant.now());
+        updates.compute(stop, (id, old) -> {
+            var rows = new java.util.ArrayList<Update>();
+            rows.add(update);
+            if (old != null) rows.addAll(old.stream().limit(49).toList());
+            return List.copyOf(rows);
+        });
+    }
+
+    public List<Update> vesselUpdates(long actor, long stop) {
+        authorize(actor, stop);
+        return updates.getOrDefault(stop, List.of());
+    }
+
+    public List<Update> vesselUpdates(long actor) {
+        if (scope.role(actor) != AdminRole.VESSEL_MANAGER) throw AdminScopeService.forbidden();
+        var result = new java.util.ArrayList<Update>();
+        for (var stop : updates.keySet()) {
+            try {
+                authorize(actor, stop);
+                result.addAll(updates.getOrDefault(stop, List.of()));
+            } catch (AdminRequestException expected) {
+                // 담당하지 않는 기항지는 제외한다.
+            }
+        }
+        return result.stream().sorted(java.util.Comparator.comparing(Update::occurredAt).reversed())
+                .limit(50).toList();
     }
 
     private static AdminRequestException conflict(String code, String message) {

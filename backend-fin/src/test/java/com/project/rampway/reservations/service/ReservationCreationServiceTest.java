@@ -45,12 +45,13 @@ class ReservationCreationServiceTest {
     private final ReservationQuoteService quotes = mock(ReservationQuoteService.class);
     private final ReservationVehicleRepository reservationVehicles = mock(ReservationVehicleRepository.class);
     private final VehicleModelRepository models = mock(VehicleModelRepository.class);
+    private final com.project.rampway.vehicles.service.VehicleService vehicleService = mock(com.project.rampway.vehicles.service.VehicleService.class);
     private final PlacementPreviewVerifier verifier = mock(PlacementPreviewVerifier.class);
     private final ReservationSpacePolicy spacePolicy = mock(ReservationSpacePolicy.class);
     private final ReservationCreationService service = new ReservationCreationService(members, stops, segments,
-            reservations, passengers, reservationVehicles, mock(VehicleRepository.class), models, verifier, availability, quotes,
+            reservations, passengers, reservationVehicles, vehicleService, verifier, availability, quotes,
             new ReservationLoadProperties(BigDecimal.valueOf(75), null),
-            mock(GuestSessions.class), mock(EntityManager.class), spacePolicy, 15);
+            mock(GuestSessions.class), mock(EntityManager.class), spacePolicy, mock(BatchVehicleBookingService.class), 15);
     private final SessionPrincipal user = new SessionPrincipal(9L, 1L, Role.USER, null, null, null);
     private final ReservationDtos.Create request = new ReservationDtos.Create(
             new ReservationDtos.LegSelection(1L, 20L, 40L),
@@ -154,7 +155,7 @@ class ReservationCreationServiceTest {
     void savesCarAndDriverAfterVerifyingPreview() {
         var carRequest = prepareVehicle();
         // 보호구역과 구간 버전이 검증 요청과 예약 차량에 함께 반영된다.
-        var revisions = List.of(new ReservationSpacePolicy.SegmentRevision(21L, 3L));
+        var revisions = List.of(new ReservationDtos.SegmentRevision(21L, 3L));
         var pools = List.of("ISLAND_RESIDENT", "GENERAL");
         var eligibility = new ReservationSpacePolicy.Resident(Instant.now(), 31L);
         when(spacePolicy.inspect(eq(user), any(), any())).thenReturn(
@@ -214,6 +215,7 @@ class ReservationCreationServiceTest {
         model.setHeightMm(1600);
         model.setMaxWeightKg(BigDecimal.valueOf(1800));
         when(models.findById(5L)).thenReturn(Optional.of(model));
+        when(vehicleService.resolveBookingModel(user, 5L, "12가3456", null)).thenReturn(model);
         when(availability.getAvailability(any())).thenReturn(availability(true));
         when(quotes.pricePassengers(200L, 400L, List.of(0))).thenReturn(List.of(
                 new ReservationQuoteService.PassengerCharge(11L, "ADULT", 8000)));

@@ -23,6 +23,9 @@ public interface PlacementJobRepository extends JpaRepository<PlacementJob, Long
 
     List<PlacementJob> findByVoyageStopId(Long voyageStopId);
 
+    Optional<PlacementJob> findFirstByVoyageStopIdAndStatusInAndExecutionModeInOrderByRequestedAtDescIdDesc(
+            Long voyageStopId, List<String> statuses, List<String> modes);
+
     Page<PlacementJob> findByVoyageStopId(Long voyageStopId, Pageable page);
 
     List<PlacementJob> findByVoyageId(Long voyageId);

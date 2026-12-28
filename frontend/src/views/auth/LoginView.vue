@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · LoginView
 import { adminReturnTarget } from '../../utils/adminNavigation'
 import { useAdminAuthStore } from '../../stores/adminAuth'
 import { useButtonText } from '../../composables/useButtonText'
@@ -22,6 +23,7 @@ const providers = [
   { id: 'kakao', icon: 'mdi-chat' },
 ]
 
+// 2. 로그인 제출
 async function submitLogin(event) {
   if (submitting.value) return
   const form = new FormData(event.currentTarget)

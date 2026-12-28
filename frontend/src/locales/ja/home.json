@@ -11,6 +11,7 @@
     "description": "乗船券の予約から乗船案内まで、\nRAMPWAYをご利用ください。"
   },
   "action": {
+    "confirm": "確認",
     "booking": "乗船券予約",
     "bookingDesc": "ご希望の航路と日付を選んで予約できます。",
     "lookup": "予約照会",
@@ -31,8 +32,7 @@
     "more": "もっと見る",
     "schedule": "運航スケジュールのお知らせ",
     "system": "システムメンテナンスのお知らせ",
-    "usage": "ご利用案内と注意事項",
-    "sample": "お知らせのサンプル"
+    "usage": "ご利用案内と注意事項"
   },
   "support": {
     "label": "お客様窓口",

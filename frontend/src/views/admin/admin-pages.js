@@ -1,3 +1,4 @@
+// 1. 화면 · admin-pages
 export const adminPages = {
   // 1. 예약 목록
   reservations: {
@@ -280,13 +281,3 @@ export const adminPages = {
 };
 
 // 회원별 활동 이력 샘플
-export const sampleMemberHistory = {
-  M000001: {
-    reservations: ['RW-20261214-0189'],
-    inquiries: ['Q-001'],
-  },
-  M000003: {
-    reservations: ['RW-20261214-0187'],
-    inquiries: ['Q-003'],
-  },
-};

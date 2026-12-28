@@ -1,3 +1,4 @@
+// 1. 공통 상수 · daebu-fares
 export const daebuPassengerFares = {
   outbound: [
     ['jawol', [14300, 1500, 11700, 1500, 7150, 600]],

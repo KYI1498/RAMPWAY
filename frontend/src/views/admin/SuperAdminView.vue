@@ -1,4 +1,5 @@
 <script setup>
+// 1. 최고 관리자 조회 및 관리 화면
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -149,6 +150,7 @@ const managerRoleValues = {
 const auditActionValues = { '상태 변경': 'STATUS_CHANGED', '권한 변경': 'ROLE_CHANGED', 등록: 'CREATED', 수정: 'UPDATED', 삭제: 'DELETED' }
 const refundStatusValues = { '처리 대기': 'REQUESTED', '처리 중': 'PROCESSING', '환불 완료': 'COMPLETED', '처리 실패': 'FAILED', 반려: 'REJECTED' }
 
+// 2. 페이지 불러오기
 async function loadPage(target = 0) {
   const section = active.value.id
   if (!['voyages', 'accounts', 'audit', 'payments'].includes(section)) return

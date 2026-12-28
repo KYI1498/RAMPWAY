@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · ErrorDialog
 import { VDialog, VCard, VCardTitle, VCardText, VCardActions, VBtn } from 'vuetify/components'
 import { useI18n } from 'vue-i18n'
 import { errorDialog, closeErrorDialog } from '../../services/errorPresentation'

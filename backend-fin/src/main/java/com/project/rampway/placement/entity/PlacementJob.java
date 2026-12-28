@@ -78,6 +78,11 @@ public class PlacementJob {
     @Column(name = "error_code", length = 50)
     private String errorCode;
 
+    // 작업 실패 진단을 작업과 함께 보관한다.
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "error_details", columnDefinition = "jsonb")
+    private JsonNode errorDetails;
+
     // requested_at 컬럼에 매핑한다.
     @Column(name = "requested_at")
     private Instant requestedAt;

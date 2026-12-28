@@ -11,6 +11,7 @@
     "description": "승선권 예매부터 이용 안내까지,\nRAMPWAY에서 편리하게 이용하세요."
   },
   "action": {
+    "confirm": "확인",
     "booking": "승선권 예매",
     "bookingDesc": "원하는 항로와 날짜로 간편하게 예매하세요",
     "lookup": "예매 조회",
@@ -31,8 +32,7 @@
     "more": "더보기",
     "schedule": "운항 일정 안내",
     "system": "시스템 점검 안내",
-    "usage": "이용 안내 및 유의사항",
-    "sample": "예시 공지"
+    "usage": "이용 안내 및 유의사항"
   },
   "support": {
     "label": "고객센터",

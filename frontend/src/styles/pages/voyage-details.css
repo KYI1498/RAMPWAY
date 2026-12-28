@@ -1,12 +1,7 @@
+/* 1. voyage-details 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트 */
 .voyage-page-body {
   padding-block: 24px 64px;
   color: rgb(var(--v-theme-ink));
-}
-
-.voyage-demo {
-  margin: 0 0 8px;
-  font-size: 14px;
-  color: rgb(var(--v-theme-muted));
 }
 
 .voyage-card,

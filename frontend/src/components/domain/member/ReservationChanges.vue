@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · ReservationChanges
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -16,6 +17,8 @@ const props = defineProps({
   leg: { type: Object, required: true },
   order: { type: Object, default: null },
   getToken: { type: Function, required: true },
+  // 비회원 예약 변경에서도 MANAGE 토큰을 유지하도록 부모의 인증 종류를 받는다.
+  authMode: { type: String, default: 'member' },
 })
 const emit = defineEmits(['applied'])
 const router = useRouter()
@@ -49,7 +52,7 @@ const error = ref(null)
 let attempt
 const trips = usePagination(({ page }, signal) => searchBookingTrips({
   date: appliedDate.value, from: props.leg.boarding.portCode, to: props.leg.alighting.portCode,
-}, false, page, signal))
+}, page, signal))
 const models = usePagination(({ page }, signal) => listVehicleModels(page, signal))
 const passengers = usePagination(async ({ page }, signal) =>
   listReservationPassengers(await props.getToken(), props.leg.id, page, signal))
@@ -116,11 +119,13 @@ function submit() {
 }
 
 function pay() {
+  // 기존 예약 변경 로직은 유지하고, 차액 결제 복귀에 필요한 인증 구분만 함께 보관한다.
   return run(async (token) => {
     const change = { ...result.value, reservationId: result.value.reservationId ?? props.leg.id }
     const order = await startAdditionalPayment(change, token)
     const reference = roundTrip.value ? props.order.reservations[0] : props.leg
-    const checkout = saveCheckout({ ...reference, id: change.reservationId, expiresAt: change.expiresAt }, order, token)
+    // 차액 결제도 최초 결제와 같은 인증 복귀 규칙을 사용한다.
+    const checkout = saveCheckout({ ...reference, id: change.reservationId, expiresAt: change.expiresAt }, order, token, props.authMode)
     await openTossCheckout(checkout, (outcome, id) => checkoutReturnUrl(router, outcome, id))
   })
 }

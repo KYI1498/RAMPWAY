@@ -1,3 +1,4 @@
+// 1. 화면 · deckMoments
 // Convert the Three.js scene axes back to the V7.4 STERN_40 reference axes.
 export function calculateDeckMoments(items, dimensions) {
   if (!dimensions?.stern40 || dimensions.deckLengthMm !== 50200 ||

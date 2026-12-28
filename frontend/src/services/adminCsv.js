@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · adminCsv
 // 스프레드시트에서 수식으로 해석될 수 있는 사용자 입력을 텍스트로 내보낸다.
 function cell(value) {
   let text = String(value ?? '')

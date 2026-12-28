@@ -1,3 +1,4 @@
+// 1. 회원 인증 상태 또는 인증 API 관리
 import { http } from './http'
 
 export async function checkLoginIdAvailability(loginId) {
@@ -27,6 +28,7 @@ export async function recoverAccount(request) {
   return { status: 'recoveryMailAccepted' }
 }
 
+// 2. 비밀번호 초기화
 export async function resetPassword(request) {
   // 메일 링크의 토큰은 요청 본문으로만 전송한다.
   await http.post('/auth/recovery/password/reset', request)

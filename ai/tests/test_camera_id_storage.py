@@ -36,7 +36,7 @@ class Connection:
 
 
 class CameraIdStorageTest(unittest.TestCase):
-    def test_insert_uses_only_camera_id(self):
+    def test_insert_keeps_camera_id_and_legacy_code_in_sync(self):
         cursor = Cursor()
         context = {
             'camera_id': '0',
@@ -57,8 +57,9 @@ class CameraIdStorageTest(unittest.TestCase):
         self.assertTrue(db.save(event, b'test')['inserted'])
         sql, params = cursor.calls[0]
         self.assertIn('camera_id', sql)
-        self.assertNotIn('camera_code', sql)
+        self.assertIn('camera_code', sql)
         self.assertEqual(params[1], '0')
+        self.assertEqual(params[2], params[1])
         self.assertEqual(sql.count('%s'), len(params))
 
 
