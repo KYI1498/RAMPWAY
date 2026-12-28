@@ -90,6 +90,19 @@ class ReservationPaymentConfirmationServiceTest {
         order.verify(manager).commit(any());
     }
 
+    // 비회원 최초 결제 회귀 검증: 해당 예약의 MANAGE 토큰으로 기존 승인 서비스를 호출한다.
+    // 토스 승인 성공 시 결제 PAID와 예약 확정을 확인하고 회원용 알림은 생성하지 않는다.
+    @Test
+    void guestManageTokenConfirmsInitialPaymentAndReservation() {
+        var guest = new SessionPrincipal(null, 1L, Role.GUEST, "MANAGE", "guest@example.test", 42L);
+        when(reservation.getMemberId()).thenReturn(null);
+        when(reservations.findForPayment(guest, 42L, true)).thenReturn(reservation);
+        when(toss.confirm(request, false, true)).thenReturn(new TossPaymentsClient.Result(receipt(19000L), null));
+        assertEquals(PaymentDtos.PaymentStatus.PAID, service.confirm(guest, 11L, request).paymentStatus());
+        verify(reservation).confirmPayment(now);
+        verify(members, never()).appendReservationNotification(anyLong(), anyLong(), anyString(), anyString(), anyString(), anyString());
+    }
+
     // 차액 승인 재시도는 변경을 한 번만 적용하고 기존 예약 확정 시각을 건드리지 않는다.
     @Test
     void appliesAdditionalPaymentOnce() {

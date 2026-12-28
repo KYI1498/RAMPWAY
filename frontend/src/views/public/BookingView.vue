@@ -734,7 +734,8 @@ async function beginPayment() {
     // 결제창 로드 실패 후 다시 눌러도 서버에서 기존 주문을 재사용한다.
     paymentRequestKey ??= crypto.randomUUID()
     const order = await startBookingPayment(created.value, token, paymentRequestKey)
-    const context = saveCheckout(created.value, order, token)
+    // 신규 예약의 인증 종류를 보관해 토스 복귀 시 비회원 토큰이 회원 토큰으로 바뀌지 않게 한다.
+    const context = saveCheckout(created.value, order, token, guest ? 'guest' : 'member')
     await openTossCheckout(context, (outcome, id) => checkoutReturnUrl(router, outcome, id))
   } catch (error) {
     requestError.value = error
