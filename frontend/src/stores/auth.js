@@ -16,6 +16,7 @@ export const useAuthStore = defineStore('auth', () => {
   let refreshRequest = null
   let logoutRequest = null
 
+  // 1. 로그인 응답의 역할에 따라 관리자 세션과 회원 세션을 분리한다.
   async function signIn(credentials) {
     const { data } = await http.post('/auth/login', credentials)
     const admin = useAdminAuthStore()
@@ -50,6 +51,7 @@ export const useAuthStore = defineStore('auth', () => {
     return accessToken.value && Date.parse(accessExpiresAt.value) > Date.now() ? accessToken.value : null
   }
 
+  // 2. 동시에 발생한 갱신 요청은 같은 Promise를 공유한다.
   function refreshMemberSession() {
     const token = refreshToken
     if (!token || logoutRequest) return Promise.resolve(null)
@@ -71,6 +73,7 @@ export const useAuthStore = defineStore('auth', () => {
     return token
   }
 
+  // 3. 새로고침 시 탭에 남은 토큰으로 회원 세션을 복원한다.
   async function restoreSession() {
     refreshToken = sessionStorage.getItem(refreshSessionKey)
     if (!refreshToken) return
@@ -82,6 +85,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // 4. 진행 중인 갱신을 기다린 뒤 로컬 인증과 결제 정보를 정리한다.
   function endSession() {
     if (logoutRequest) return logoutRequest
     const pendingRefresh = refreshRequest?.promise

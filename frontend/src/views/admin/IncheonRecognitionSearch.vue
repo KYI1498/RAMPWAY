@@ -4,14 +4,9 @@ import { computed, ref, watch } from 'vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { getIncheonRecognitionVoyages } from '../../services/adminPlateLogs'
 import LivePlatePanel from './LivePlatePanel.vue'
+import { koreaDate, koreaTime } from './operationDateTime.js'
 
-const dateFormat = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
-})
-const timeFormat = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-})
-const date = ref(dateFormat.format(new Date()))
+const date = ref(koreaDate())
 const voyages = ref([])
 const departure = ref('')
 const voyageId = ref(null)
@@ -20,9 +15,8 @@ const appliedVoyage = ref(null)
 const appliedPort = ref(null)
 const loading = ref(false)
 const error = ref('')
-let initial = true
-const timeOf = row => timeFormat.format(new Date(row.departureAt))
-const times = computed(() => [...new Set(voyages.value.map(timeOf))])
+const timeOf = row => koreaTime(row.departureAt)
+const times = computed(() => [...new Set(voyages.value.map(timeOf).filter(Boolean))])
 const options = computed(() => voyages.value.filter(row => timeOf(row) === departure.value))
 const selected = computed(() => options.value.find(row => Number(row.voyageId) === Number(voyageId.value)))
 
@@ -46,8 +40,7 @@ watch(date, async (value, _, onCleanup) => {
     voyageId.value = Number(options.value[0]?.voyageId) || null
     appliedStop.value = Number(selected.value?.stopId) || null
     appliedVoyage.value = Number(selected.value?.voyageId) || null
-    appliedPort.value = Number(selected.value?.portId) || (appliedStop.value ? 1 : null)
-    initial = false
+    appliedPort.value = Number(selected.value?.portId) || null
   } catch {
     if (!controller.signal.aborted) error.value = '담당 인천 항차를 조회할 수 없습니다.'
   } finally {
@@ -58,7 +51,7 @@ watch(date, async (value, _, onCleanup) => {
 watch(selected, row => {
   appliedStop.value = Number(row?.stopId) || null
   appliedVoyage.value = Number(row?.voyageId) || null
-  appliedPort.value = Number(row?.portId) || (appliedStop.value ? 1 : null)
+  appliedPort.value = Number(row?.portId) || null
 })
 
 function changeTime(value) {
@@ -68,7 +61,7 @@ function changeTime(value) {
 function search() {
   appliedStop.value = Number(selected.value?.stopId) || null
   appliedVoyage.value = Number(selected.value?.voyageId) || null
-  appliedPort.value = Number(selected.value?.portId) || (appliedStop.value ? 1 : null)
+  appliedPort.value = Number(selected.value?.portId) || null
 }
 </script>
 

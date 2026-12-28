@@ -34,6 +34,7 @@ export async function startBookingPayment(reservation, token, idempotencyKey, al
   return data
 }
 
+// 3. 예약 변경 추가금은 원래 예약과 금액이 일치하는지 확인한다.
 export async function startAdditionalPayment(change, token) {
   requireCheckoutConfig()
   const { data } = await http.post(`/reservations/${change.reservationId}/additional-payments`,
@@ -80,6 +81,7 @@ export async function refreshCheckoutToken(context, auth) {
   if (readCheckout(context.id)) sessionStorage.setItem(storageKey, JSON.stringify(context))
 }
 
+// 4. 같은 탭에 저장한 결제 정보가 만료되었는지 확인한다.
 export function readCheckout(id) {
   try {
     const context = JSON.parse(sessionStorage.getItem(storageKey))
@@ -121,6 +123,7 @@ export function checkoutReturnUrl(router, outcome, checkout) {
 }
 
 // 토스 SDK는 결제 화면을 여는 시점에 한 번만 불러오고, 실패하면 다시 시도할 수 있다.
+// 5. 토스 SDK 로딩 요청을 공유해 스크립트를 중복 삽입하지 않는다.
 function loadTossPayments() {
   if (window.TossPayments) return Promise.resolve(window.TossPayments)
   sdkPromise ??= new Promise((resolve, reject) => {
@@ -143,6 +146,7 @@ function loadTossPayments() {
 }
 
 // 점포의 공개 키와 서버가 발급한 주문 정보만 사용해 카드 결제창을 연다.
+// 6. 저장된 주문 정보로 토스 인증 화면을 연다.
 export async function openTossCheckout(context, returnUrl) {
   requireCheckoutConfig()
   if ((context.reservationExpiresAt || context.purpose !== 'ADDITIONAL')
@@ -228,6 +232,7 @@ async function openWidgetCheckout(widgets, context, returnUrl, windowTarget) {
 }
 
 // 토스 복귀 정보가 현재 탭에서 발급한 주문과 일치할 때만 서버 승인 API로 보낸다.
+// 7. 복귀한 주문 정보를 대조하고 백엔드에 최종 승인을 요청한다.
 export async function confirmBookingPayment(context, query) {
   if (query.orderId !== context.orderId || typeof query.amount !== 'string' || !/^\d+$/.test(query.amount)
       || Number(query.amount) !== context.amount || typeof query.paymentKey !== 'string'

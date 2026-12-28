@@ -44,7 +44,7 @@ public class PlateReservationLookup {
         if (ids.isEmpty()) return List.of();
         return jdbc.queryForList("""
             select s.id as "stopId", v.id as "voyageId", v.voyage_number as "voyageNumber",
-                   v.scheduled_departure_at as "departureAt", ship.name as "vesselName", p.name as "portName"
+                   v.scheduled_departure_at as "departureAt", ship.name as "vesselName", p.name as "portName", p.id as "portId"
             from voyage_stops s join ports p on p.id = s.port_id
             join voyages v on v.id = s.voyage_id join vessels ship on ship.id = v.vessel_id
             where s.id in (:ids) and p.name in ('인천','인천항') and v.operation_date = :date

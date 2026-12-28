@@ -7,6 +7,7 @@ import { DESTINATIONS } from '../constants/destinations'
 import { useAuthStore } from '../stores/auth'
 import { useAdminAuthStore } from '../stores/adminAuth'
 
+// 1. 관리자 세션을 복원하고 화면에 필요한 역할을 확인한다.
 async function requireAdmin(role, to) {
   const admin = useAdminAuthStore()
   try {
@@ -19,6 +20,7 @@ async function requireAdmin(role, to) {
   }
 }
 
+// 2. 경로별 화면과 지연 로딩 대상을 등록한다.
 export default createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [

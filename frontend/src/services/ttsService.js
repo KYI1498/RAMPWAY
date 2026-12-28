@@ -15,6 +15,10 @@ export function boardingAnnouncementText(plate, reminder = false) {
   return `차량번호 ${spokenVehiclePlate(plate)}님, ${reminder ? '다시 안내드립니다. ' : ''}지금 승선해 주세요.`
 }
 
+export function boardingNoticeText(name) {
+  return `${name} 승선 30분 전입니다. 탑승객 여러분께서는 준비를 하여 주시고 카페리를 하시는 분들은 승선 순서를 확인해 주세요.`
+}
+
 export function ttsApiBase(env = import.meta.env ?? {}) {
   return (env.VITE_TTS_API_BASE_URL || aiApiBase(env)).replace(/\/+$/, '')
 }
@@ -47,6 +51,23 @@ export class TtsService {
     const text = boardingAnnouncementText(plate, reminder)
     this.queue.push({ plate, reminder, entry, text })
     void this.drain()
+  }
+  enqueueNotice(vesselName) {
+    if (this.muted || !vesselName) return
+    this.queue.push({ vesselName, text: boardingNoticeText(vesselName) })
+    void this.drain()
+  }
+  async announceNotice(item, generation) {
+    const base = ttsApiBase()
+    if (!base) throw new Error('TTS endpoint unavailable')
+    const response = await fetch(base + '/tts/boarding-notice', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vessel_name: item.vesselName }),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!response.ok) throw new Error('TTS request failed')
+    const blob = await response.blob()
+    if (generation === this.generation) await this.playBlob(blob)
   }
   async announce(item, generation) {
     const base = ttsApiBase()
@@ -83,7 +104,8 @@ export class TtsService {
         let played = false
         if (typeof item === 'object' && ttsApiBase() && (import.meta.env ?? {}).VITE_TTS_BROWSER_ONLY !== 'true') {
           try {
-            await this.announce(item, generation)
+            if (item.vesselName) await this.announceNotice(item, generation)
+            else await this.announce(item, generation)
             played = true
             if (generation === this.generation) this.onState('server')
           } catch {

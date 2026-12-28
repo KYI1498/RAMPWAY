@@ -307,6 +307,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/public/messages").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/guidance/voyage-stops/{stop}/boarding-call",
+                                "/api/guidance/voyage-stops/{stop}/boarding-notice",
                                 "/api/guidance/voyage-stops/{stop}/alighting-plan",
                                 "/api/guidance/voyage-stops/{stop}/demo-boarding-call").permitAll()
                         // 일반 가입의 코드 발송과 Google 공개 인증 경로다.

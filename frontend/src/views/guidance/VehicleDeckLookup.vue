@@ -1,11 +1,13 @@
 <script setup>
 // 번호판만으로 공개 가능한 확정 갑판 위치를 조회한다.
 import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { http } from '../../services/http'
 import CustomerDeckMap from '../../components/guidance/CustomerDeckMap.vue'
 
 const { t } = useI18n()
+const route = useRoute()
 const plate = ref('')
 const results = ref([])
 const selected = ref(0)
@@ -17,7 +19,14 @@ watch(plate, () => {
   results.value = []
   selected.value = 0
   state.value = 'idle'
-})
+}, { flush: 'sync' })
+
+// 배치 관제에서 선택한 번호판도 같은 조회 API로 확인한다.
+watch(() => route.query.plate, value => {
+  if (typeof value !== 'string' || !value.trim()) return
+  plate.value = value.trim()
+  void search()
+}, { immediate: true })
 
 async function search() {
   request?.abort()
@@ -69,6 +78,7 @@ async function search() {
         <template v-if="results[selected]">
           <div class="result-heading">
             <div>
+              <p class="result-kicker">번호판 뒷자리 · {{ plate.replace(/\s/g, "").slice(-4) }}</p>
               <p class="result-kicker">{{ t('personalBoarding.sailingInfo') }}</p>
               <h2>{{ results[selected].vesselName }}</h2>
               <p class="result-date">{{ results[selected].operationDate }}</p>

@@ -3,7 +3,7 @@
 .voyage-guide .voyage-card { background: rgb(var(--v-theme-background)); }
 .voyage-guide :is(.voyage-panel, .voyage-timeline) { background: rgb(var(--v-theme-surface)); }
 .guide-heading { margin-block: 24px 28px; }
-.guide-heading h1 { margin: 0 0 8px; font-size: clamp(32px, 4vw, 48px); }
+.guide-heading h1 { margin: 0 0 8px; font-size: clamp(1.625rem, 1.25rem + 1.6vw, 3rem); line-height: 1.25; }
 .guide-heading p { margin: 0; }
 .voyage-content h2 small { margin-inline-start: 4px; font-size: 0.75em; font-weight: 500; }
 .voyage-section-nav a:hover { box-shadow: inset 0 -2px currentColor; }

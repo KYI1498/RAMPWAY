@@ -1,6 +1,6 @@
 <script setup>
 // 1. Three.js 갑판 장면과 차량 애니메이션 표시
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, EdgesGeometry, Group,
   HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial,
@@ -50,6 +50,9 @@ const props = defineProps({
   operationalRampOpen: { type: Boolean, default: false },
   roofVisible: { type: Boolean, default: undefined },
   unloadingStopOrder: { type: Number, default: null },
+  playbackSpeed: { type: Number, default: 1 },
+  generationModal: { type: Boolean, default: false },
+  sidebarLayout: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change', 'dirty-change', 'ramp-changed', 'update:roofVisible'])
@@ -275,6 +278,7 @@ function disposeObject(object) {
   })
 }
 
+// 3. 차량 좌표에 맞춰 갑판의 차량 점유 영역을 갱신한다.
 function syncVehicleDeckPads() {
   if (!renderer || !scene) return
   const activeIds = new Set(visiblePlacements.value.map(item => item.id))
@@ -335,6 +339,7 @@ function vehicleOpacity(item) {
   return 1
 }
 
+// 4. 승선·하선 순서에 맞춰 강조할 차량을 추린다.
 function sequenceTargets() {
   const targets = []
   if (props.unloadingStopOrder != null) {
@@ -501,6 +506,7 @@ function highlight() {
 
 let dragState = null
 
+// 5. 화면 포인터를 갑판 좌표로 변환해 수동 배치에 사용한다.
 function pointerToDeck(event) {
   const rect = renderer.domElement.getBoundingClientRect()
   const ndc = new Vector2(
@@ -688,6 +694,12 @@ function fitView(top = false) {
   controls.saveState()
 }
 
+watch(() => props.sidebarLayout, async () => {
+  await nextTick()
+  fitView(false)
+})
+
+
 function zoom(factor) {
   if (!controls || !camera) return
   camera.zoom = Math.min(3.5, Math.max(0.6, camera.zoom / factor))
@@ -740,6 +752,7 @@ function buildFerry() {
   scene.add(ferry)
 }
 
+// 6. 램프 상태 변화에 맞춰 3D 모델의 개폐 동작을 재생한다.
 function animateRamp(open) {
   if (!ferry?.userData?.ramp || rampBusy.value || vehicleAnimationActive.value) return false
   const ramp = ferry.userData.ramp
@@ -838,6 +851,7 @@ function heapPop(heap) {
 }
 
 // Live operations may animate only the exact backend proof bound to the selected plan.
+// 7. 검증된 경로 정보로 차량 이동 경로를 구성한다.
 function buildVerifiedTransitRoute(vehicle, direction) {
   const result = verifiedTransitRoute({
     proof: props.routeProof,
@@ -928,7 +942,8 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
     destinationGhost = null
   }
   const startedAt = performance.now()
-  const duration = Math.max(2400, Math.min(9000, totalLength / 1000 * 350))
+  const speed = [1, 2, 4].includes(props.playbackSpeed) ? props.playbackSpeed : 1
+  const duration = Math.max(2400, Math.min(9000, totalLength / 1000 * 350)) / speed
   const item = placements.value.find(candidate => candidate.id === vehicle.id) ?? vehicle
   const animate = () => new Promise(resolve => {
     activeVehicleResolve = resolve
@@ -1309,7 +1324,18 @@ onBeforeUnmount(() => {
   renderer?.domElement.remove()
 })
 
-defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
+function startManualEdit() {
+  if (props.readOnly || props.busy || props.rampFinalized || props.rampState !== 'CLOSED'
+    || !['DRAFT', 'APPROVED'].includes(props.plan?.status)) return
+  editing.value = true
+  moveModeActive.value = true
+  setFeedback('차량을 마우스로 끌어 이동하세요.', 0)
+}
+function saveManualPlacement() {
+  if (!props.busy && editing.value && placementDirty.value)
+    emit('save-placement', placements.value.map(item => ({ ...item })))
+}
+defineExpose({ startManualEdit, saveManualPlacement, isAnimationSkipped: () => skipVehicleAnimation.value, playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
   playConfirmedUnloading, holdForUnloading, cancelHeldUnloading,
   closeRampForDeparture, resumeOperationalRamp })
 </script>
@@ -1404,6 +1430,9 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
           <VIcon icon="mdi-content-save-outline" size="17" /><span>{{ busy ? '처리 중' : '배치 저장' }}</span>
         </button>
       </div>
+      <div v-if="$slots['operations-toolbar']" class="operations-toolbar">
+        <slot name="operations-toolbar" />
+      </div>
       <p v-if="placementFeedback" :role="placementFeedback.error ? 'alert' : 'status'"
         class="rw-operation-hint">{{ placementFeedback.message }}</p>
       <span v-if="placementDirty" class="rw-operation-hint" role="status">변경된 배치를 먼저 저장해 주세요.</span>
@@ -1422,10 +1451,26 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
       </div>
     </section>
 
-    <div v-if="!unavailable" class="rw-canvas-stage" :class="{ 'is-move-cursor': moveModeActive, 'is-editing': editing }">
+    <slot name="operations-timeline" />
+    <div :class="{ 'deck-with-sidebar': $slots['operations-sidebar'] }">
+    <aside v-if="$slots['operations-sidebar']" class="deck-operations-sidebar" aria-label="운항 제어 사이드바">
+      <slot name="operations-sidebar" />
+    </aside>
+    <div v-if="!unavailable" class="deck-viewer-column">
+    <div class="rw-canvas-stage" :class="{ 'is-move-cursor': moveModeActive, 'is-editing': editing }">
       <div ref="host" class="rw-canvas-host" aria-label="선박 차량 적재 3D 뷰어" />
+      <slot name="operations-overlay" />
 
-      <div v-if="generation" class="rw-generation-notice" role="status" aria-live="polite">
+      <div v-if="generation && generationModal" class="generation-backdrop" role="status" aria-live="polite">
+        <div class="generation-card">
+          <strong>배치안을 불러오고 있습니다</strong>
+          <p>{{ generationLabel }}</p>
+          <p v-if="generation.vehicleCount != null">대상 차량 {{ generation.vehicleCount }}대</p>
+          <p v-if="generationElapsed != null">경과 {{ generationElapsed }}초</p>
+          <p v-if="generation.paused">상태 조회가 중단되었습니다. 상태를 다시 조회해 주세요.</p>
+        </div>
+      </div>
+      <div v-else-if="generation" class="rw-generation-notice" role="status" aria-live="polite">
         <VIcon icon="mdi-progress-clock" size="24" aria-hidden="true" />
         <div>
           <strong>{{ generation.paused ? '배치 상태 조회가 일시 중지되었습니다' : '배치안을 불러오고 있습니다' }}</strong>
@@ -1471,6 +1516,8 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
           <VIcon icon="mdi-fullscreen" size="20" />
         </button>
       </div>
+    </div>
+    </div>
     </div>
     <p v-if="unavailable && generation" class="rw-proof-warning" role="status">
       배치안을 불러오고 있습니다 · {{ generationLabel }} · {{ generation.vehicleCount == null ? '대상 차량 확인 중' : generation.vehicleCount + '대' }}
@@ -1569,6 +1616,13 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
         </div>
       </div>
 
+      <div v-if="selectedVehicle.plate" class="rw-selected-actions">
+        <span>번호판 뒷자리 · {{ String(selectedVehicle.plate).replace(/\s/g, '').slice(-4) }}</span>
+        <RouterLink class="rw-action-chip" :to="{ name: 'booking-lookup', query: { guide: 'deck', plate: selectedVehicle.plate } }">
+          차량 위치 확인
+        </RouterLink>
+      </div>
+
       <div v-if="!readOnly && current" class="rw-selected-actions">
         <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy"
           @click="checkSelectedTransit('BOARDING')">승선 경로 확인</button>
@@ -1665,3 +1719,66 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
 <style scoped src="../../styles/pages/admin/vessel-deck.css"></style>
 
 <style scoped src="../../styles/pages/admin/vessel-deck-preview.css"></style>
+
+<style scoped>
+.operations-toolbar { flex: 1 0 100%; min-width: 0; margin: 0; }
+.deck-with-sidebar { display: flex; align-items: stretch; min-width: 0; }
+.deck-with-sidebar .deck-viewer-column { flex: 1 1 0; min-width: 0; }
+.deck-operations-sidebar {
+  flex: 0 0 clamp(300px, 30%, 480px); min-width: 0;
+  max-height: clamp(460px, 68vh, 900px); overflow: auto;
+  border-right: 1px solid #c5d5e5; background: #f4f7fb;
+  container-type: inline-size;
+  scrollbar-width: thin;
+  scrollbar-color: #b7c9dd transparent;
+}
+.deck-operations-sidebar :deep(.operations-layout) {
+  margin: 0; padding: 14px; border: 0; border-radius: 0;
+  background: #fff; box-shadow: none;
+}
+.deck-operations-sidebar :deep(.operations-layout > h2) {
+  font-size: 19px; color: #123768; margin-bottom: 10px;
+}
+.deck-operations-sidebar :deep(.operation-steps) { margin-top: 8px; padding: 9px; }
+.deck-operations-sidebar :deep(.operation-steps ol) { gap: 4px; }
+.deck-operations-sidebar :deep(.operation-steps li) { padding: 3px 5px; font-size: 12px; }
+.deck-operations-sidebar :deep(.operations-columns) {
+  grid-template-columns: minmax(0, 1fr); margin-top: 10px; padding-top: 12px;
+  font-size: 14px; line-height: 1.45;
+}
+.deck-operations-sidebar :deep(.operations-overview) { padding: 0; gap: 9px; }
+.deck-operations-sidebar :deep(.operations-actions) {
+  margin-top: 14px; padding: 12px 0 0; border-left: 0; border-top: 1px solid #d2deea; gap: 10px;
+}
+.deck-operations-sidebar :deep(.admin-row-actions) { gap: 6px; flex-wrap: wrap; }
+.deck-operations-sidebar :deep(.operations-columns :is(.admin-action, .admin-outline)) {
+  min-height: 34px; padding: 6px 10px; font-size: 13px; white-space: nowrap;
+}
+.deck-operations-sidebar :deep(.stop-flow-summary) { gap: 6px; }
+.deck-operations-sidebar :deep(.vehicle-counts) { gap: 6px; }
+.deck-operations-sidebar :deep(.vehicle-counts > div) {
+  padding: 7px 8px; background: #f4f8ff; min-width: 0;
+}
+.deck-operations-sidebar :deep(.vehicle-counts span) { font-size: 12px; white-space: nowrap; }
+.deck-operations-sidebar :deep(.vehicle-counts b) { font-size: 16px; color: #123768; }
+.deck-operations-sidebar :deep(.vehicle-history-row) { flex-wrap: wrap; }
+@container (max-width: 365px) {
+  .deck-operations-sidebar :deep(.vehicle-counts) { grid-template-columns: minmax(0, 1fr); }
+  .deck-operations-sidebar :deep(.vehicle-counts > div) {
+    flex-direction: row; align-items: center; justify-content: space-between; gap: 8px;
+  }
+}
+@media (max-width: 850px) {
+  .deck-with-sidebar { flex-direction: column; }
+  .deck-operations-sidebar { flex: auto; max-height: 340px; border-right: 0; }
+}
+.generation-backdrop {
+  position: absolute; inset: 0; z-index: 12; display: grid; place-items: center;
+  background: #10284050; pointer-events: none;
+}
+.generation-card {
+  background: white; color: #123768; border-radius: 12px; padding: 20px 28px;
+  box-shadow: 0 4px 18px #10284040; text-align: center;
+}
+.generation-card p { margin: 5px 0 0; }
+</style>

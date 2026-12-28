@@ -110,3 +110,20 @@ async def announce(body: Announcement):
     except Exception as exc:
         raise HTTPException(503, 'Edge TTS 음성 생성에 실패했습니다.') from exc
     return Response(audio, media_type='audio/mpeg', headers={'Cache-Control': 'no-store'})
+
+class BoardingNotice(BaseModel):
+    vessel_name: str = Field(min_length=1, max_length=100)
+
+
+@router.post('/boarding-notice')
+async def boarding_notice(body: BoardingNotice):
+    name = ' '.join(body.vessel_name.split())
+    if not name:
+        raise HTTPException(400, '선박명을 확인해 주세요.')
+    message = (f'{name} 승선 30분 전입니다. 탑승객 여러분께서는 준비를 하여 주시고 '
+               '카페리를 하시는 분들은 승선 순서를 확인해 주세요.')
+    try:
+        audio = await _fetch_segment(message, '-15%')
+    except Exception as exc:
+        raise HTTPException(503, 'Edge TTS 음성 생성에 실패했습니다.') from exc
+    return Response(audio, media_type='audio/mpeg', headers={'Cache-Control': 'no-store'})

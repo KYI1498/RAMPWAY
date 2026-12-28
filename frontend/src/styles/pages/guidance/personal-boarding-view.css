@@ -2,7 +2,7 @@
 .personal-boarding { max-width: 1080px; min-height: 65vh; margin: 0 auto; padding: 36px 24px 64px; color: rgb(var(--v-theme-ink)); }
 .personal-heading { margin-bottom: 24px; }
 .personal-heading a { color: rgb(var(--v-theme-secondary)); font-weight: 600; }
-.personal-heading h1 { margin: 14px 0 8px; font-size: 32px; }
+.personal-heading h1 { margin: 14px 0 8px; font-size: clamp(1.625rem, 1.25rem + 1.6vw, 2rem); line-height: 1.25; overflow-wrap: anywhere; }
 .personal-heading p { color: rgb(var(--v-theme-muted)); }
 .personal-panel { margin: 16px 0; padding: 24px; border: 1px solid rgb(var(--v-theme-border)); border-radius: 8px; background: rgb(var(--v-theme-surface)); }
 .personal-panel h2 { margin: 0 0 16px; font-size: 21px; }

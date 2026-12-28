@@ -18,16 +18,39 @@ public class PublicVehicleGuidanceService {
     private final BoardingCallService calls;
     private final VoyageStopRepository stops;
     private final VehiclePlacementRepository placements;
+    private final com.project.rampway.placement.repository.PlacementPlanRepository plans;
 
     public PublicVehicleGuidanceService(BoardingCallService calls, VoyageStopRepository stops,
-            VehiclePlacementRepository placements) {
+            VehiclePlacementRepository placements,
+            com.project.rampway.placement.repository.PlacementPlanRepository plans) {
         this.calls = calls;
         this.stops = stops;
         this.placements = placements;
+        this.plans = plans;
     }
 
     public record Boarding(String phase, String plateNumber, Integer loadingOrder, Instant calledAt,
                            String nextPlateNumber, Integer nextLoadingOrder) {}
+    public record BoardingNotice(Long stopId, String vesselName) {}
+
+    // 생성된 실제 배치안과 해당 기항지의 예정 출항 시각을 기준으로 안내한다.
+    public BoardingNotice boardingNotice(long stop) {
+        var target = stops.findById(stop).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var voyage = target.getVoyageIdReference();
+        var departure = target.getScheduledDepartureAt();
+        var now = Instant.now();
+        if (!Boolean.TRUE.equals(target.getBoardingAllowed()) || departure == null
+                || now.isBefore(departure.minusSeconds(1800)) || !now.isBefore(departure)
+                || target.getActualDepartureAt() != null || voyage == null
+                || "CANCELLED".equals(voyage.getStatus()) || "COMPLETED".equals(voyage.getStatus())) return null;
+        boolean exists = plans.findByVoyageStopId(stop).stream().anyMatch(p ->
+                ("FINAL".equals(p.getExecutionMode()) || "REARRANGEMENT".equals(p.getExecutionMode()))
+                && ("DRAFT".equals(p.getStatus()) || "APPROVED".equals(p.getStatus())));
+        var vessel = voyage.getVesselIdReference();
+        return exists && vessel != null && vessel.getName() != null
+                ? new BoardingNotice(stop, vessel.getName()) : null;
+    }
+
     public record Alighting(String plateNumber, Integer unloadingOrder) {}
 
     public Boarding boarding(long stop) {

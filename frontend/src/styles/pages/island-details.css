@@ -48,7 +48,9 @@
 
 .destination-hero h1 {
   margin: 48px 0 8px;
-  font-size: clamp(40px, 6vw, 72px);
+  font-size: clamp(2rem, 6vw, 4.5rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .destination-hero p {

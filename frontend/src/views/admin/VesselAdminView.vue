@@ -1,5 +1,9 @@
 <script setup>
 import { hasStoredPlacementCoordinates } from './placementReadiness.js'
+import { preferredBoardingStop } from './boardingSelection.js'
+import { koreaTime } from './operationDateTime.js'
+import SceneOperationsOverlay from './SceneOperationsOverlay.vue'
+import SceneOperationTimeline from './SceneOperationTimeline.vue'
 // 1. 선박 운항 조회와 차량 배치 관리 화면
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -19,6 +23,7 @@ import {
   getVesselPlacementScene,
   getVesselVoyageDetail,
   getVesselWhitelistSpace,
+  getVoyageOperations,
   operateVesselRamp,
   validatePlacementPlan,
 } from '../../services/adminVesselScene'
@@ -67,12 +72,6 @@ const koreaDate = new Intl.DateTimeFormat('sv-SE', {
   month: '2-digit',
   day: '2-digit',
 })
-const departureTime = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Seoul',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
 
 // ---------------------------------------------------------------------------
 // 화면 모드 · 항차/기항지 조회 상태
@@ -112,6 +111,28 @@ const scheduleError = ref('')
 const operationProgress = ref(null)
 const deckPreview = ref(null)
 const operationsPanel = ref(null)
+// 하위 화면은 URL에 보존해 같은 항차와 배치안을 유지한다.
+const placementPanels = [
+  { id: 'original', label: '기존안 · 배치 관제' },
+  { id: 'proposal-1', label: '변경안 1 · 3D 운항 제어' },
+  { id: 'proposal-2', label: '변경안 2 · 사이드바' },
+  { id: 'proposal-3', label: '변경안 3 · 운항 순서표' },
+]
+const placementPanel = computed(() => placementPanels.find(panel => panel.id === route.query.panel)?.id ?? 'original')
+const sceneControlsVisible = computed(() => placementPanel.value === 'proposal-1')
+function selectPlacementPanel(id) {
+  if (id === placementPanel.value || !placementPanels.some(panel => panel.id === id)) return
+  const query = { ...route.query }
+  if (id === 'original') delete query.panel
+  else query.panel = id
+  void router.replace({ query })
+}
+const scenePlaybackSpeed = ref(1)
+const sceneControlsActive = computed(() => sceneControlsVisible.value)
+const timelineActive = computed(() => placementPanel.value === 'proposal-3'
+  && signedIn.value && Boolean(voyageId.value && stopId.value && dimensions.value) && coordinateContractVerified.value)
+const operationsSidebarActive = computed(() => placementPanel.value === 'proposal-2'
+  && signedIn.value && Boolean(voyageId.value && stopId.value && dimensions.value) && coordinateContractVerified.value)
 const operationalRampOpen = computed(() => Boolean(stopId.value && ['ARRIVED', 'BOARDING'].includes(currentSceneStop.value?.status)
       && liveScene.value?.rampState === 'OPEN'))
 
@@ -215,13 +236,19 @@ function validId(value) {
 
 const timeOf = row => {
   const date = new Date(row.scheduledDepartureAt ?? '')
-  return Number.isFinite(date.getTime()) ? departureTime.format(date) : '미정'
+  return Number.isFinite(date.getTime()) ? koreaTime(date) : '미정'
 }
 
 const departureOptions = computed(() => (
   [...new Set(liveVoyages.value.map(timeOf))].sort((a, b) => a.localeCompare(b))
 ))
 const voyageOptions = computed(() => liveVoyages.value.filter(row => timeOf(row) === departure.value))
+
+// 항차 ID는 선택값으로 유지하고 화면에는 선박 이름을 표시한다.
+function voyageLabel(row) {
+  if (!row) return '담당 항차 없음'
+  return row.vesselName || '선박 이름 없음'
+}
 
 const historicalStop = computed(() => {
   const voyage = liveVoyages.value.find(row => Number(row.voyageId) === voyageId.value)
@@ -551,7 +578,19 @@ watch([needsCameraSchedule, signedIn, voyageId], async ([loading, authenticated,
     if (request.signal.aborted) return
     liveStops.value = currentTrip.stops ?? []
     const requested = validId(route.query.stopId)
-    stopId.value = liveStops.value.find(item => Number(item.id) === requested)?.id ?? liveStops.value[0]?.id ?? null
+    // 실제 입항 기록을 반영한 운영 상태를 우선 사용한다.
+    let currentStopId = null
+    try {
+      const progress = await getVoyageOperations(id, request.signal)
+      if (Number(progress.voyageId) === Number(id)) currentStopId = progress.currentStop?.id ?? null
+    } catch (error) {
+      if (request.signal.aborted) return
+      scheduleError.value = error.response?.data?.detail ?? '현재 입항 상태를 조회하지 못했습니다.'
+    }
+    if (request.signal.aborted) return
+    const requestedStop = liveStops.value.find(item => Number(item.id) === requested)
+    const operatingStop = liveStops.value.find(item => Number(item.id) === Number(currentStopId))
+    stopId.value = requestedStop?.id ?? operatingStop?.id ?? preferredBoardingStop(liveStops.value)?.id ?? null
   } catch (error) {
     if (!request.signal.aborted) {
       scheduleError.value = error.response?.data?.detail ?? '항차의 기항지를 불러오지 못했습니다.'
@@ -1143,6 +1182,13 @@ function selectDeckVehicle(id) {
     :destination="destination"
   >
     <template v-if="isLoadingPage">
+      <nav v-if="signedIn" class="placement-panel-tabs" aria-label="차량 배치 관제 화면">
+        <button v-for="panel in placementPanels" :key="panel.id" type="button"
+          :aria-current="placementPanel === panel.id ? 'page' : undefined"
+          :class="{ active: placementPanel === panel.id }" @click="selectPlacementPanel(panel.id)">
+          {{ panel.label }}
+        </button>
+      </nav>
       <p v-if="liveError" class="admin-panel" role="alert">{{ liveError }}</p>
       <p v-if="placementNotice" class="admin-panel" role="status">{{ placementNotice }}</p>
 
@@ -1177,8 +1223,8 @@ function selectDeckVehicle(id) {
               <UiDropdown
                 v-model="voyageId"
                 :disabled="creatingPlacement || loadingVoyages || !voyageOptions.length"
-                :label="voyageOptions.find(item => Number(item.voyageId) === Number(voyageId))?.voyageNumber ?? '담당 항차 없음'"
-                :options="voyageOptions.map(item => ({ value: Number(item.voyageId), label: `${item.voyageNumber} · ${item.vesselName}` }))"
+                :label="voyageLabel(voyageOptions.find(item => Number(item.voyageId) === Number(voyageId)))"
+                :options="voyageOptions.map(item => ({ value: Number(item.voyageId), label: voyageLabel(item) }))"
               />
             </label>
             <label>
@@ -1209,7 +1255,7 @@ function selectDeckVehicle(id) {
               {{ searchingPlacement ? '조회 중' : '검색하기' }}
             </button>
             <button
-              v-if="stopId && !historicalStop"
+              v-if="stopId && !historicalStop && ((!sceneControlsVisible && !timelineActive) || !dimensions || !coordinateContractVerified)"
               type="button"
               class="admin-action placement-task-button"
               :disabled="creatingPlacement || diagnosingPlacement || searchingPlacement || deckEditing || liveScene?.rampFinalized"
@@ -1218,7 +1264,7 @@ function selectDeckVehicle(id) {
               {{ creatingPlacement ? '배치 생성 중' : '배치 알고리즘 실행' }}
             </button>
             <button
-              v-if="stopId && !historicalStop && Number(currentSceneStop?.stopOrder) > 1"
+              v-if="stopId && !historicalStop && !sceneControlsVisible && !timelineActive && Number(currentSceneStop?.stopOrder) > 1"
               type="button"
               class="admin-action placement-task-button"
               :disabled="creatingPlacement || diagnosingPlacement || searchingPlacement || deckEditing || liveScene?.rampFinalized"
@@ -1245,7 +1291,9 @@ function selectDeckVehicle(id) {
 
         <!-- 운영 운항 제어와 고객 승선 호출은 운영 메뉴에서만 연결한다. -->
         <VoyageOperationsPanel
-          v-if="signedIn && voyageId && stopId"
+          v-if="signedIn && voyageId && stopId && !operationsSidebarActive"
+          v-show="(!sceneControlsActive && !timelineActive) || !dimensions || !coordinateContractVerified"
+          ref="operationsPanel"
           :voyage-id="Number(voyageId)"
           :stop-id="Number(stopId)"
           :stops="liveStops"
@@ -1272,7 +1320,6 @@ function selectDeckVehicle(id) {
           @generate-placement="runPlacement"
           @approve-plan="approvePlacement"
         />
-
         <p
           v-if="signedIn && voyageDate && !loadingVoyages && !scheduleError && !liveVoyages.length"
           class="admin-panel"
@@ -1369,9 +1416,12 @@ function selectDeckVehicle(id) {
           :unloading-stop-order="['ARRIVED', 'BOARDING'].includes(currentSceneStop?.status) ? Number(currentSceneStop.stopOrder) : null"
           :busy="placementBusy || creatingPlacement"
           :generation="placementGeneration"
+          :generation-modal="sceneControlsVisible || timelineActive"
+          :sidebar-layout="operationsSidebarActive"
           :can-approve="placementValidation?.valid === true"
           :validation-result="placementValidation"
           :placement-feedback="placementActionFeedback"
+          :playback-speed="sceneControlsActive || timelineActive ? scenePlaybackSpeed : 1"
           @ramp-changed="liveScene && Object.assign(liveScene, $event)"
           @select="selectDeckVehicle"
           @editing-change="deckEditing = $event"
@@ -1379,7 +1429,54 @@ function selectDeckVehicle(id) {
           @save-placement="savePlacement"
           @validate-placement="validatePlacement"
           @approve-placement="approvePlacement"
-        />
+        >
+          <template v-if="timelineActive" #operations-timeline>
+            <SceneOperationTimeline :controls="operationsPanel?.sceneControls" v-model:speed="scenePlaybackSpeed"
+              @execute="operationsPanel?.runSceneAction()" @call="operationsPanel?.requestSceneCall()"
+              @vehicle="operationsPanel?.runIndividualVehicle($event)"
+              @process-call="operationsPanel?.processSceneCall()" />
+          </template>
+          <template v-if="operationsSidebarActive" #operations-sidebar>
+            <VoyageOperationsPanel
+              ref="operationsPanel"
+              :voyage-id="Number(voyageId)" :stop-id="Number(stopId)"
+              :stops="liveStops" :vehicles="liveScene?.vehicles ?? []"
+              :plan="livePlanDetail ?? liveScene?.plan ?? null"
+              :scene-ready="String(loadedSceneStopId) === String(stopId) && !!liveScene"
+              :plan-ready="String(plansLoadedStopId) === String(stopId)"
+              :placement-busy="placementBusy || creatingPlacement" :placement-dirty="deckDirty"
+              :placement-feedback="placementActionFeedback"
+              :ramp-open="liveScene?.rampState === 'OPEN'" :ramp-finalized="liveScene?.rampFinalized === true"
+              :on-ramp="operateCurrentRamp" :on-updated="refreshAfterOperation"
+              :on-vehicle-updated="refreshVehicleState" :on-replan="replanCurrentStop" :on-revise="reviseForReview"
+              :prepare-boarding="prepareBoarding" :is-animation-skipped="() => deckPreview?.isAnimationSkipped() ?? true"
+              :prepare-unload="prepareUnload" :close-for-departure="closeForDeparture"
+              :resume-after-departure-failure="resumeAfterDepartureFailure"
+              @progress="operationProgress = $event" @generate-placement="runPlacement" @approve-plan="approvePlacement"
+            />
+          </template>
+          <template v-if="sceneControlsActive && signedIn && voyageId && stopId" #operations-toolbar>
+            <SceneOperationsOverlay
+              :controls="operationsPanel?.sceneControls"
+              :plan-status="String(loadedSceneStopId) === String(stopId) ? liveScene?.plan?.status ?? '' : ''"
+              :can-generate="Boolean(liveScene && !historicalStop && !creatingPlacement && !placementBusy && !liveScene.rampFinalized && !deckDirty)"
+              :can-edit="Boolean(!showingOnboard && !historicalStop && !placementBusy && !creatingPlacement
+                && liveScene?.rampState === 'CLOSED' && !liveScene?.rampFinalized
+                && ['DRAFT', 'APPROVED'].includes(liveScene?.plan?.status))"
+              :can-approve="Boolean(!historicalStop && !placementBusy && !creatingPlacement && !deckDirty
+                && liveScene?.plan?.status === 'DRAFT'
+                && hasStoredPlacementCoordinates(livePlanDetail?.id === liveScene?.plan?.id ? livePlanDetail : liveScene?.plan))"
+              :editing="deckEditing" :dirty="deckDirty" :busy="placementBusy || creatingPlacement"
+              v-model:speed="scenePlaybackSpeed"
+              @generate="runPlacement()" @edit="deckPreview?.startManualEdit()"
+              @save="deckPreview?.saveManualPlacement()" @approve="approvePlacement()"
+              @execute="operationsPanel?.runSceneAction()" @call="operationsPanel?.requestSceneCall()"
+              @vehicle="operationsPanel?.runIndividualVehicle($event)"
+              @recall="operationsPanel?.recallSceneCall()" @skip="operationsPanel?.skipSceneCall()"
+              @process-call="operationsPanel?.processSceneCall()"
+            />
+          </template>
+        </VesselDeckPreview>
 
         <section v-if="!showingOnboard && selectedUnplacedVehicles.length" class="admin-panel" aria-label="미배치 차량 사유">
           <h3>미배치 차량과 사유</h3>
@@ -1487,12 +1584,18 @@ function selectDeckVehicle(id) {
             <input type="date" class="rw-select" v-model="voyageDate">
           </label>
           <label>
+            운항시간 (한국 시간)
+            <UiDropdown :model-value="departure" :disabled="loadingVoyages || !departureOptions.length"
+              :label="departure || '운항시간 없음'" :options="departureOptions.map(value => ({ value, label: value }))"
+              @update:model-value="changeDeparture" />
+          </label>
+          <label>
             항차
             <UiDropdown
               v-model="voyageId"
               :disabled="loadingVoyages || !voyageOptions.length"
-              :label="voyageOptions.find(item => Number(item.voyageId) === Number(voyageId))?.voyageNumber ?? '담당 항차 없음'"
-              :options="voyageOptions.map(item => ({ value: Number(item.voyageId), label: `${item.voyageNumber} · ${item.vesselName}` }))"
+              :label="voyageLabel(voyageOptions.find(item => Number(item.voyageId) === Number(voyageId)))"
+              :options="voyageOptions.map(item => ({ value: Number(item.voyageId), label: voyageLabel(item) }))"
             />
           </label>
           <label>
@@ -1522,12 +1625,18 @@ function selectDeckVehicle(id) {
             <input type="date" class="rw-select" v-model="voyageDate">
           </label>
           <label>
+            운항시간 (한국 시간)
+            <UiDropdown :model-value="departure" :disabled="loadingVoyages || !departureOptions.length"
+              :label="departure || '운항시간 없음'" :options="departureOptions.map(value => ({ value, label: value }))"
+              @update:model-value="changeDeparture" />
+          </label>
+          <label>
             항차
             <UiDropdown
               v-model="voyageId"
               :disabled="creatingPlacement || loadingVoyages || !voyageOptions.length"
-              :label="voyageOptions.find(item => Number(item.voyageId) === Number(voyageId))?.voyageNumber ?? '담당 항차 없음'"
-              :options="voyageOptions.map(item => ({ value: Number(item.voyageId), label: `${item.voyageNumber} · ${item.vesselName}` }))"
+              :label="voyageLabel(voyageOptions.find(item => Number(item.voyageId) === Number(voyageId)))"
+              :options="voyageOptions.map(item => ({ value: Number(item.voyageId), label: voyageLabel(item) }))"
             />
           </label>
           <label>
@@ -1557,3 +1666,28 @@ function selectDeckVehicle(id) {
 
 <style scoped src="../../styles/pages/admin/vessel.css"></style>
 <style scoped src="../../styles/pages/admin/vessel-admin-view.css"></style>
+
+<style scoped>
+.placement-panel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #c3d2e2;
+}
+.placement-panel-tabs button {
+  border: 1px solid #b5c9df;
+  background: white;
+  color: #184575;
+  border-radius: 8px;
+  padding: 9px 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.placement-panel-tabs button.active {
+  background: #1767e8;
+  border-color: #1767e8;
+  color: white;
+}
+</style>

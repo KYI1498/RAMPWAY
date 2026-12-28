@@ -70,7 +70,17 @@ async function afterVehicleCompleted(vehicleId) {
   lastActiveVehicleId = ''
   await action('next')
 }
-defineExpose({ afterVehicleCompleted })
+defineExpose({
+  afterVehicleCompleted,
+  sceneCall: computed(() => ({
+    current: current.value, busy: busy.value || processing.value || denied.value,
+    canRecall: Boolean(current.value && !canDecide.value && !busy.value && !denied.value),
+  })),
+  requestNext: () => { if (!field && !current.value && !denied.value) return action('next') },
+  requestRecall: () => { if (!field && current.value && !canDecide.value && !denied.value) return action('recall') },
+  requestSkip: () => { if (!field && current.value && !canDecide.value && !denied.value) return action('skip') },
+  processCurrent,
+})
 async function action(kind) {
   if (busy.value || denied.value) return
   const version = generation, vehicle = current.value?.vehicleId

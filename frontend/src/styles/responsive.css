@@ -7,6 +7,17 @@
   width: min(calc(100% - 2 * var(--page-gutter)), var(--shell));
 }
 
+/* 넓은 데스크톱 헤더는 본문보다 넓은 영역을 사용할 수 있다. */
+.shell.header-inner {
+  width: min(calc(100% - 2 * var(--page-gutter)), 1800px);
+}
+
+@media (min-width: 1251px) and (max-width: 1450px) {
+  .header-inner { gap: 12px; }
+  .header-navigation { gap: 8px; }
+  .header-tools { gap: 4px; }
+}
+
 :is(.mypage-content, .booking-page, .support-list-card, .notices-detail,
     .admin-workspace, .admin-section-grid, .admin-section-page) {
   min-width: 0;
@@ -21,6 +32,14 @@
 
 /* 긴 예약번호와 파일명도 카드 너비 안에서 줄바꿈한다. */
 :is(.mypage-card, .support-card, .admin-panel) :is(h1, h2, h3, p, dd) {
+  overflow-wrap: anywhere;
+}
+
+/* 일반 화면 제목은 화면 너비와 사용자의 글꼴 배율에 맞춰 조절한다. */
+:is(.auth-page, .booking-page, .mypage, .legal-page, .fare-shell,
+    .notices-hero, .personal-boarding, .personal-deck, .vehicle-deck-lookup) h1 {
+  font-size: clamp(1.625rem, 1.25rem + 1.6vw, 3rem);
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
@@ -67,6 +86,10 @@
   }
   .footer-inner nav {
     gap: 12px 20px;
+  }
+  /* iOS에서 입력할 때 화면이 자동 확대되지 않도록 입력 글꼴 크기를 유지한다. */
+  #app :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='range']) {
+    font-size: max(1rem, 16px);
   }
 }
 

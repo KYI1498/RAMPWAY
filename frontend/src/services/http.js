@@ -8,11 +8,13 @@ export const http = axios.create({
   headers: { Accept: 'application/json' },
 })
 
+// 1. 모든 API 요청에 현재 화면의 언어를 전달한다.
 http.interceptors.request.use((request) => {
   request.headers.set('Accept-Language', i18n.global.locale.value)
   return request
 }, undefined, { synchronous: true })
 
+// 2. 파일 다운로드 오류가 JSON이면 오류 메시지를 읽을 수 있게 변환한다.
 http.interceptors.response.use(undefined, async (error) => {
   const response = error?.response
   if (response?.data instanceof Blob && /json/i.test(response.data.type)) {
@@ -25,6 +27,7 @@ http.interceptors.response.use(undefined, async (error) => {
   throw error
 })
 
+// 3. 서버 메시지가 없으면 HTTP 상태로 사용자 안내를 구성한다.
 export function apiErrorMessage(error, fallback) {
   const response = error?.response
   if (!response) return fallback

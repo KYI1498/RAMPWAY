@@ -5,7 +5,7 @@
   padding: 40px 24px 64px;
   color: rgb(var(--v-theme-ink));
 }
-.vehicle-deck-lookup h1 { margin: 0 0 8px; font-size: 32px; }
+.vehicle-deck-lookup h1 { margin: 0 0 8px; font-size: clamp(1.625rem, 1.25rem + 1.6vw, 2rem); line-height: 1.25; overflow-wrap: anywhere; }
 .intro { color: rgb(var(--v-theme-muted)); margin-bottom: 24px; }
 .lookup-card {
   padding: 28px;

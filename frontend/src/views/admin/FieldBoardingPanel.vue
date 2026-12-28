@@ -3,6 +3,8 @@
 import { computed, ref, watch } from 'vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
+import { preferredBoardingStop, canRequestBoarding } from './boardingSelection.js'
+import { koreaDate, koreaTime } from './operationDateTime.js'
 import {
   checkInFieldVehicle,
   getFieldBoardingStops,
@@ -12,7 +14,7 @@ import {
 } from '../../services/fieldBoarding'
 
 const props = defineProps({ preferredStop: [String, Number], vehicleCheck: Boolean })
-const date = ref(today())
+const date = ref(koreaDate())
 const stops = ref([])
 const departure = ref('')
 const voyageId = ref('')
@@ -32,16 +34,8 @@ let stopRequest = 0
 let vehicleRequest = 0
 const size = 10
 
-function today() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
-
 function departureLabel(value) {
-  if (!value) return ''
-  return new Intl.DateTimeFormat('ko-KR', {
-    timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(new Date(value))
+  return koreaTime(value)
 }
 const departureOptions = computed(() => [...new Set(stops.value.map(item => departureLabel(item.scheduledDepartureAt)).filter(Boolean))])
 const voyageOptions = computed(() => {
@@ -68,6 +62,7 @@ const visibleVehicles = computed(() => {
 })
 const selectedVoyage = computed(() => voyageOptions.value.find(item => item.value === String(voyageId.value)))
 const selectedStop = computed(() => currentStops.value.find(item => String(item.voyageStopId) === String(stopId.value)))
+const boardingAvailable = computed(() => canRequestBoarding(selectedStop.value))
 
 // 2. 오류 요청
 function requestError(failure, fallback) {
@@ -79,20 +74,27 @@ function requestError(failure, fallback) {
 
 async function loadStops() {
   const ticket = ++stopRequest
+  const requestedDate = date.value
+  ++vehicleRequest
+  loadingVehicles.value = false
   loadingStops.value = true
   error.value = ''
   try {
-    const result = await getFieldBoardingStops(date.value)
-    if (ticket !== stopRequest) return
+    const result = await getFieldBoardingStops(requestedDate)
+    if (ticket !== stopRequest || requestedDate !== date.value) return
     stops.value = result.stops ?? []
-    const preferred = stops.value.find(item => String(item.voyageStopId) === String(props.preferredStop))
-    const next = preferred ?? stops.value.find(item => String(item.voyageId) === String(voyageId.value)) ?? stops.value[0]
+    const preferred = stops.value.find(item => String(item.voyageStopId) === String(stopId.value))
+      ?? stops.value.find(item => props.preferredStop != null && String(item.voyageStopId) === String(props.preferredStop))
+    const sameVoyage = stops.value.filter(item => String(item.voyageId) === String(voyageId.value))
+    const next = preferred ?? preferredBoardingStop(sameVoyage.length ? sameVoyage : stops.value)
+    const previousStop = stopId.value
     departure.value = next ? departureLabel(next.scheduledDepartureAt) : ''
     voyageId.value = next ? String(next.voyageId) : ''
-    stopId.value = preferred?.voyageStopId != null ? String(preferred.voyageStopId) : next ? String(next.voyageStopId) : ''
+    stopId.value = next ? String(next.voyageStopId) : ''
+    if (next && previousStop === stopId.value) void loadVehicles(0)
     if (!stops.value.length && result.nearestAssignedDate && result.nearestAssignedDate !== date.value) {
       date.value = result.nearestAssignedDate
-      return loadStops()
+      return
     }
   } catch (failure) {
     if (ticket === stopRequest) error.value = requestError(failure, '담당 운항과 기항지를 불러오지 못했습니다.')
@@ -104,17 +106,22 @@ async function loadStops() {
 // 3. 차량 불러오기
 async function loadVehicles(targetPage = 0) {
   const ticket = ++vehicleRequest
+  const requestedVoyage = voyageId.value
+  const requestedStop = stopId.value
+  const requestedDate = date.value
+  vehicles.value = []
+  total.value = 0
+  totalPages.value = 0
   if (!voyageId.value || !stopId.value) {
-    vehicles.value = []
-    total.value = 0
-    totalPages.value = 0
+    loadingVehicles.value = false
     return
   }
   loadingVehicles.value = true
   error.value = ''
   try {
-    const result = await getFieldBoardingVehicles(voyageId.value, stopId.value, targetPage, size)
-    if (ticket !== vehicleRequest) return
+    const result = await getFieldBoardingVehicles(requestedVoyage, requestedStop, targetPage, size)
+    if (ticket !== vehicleRequest || requestedVoyage !== voyageId.value
+      || requestedStop !== stopId.value || requestedDate !== date.value) return
     vehicles.value = result.content ?? []
     page.value = result.page ?? targetPage
     totalPages.value = result.totalPages ?? 0
@@ -132,19 +139,22 @@ function requestKey() {
 
 // 4. 차량 갱신
 async function updateVehicle(vehicle, action) {
-  if (busyVehicleId.value != null) return
+  if (busyVehicleId.value != null || loadingStops.value || loadingVehicles.value || !selectedStop.value
+    || (action !== 'check-in' && !boardingAvailable.value)
+    || !vehicles.value.some(row => row.reservationVehicleId === vehicle.reservationVehicleId)) return
+  const requestedStop = Number(stopId.value)
   busyVehicleId.value = vehicle.reservationVehicleId
   error.value = ''
   notice.value = ''
   try {
     if (action === 'check-in') {
-      await checkInFieldVehicle(vehicle.reservationVehicleId, Number(stopId.value), requestKey())
+      await checkInFieldVehicle(vehicle.reservationVehicleId, requestedStop, requestKey())
       notice.value = `${vehicle.plateNumber} 차량을 접수했습니다.`
     } else if (action === 'load') {
-      await markFieldVehicleLoaded(vehicle.reservationVehicleId, Number(stopId.value), requestKey())
+      await markFieldVehicleLoaded(vehicle.reservationVehicleId, requestedStop, requestKey())
       notice.value = `${vehicle.plateNumber} 차량을 승선 처리했습니다.`
     } else {
-      await markFieldVehicleNoShow(vehicle.reservationVehicleId, Number(stopId.value), requestKey())
+      await markFieldVehicleNoShow(vehicle.reservationVehicleId, requestedStop, requestKey())
       notice.value = `${vehicle.plateNumber} 차량을 미탑승 처리했습니다.`
     }
     await loadVehicles(page.value)
@@ -155,7 +165,12 @@ async function updateVehicle(vehicle, action) {
   }
 }
 
-watch(date, () => { void loadStops() })
+watch(date, () => {
+  stops.value = []; voyageId.value = ''; stopId.value = ''; vehicles.value = []
+  total.value = 0; totalPages.value = 0; notice.value = ''
+  if (date.value) void loadStops()
+  else { ++stopRequest; ++vehicleRequest; loadingStops.value = false; loadingVehicles.value = false }
+})
 watch(departure, value => {
   if (!voyageOptions.value.some(item => item.value === String(voyageId.value))) {
     voyageId.value = voyageOptions.value[0]?.value ?? ''
@@ -163,10 +178,10 @@ watch(departure, value => {
 })
 watch(voyageId, value => {
   if (!currentStops.value.some(item => String(item.voyageStopId) === String(stopId.value))) {
-    stopId.value = String(currentStops.value.find(item => String(item.voyageId) === String(value))?.voyageStopId ?? '')
+    stopId.value = String(preferredBoardingStop(currentStops.value)?.voyageStopId ?? '')
   }
 })
-watch(stopId, () => { page.value = 0; void loadVehicles(0) })
+watch([voyageId, stopId], () => { page.value = 0; void loadVehicles(0) })
 
 void loadStops()
 </script>
@@ -178,7 +193,7 @@ void loadStops()
         <h2>{{ vehicleCheck ? '차량 접수 현황' : '승선 차량 현황' }}</h2>
         <p>차량 상태를 직접 처리하면 적재 관리 현황에도 서버 기준으로 반영됩니다.</p>
       </div>
-      <button type="button" class="admin-outline" :disabled="loadingStops || loadingVehicles" @click="loadVehicles(page)">
+      <button type="button" class="admin-outline" :disabled="loadingStops || loadingVehicles || !date" @click="loadStops()">
         {{ loadingVehicles ? '조회 중' : '상태 새로고침' }}
       </button>
     </div>
@@ -211,6 +226,9 @@ void loadStops()
     </div>
 
     <p v-if="error" class="field-boarding-message is-error" role="alert">{{ error }}</p>
+    <p v-if="!vehicleCheck && selectedStop && !boardingAvailable" class="field-boarding-message" role="status">
+      선택한 기항지는 현재 승선 운영 상태가 아닙니다. 선박 관리자가 실제 입항과 승선 개방을 기록한 뒤 새로고침해 주세요.
+    </p>
     <p v-if="notice" class="field-boarding-message" role="status">{{ notice }}</p>
     <p class="field-boarding-count">전체 {{ total }}대</p>
     <div class="admin-table-scroll field-boarding-table-scroll">
@@ -228,9 +246,9 @@ void loadStops()
                 <button v-if="vehicleCheck" type="button" class="admin-action"
                   :disabled="vehicle.status !== 'RESERVED' || busyVehicleId != null || loadingVehicles"
                   @click="updateVehicle(vehicle, 'check-in')">접수 확인</button>
-                <button v-if="!vehicleCheck" type="button" class="admin-action" :disabled="vehicle.status !== 'CHECKED_IN' || busyVehicleId != null || loadingVehicles"
+                <button v-if="!vehicleCheck" type="button" class="admin-action" :disabled="!boardingAvailable || vehicle.status !== 'CHECKED_IN' || busyVehicleId != null || loadingVehicles || loadingStops"
                   @click="updateVehicle(vehicle, 'load')">{{ busyVehicleId === vehicle.reservationVehicleId ? '처리 중' : '탑승 처리' }}</button>
-                <button v-if="!vehicleCheck" type="button" class="admin-outline" :disabled="vehicle.status !== 'CHECKED_IN' || busyVehicleId != null || loadingVehicles"
+                <button v-if="!vehicleCheck" type="button" class="admin-outline" :disabled="!boardingAvailable || vehicle.status !== 'CHECKED_IN' || busyVehicleId != null || loadingVehicles || loadingStops"
                   @click="updateVehicle(vehicle, 'no-show')">미탑승 처리</button>
               </div>
             </td>

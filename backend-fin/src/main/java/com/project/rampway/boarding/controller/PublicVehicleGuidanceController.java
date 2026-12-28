@@ -23,6 +23,12 @@ public class PublicVehicleGuidanceController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(guidance.boarding(stop));
     }
 
+    @GetMapping("/boarding-notice")
+    public ResponseEntity<PublicVehicleGuidanceService.BoardingNotice> boardingNotice(@PathVariable long stop) {
+        var notice = guidance.boardingNotice(stop);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(notice);
+    }
+
     @GetMapping("/alighting-plan")
     public ResponseEntity<List<PublicVehicleGuidanceService.Alighting>> alighting(@PathVariable long stop) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(guidance.alighting(stop));

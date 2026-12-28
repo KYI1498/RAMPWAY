@@ -37,6 +37,7 @@ async function fullscreen() {
       :show-board-link="false"
       @boarding-update="updateCall"
     />
+    <p v-if="!voiceEnabled" role="status">실제 승선 호출을 음성으로 들으려면 음성 켜기를 눌러 주세요.</p>
     <footer class="boarding-display-actions">
       <RouterLink to="/display">{{ t('tracking.back') }}</RouterLink>
       <button type="button" @click="fullscreen">{{ t('portDisplay.fullscreen') }}</button>
@@ -53,3 +54,4 @@ async function fullscreen() {
 </template>
 
 <style scoped src="../../styles/pages/display/boarding-display-view.css"></style>
+

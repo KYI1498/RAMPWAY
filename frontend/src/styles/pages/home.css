@@ -168,8 +168,10 @@
 }
 .action-card span {
   display: grid;
+  min-width: 0;
   gap: 8px;
 }
+.action-card > .v-icon { flex: 0 0 auto; }
 .action-card strong {
   font-size: 23px;
 }
@@ -328,6 +330,12 @@
   white-space: nowrap;
 }
 
+/* 홈 실시간 운항 안내 표의 열 제목과 데이터를 가운데 정렬한다. */
+.home-voyage-board .ui-table :is(th, td) {
+  text-align: center;
+  vertical-align: middle;
+}
+
 .voyage-status-label {
   display: inline-block;
   padding: 2px 8px;
@@ -354,6 +362,15 @@
   }
 }
 @media (max-width: 640px) {
+  /* 세로로 잘린 배경 사진 위에서도 제목과 설명을 읽을 수 있게 한다. */
+  .hero::after {
+    background: linear-gradient(180deg, rgb(234 243 255 / 90%) 0%,
+      rgb(234 243 255 / 85%) 52%, rgb(234 243 255 / 20%) 100%);
+  }
+  .hero-copy h1, .hero-copy p, .action-card small {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
   .hero-inner {
     display: flex;
     min-height: 500px;
@@ -363,7 +380,7 @@
     padding-block: 48px;
   }
   .hero-copy h1 {
-    font-size: 38px;
+    font-size: clamp(1.875rem, 7vw, 2.375rem);
   }
   .hero-copy p {
     font-size: 16px;

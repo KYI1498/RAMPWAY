@@ -754,6 +754,73 @@ onBeforeUnmount(() => {
   recognitionController?.abort()
   clearTimeout(recognitionTimer)
 })
+
+// 3D 조작 화면도 동일한 운항 제어와 검증을 사용한다.
+const sceneControls = computed(() => {
+  const flow = displayedWorkflow.value
+  const action = flow?.action
+  const locked = busy.value || props.placementBusy || !props.sceneReady
+  const voyageAction = actions.value.find(item => item.action === action)
+  const batch = ['load', 'unload'].includes(action)
+  const enabled = !locked && (
+    action === 'generate'
+    || (action === 'approve' && !props.placementDirty && hasPlacementCoordinates.value && props.plan?.status === 'DRAFT')
+    || (action === 'ramp-open' && !props.rampFinalized)
+    || (action === 'ramp-close' && canCloseRamp.value)
+    || (voyageAction && actionEnabled(voyageAction))
+    || (batch && props.rampOpen && vehicleRows.value.some(row => row.action === action && row.enabled))
+  )
+  const call = boardingCallPanel.value?.sceneCall
+  return {
+    steps: flow?.steps ?? [], index: flow?.index ?? -1, action, enabled: Boolean(enabled),
+    hint: flow?.hint ?? '현재 운항 상태를 확인해 주세요.',
+    busy: busy.value || props.placementBusy,
+    call: call?.current ?? null,
+    canCall: Boolean(currentAtStop.value && props.rampOpen && props.plan?.status === 'APPROVED'
+      && boardingCallPanel.value && !call?.busy && !call?.current && !locked),
+    canProcessCall: Boolean(call?.current && !call.busy && !locked),
+    canRecall: Boolean(call?.canRecall && !locked),
+    vehicles: orderedVehicleRows.value.map(row => ({
+      id: row.id, action: row.action,
+      plate: props.vehicles.find(v => String(v.id) === String(row.id))?.plateNumber ?? String(row.id),
+      enabled: !locked && action === row.action && canProcessVehicle(row),
+    })),
+    error: error.value || (props.placementFeedback?.error ? props.placementFeedback.message : ''),
+    notice: notice.value || (!props.placementFeedback?.error ? props.placementFeedback?.message : ''),
+  }
+})
+
+function vehicleActionFor(id) {
+  return orderedVehicleRows.value.find(row => String(row.id) === String(id))
+}
+function canRunIndividual(id) {
+  const row = vehicleActionFor(id)
+  return Boolean(row && !busy.value && !props.placementBusy && props.sceneReady
+    && displayedWorkflow.value?.action === row.action && canProcessVehicle(row))
+}
+async function runIndividualVehicle(id) {
+  const row = vehicleActionFor(id)
+  if (row && canRunIndividual(id)) return runVehicle(row)
+}
+
+async function runSceneAction() {
+  if (!sceneControls.value.enabled) return
+  const action = displayedWorkflow.value?.action
+  if (action === 'generate') return generateFromControl()
+  if (action === 'approve') return emit('approve-plan')
+  if (action === 'ramp-open' || action === 'ramp-close') return changeRamp(action === 'ramp-open' ? 'open' : 'close')
+  if (action === 'load' || action === 'unload') return runVehicleBatch(action)
+  const item = actions.value.find(row => row.action === action)
+  if (item) return runVoyage(item)
+}
+
+defineExpose({
+  sceneControls, runSceneAction, runIndividualVehicle,
+  requestSceneCall: () => { if (sceneControls.value.canCall) return boardingCallPanel.value?.requestNext() },
+  processSceneCall: () => { if (sceneControls.value.canProcessCall) return boardingCallPanel.value?.processCurrent() },
+  recallSceneCall: () => { if (sceneControls.value.canRecall) return boardingCallPanel.value?.requestRecall() },
+  skipSceneCall: () => { if (sceneControls.value.canRecall) return boardingCallPanel.value?.requestSkip() },
+})
 </script>
 
 <template>
@@ -962,7 +1029,13 @@ onBeforeUnmount(() => {
                   · {{ boardingOrder(v.id) == null ? '승선 순서 미확정' : `승선 순서 ${boardingOrder(v.id)}번` }}
                 </template>
               </span>
-              <button type="button" class="admin-outline" @click="showVehicleHistory(v)">이력·처리</button>
+              <div class="admin-row-actions">
+                <button v-if="vehicleActionFor(v.id)" type="button" class="admin-action"
+                  :disabled="!canRunIndividual(v.id)" @click="runIndividualVehicle(v.id)">
+                  {{ vehicleActionFor(v.id).action === 'load' ? '승선 처리' : '하선 처리' }}
+                </button>
+                <button type="button" class="admin-outline" @click="showVehicleHistory(v)">이력·처리</button>
+              </div>
             </li>
           </ul>
 
