@@ -1,18 +1,23 @@
 <script setup>
 // 1. 화면 · BookingPaymentResultView
+// 토스 성공 복귀에서도 서버 /payments/{id}/confirm 응답이 PAID여야 완료 화면을 표시한다.
+// 인증 정리 → 승인 요청 → 영수증 저장 순서이며, 실패/취소 복귀에서는 자동 승인하지 않는다.
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { bookingLookupRoute } from '../../constants/booking'
 import {
   CheckoutError, checkoutFailureStatus, checkoutReturnUrl, confirmBookingPayment,
-  readCheckout, retryBookingCheckout, saveCheckoutReceipt,
+  readCheckout, retryBookingCheckout, saveCheckoutReceipt, refreshCheckoutToken,
 } from '../../services/bookingPayment'
 import { apiErrorMessage } from '../../services/http'
 import { getReservationOrder } from '../../services/reservations'
 import { formatDisplayDate } from '../../utils/displayDate'
 import { useButtonText } from '../../composables/useButtonText'
 
+import { useAuthStore } from '../../stores/auth'
+
+const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const { t, locale } = useI18n()
@@ -58,6 +63,8 @@ async function confirmPayment() {
   status.value = 'paymentConfirming'
   failure.value = null
   try {
+    // 토스 인증 성공만으로 확정하지 않는다. 최신 회원 토큰 또는 비회원 MANAGE 토큰으로 승인한다.
+    await refreshCheckoutToken(context, auth)
     const payment = await confirmBookingPayment(context, route.query)
     if (payment.paymentStatus !== 'PAID') {
       retryAllowed.value = payment.paymentStatus === 'PENDING'
@@ -88,6 +95,8 @@ async function retryCheckout() {
   busy.value = true
   failure.value = null
   try {
+    // 실패 복귀 후 결제 재개도 동일한 인증 구분을 적용하고 기존 서버 주문을 재사용한다.
+    await refreshCheckoutToken(context, auth)
     const payment = await retryBookingCheckout(context, (outcome, id) => checkoutReturnUrl(router, outcome, id))
     if (payment) await complete(payment)
   } catch (error) {
@@ -103,6 +112,7 @@ async function retryCheckout() {
 }
 
 onMounted(() => {
+  // 현재 탭의 성공 복귀에서 직접 승인한다. 실패·취소 복귀에서는 자동 승인하지 않는다.
   if (successReturn && retryAllowed.value) void confirmPayment()
 })
 </script>

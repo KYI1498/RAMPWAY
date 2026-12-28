@@ -49,7 +49,7 @@ public class ReservationPaymentService {
     // 다른 트랜잭션이 같은 키로 먼저 저장했다면 다음 조회에서 해당 주문을 확인할 수 있다.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Started start(SessionPrincipal actor, Long id, PaymentDtos.Start request, String key) {
-        Reservation reservation = queryService.findAuthorized(actor, id, true);
+        Reservation reservation = queryService.findForPayment(actor, id, true);
         // 오는 편에는 결제 행을 만들지 않는다. 대표 예약에서만 두 편의 운임을 합산한다.
         if (reservation.getRoundTripRootId() != null) throw notPayable();
         var returning = queryService.returnLeg(reservation, true);

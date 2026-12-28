@@ -1,7 +1,7 @@
 // 1. 화면 · vesselLoadingPreviewData
 import { DB_VEHICLE_CATALOG_SNAPSHOT, getDemoVehicleModelKey } from './vehicleDbCatalog.js'
-import { getVehicleModelDefinition } from './vehicleModelDefinitions.js'
-import { createEqualLoadingZones } from './vesselPlacement.js'
+import { getVehicleModelDefinition } from '../../src/views/admin/vehicleModelDefinitions.js'
+import { createEqualLoadingZones } from '../../src/views/admin/vesselPlacement.js'
 
 const fleetPlan = [
   // ── 1레인 (좌현 외측, z = -4,900mm) ──

@@ -1,5 +1,8 @@
 package com.project.rampway.reservations.service;
 
+import com.project.rampway.reservations.dto.ReservationChangeDtos.PassengerReductionRequest;
+import com.project.rampway.reservations.dto.ReservationChangeDtos.PassengerReductionResult;
+
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.project.rampway.common.exception.ApiException;
@@ -12,9 +15,6 @@ import com.project.rampway.reservations.repository.PassengerRepository;
 import com.project.rampway.reservations.repository.ReservationVehicleRepository;
 import com.project.rampway.security.SessionPrincipal;
 import com.project.rampway.voyages.repository.VoyageSegmentRepository;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -46,7 +46,7 @@ public class PassengerReductionService {
     }
 
     @Transactional
-    public Result reduce(SessionPrincipal actor, Long id, UUID requestId, Request request) {
+    public PassengerReductionResult reduce(SessionPrincipal actor, Long id, UUID requestId, PassengerReductionRequest request) {
         var reservation = reservations.findAuthorized(actor, id, true);
         reservations.requireSingleLegModification(reservation);
 
@@ -65,7 +65,7 @@ public class PassengerReductionService {
             if (!previous.path("input").equals(input)) {
                 throw new ApiException(ErrorCode.IDEMPOTENCY_KEY_CONFLICT, "이미 다른 요청에 사용한 키입니다.");
             }
-            return new Result(previous.path("refundAmount").asLong(), previous.path("newTotalAmount").asLong());
+            return new PassengerReductionResult(previous.path("refundAmount").asLong(), previous.path("newTotalAmount").asLong());
         }
 
         Instant now = Instant.now();
@@ -96,7 +96,14 @@ public class PassengerReductionService {
                 || segments.lockBookingSegments(reservation.getVoyageId(), from, to).size() != to - from
                 || !Instant.now().isBefore(boarding.getScheduledDepartureAt())) throw unavailable();
 
-        for (var vehicle : vehicles.findByReservationIdOrderByIdAsc(id)) {
+        var bookingVehicles = vehicles.findByReservationIdOrderByIdAsc(id);
+        var affectedDrivers = bookingVehicles.stream().filter(vehicle -> !"CANCELLED".equals(vehicle.getStatus())
+                && ids.contains(vehicle.getDriverPassengerId())).toList();
+        // This request has one replacement driver; multiple drivers must be changed in separate requests.
+        if (affectedDrivers.size() > 1 || (!affectedDrivers.isEmpty() && bookingVehicles.stream().anyMatch(vehicle ->
+                !"CANCELLED".equals(vehicle.getStatus()) && !ids.contains(vehicle.getDriverPassengerId())
+                        && java.util.Objects.equals(request.replacementDriverId(), vehicle.getDriverPassengerId())))) throw unavailable();
+        for (var vehicle : bookingVehicles) {
             if (!"CANCELLED".equals(vehicle.getStatus()) && ids.contains(vehicle.getDriverPassengerId())) {
                 if (!"RESERVED".equals(vehicle.getStatus())) throw unavailable();
                 var replacement = kept.stream().filter(person -> person.getId().equals(request.replacementDriverId())
@@ -136,15 +143,11 @@ public class PassengerReductionService {
         reductions.putObject(requestId.toString()).put("refundAmount", reduction).put("newTotalAmount", newAmount)
                 .put("appliedAt", now.toString()).set("input", input);
         reservation.reducePassengers(newAmount, snapshot, history);
-        return new Result(reduction, newAmount);
+        return new PassengerReductionResult(reduction, newAmount);
     }
 
     private ApiException unavailable() {
         return new ApiException(ErrorCode.RESERVATION_CHANGE_NOT_ALLOWED);
     }
 
-    // 남은 여객의 운전자 교체가 필요한 경우에만 교체 ID를 받는다.
-    public record Request(@NotNull @Size(min = 1, max = 100) List<@NotNull @Positive Long> passengerIds,
-                          @Positive Long replacementDriverId) {}
-    public record Result(long refundAmount, long newTotalAmount) {}
 }

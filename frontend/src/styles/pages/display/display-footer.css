@@ -1,0 +1,74 @@
+.display-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  border-top: 1px solid #42638b;
+  padding-top: 18px;
+}
+
+.display-footer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #dce9f8;
+}
+
+.display-footer-info small,
+.display-footer-status {
+  color: #b9cde7;
+  font-size: 14px;
+}
+
+.display-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.display-footer-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #6485ad;
+  border-radius: 10px;
+  background: #173e70;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.display-footer-actions button:hover,
+.display-footer-actions button:focus-visible {
+  background: #24538b;
+  border-color: #b8d6fa;
+}
+
+.display-footer-actions button.voice-active {
+  background: #245ca0;
+  border-color: #83b7fa;
+}
+
+.display-footer-actions svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.display-footer-status {
+  flex-basis: 100%;
+}
+
+@media (max-width: 700px) {
+  .display-footer-actions {
+    width: 100%;
+  }
+
+  .display-footer-actions button {
+    flex: 1;
+  }
+}

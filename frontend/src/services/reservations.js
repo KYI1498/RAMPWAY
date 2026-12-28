@@ -41,6 +41,10 @@ export const requestGuestOrderCode = (orderNumber, email, challengeId) =>
 export const requestGuestReservationCode = (reservationNumber, email, challengeId) =>
   requestGuestLookupCode({ reservationNumber }, email, challengeId)
 
+// 차량번호와 예약 이메일로 본인확인 코드를 요청한다.
+export const requestGuestPlateCode = (plateNumber, email, operationDate, challengeId) =>
+  requestGuestLookupCode({ plateNumber, operationDate: operationDate || null }, email, challengeId)
+
 export async function endGuestSession(token) {
   await http.delete('/auth/guest/session', { headers: auth(token) })
 }

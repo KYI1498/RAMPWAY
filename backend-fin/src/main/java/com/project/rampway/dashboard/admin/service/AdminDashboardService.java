@@ -117,7 +117,7 @@ public class AdminDashboardService {
     }
 
     // 담당 선박의 날짜별 운항·정원·대기·선적 현황과 다음 출항을 조회한다.
-    public VesselSummary vesselSummary(long actor, LocalDate date, int page, int size) {
+    public VesselSummary vesselSummary(long actor, LocalDate date, int page, int size, String mode) {
         if (scopes.role(actor) != AdminRole.VESSEL_MANAGER) throw forbidden();
         var today = LocalDate.now(KOREA);
         var day = date == null ? today : date;
@@ -127,6 +127,7 @@ public class AdminDashboardService {
             sub.select(a.get("vesselId")).where(cb.equal(a.get("memberId"), actor), cb.isNull(a.get("endedAt")));
             return v.get("vesselId").in(sub);
         };
+        // 담당 선박 범위 안의 모든 항차를 같은 기준으로 조회한다.
         var selected = voyages.findAll(assigned.and((v, q, cb) -> cb.equal(v.get("operationDate"), day)),
                 org.springframework.data.domain.PageRequest.of(page, size,
                         org.springframework.data.domain.Sort.by("scheduledDepartureAt", "id")));

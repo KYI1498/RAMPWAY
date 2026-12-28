@@ -2,7 +2,6 @@
   "voyage": {
     "title": "Sailing details",
     "intro": "Check sailing times, fares and vessel information.",
-    "demo": "Development sample · Times and fares are illustrative.",
     "unavailable": "No sailing data is connected.",
     "regular": "Scheduled service",
     "vessel": "Odyssey",

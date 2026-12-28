@@ -30,6 +30,7 @@ const props = defineProps({
   voyageId: { type: Number, default: null },
   portId: { type: Number, default: null },
   entryTools: Boolean,
+  operationDate: { type: String, default: '' },
 })
 
 const cameraConfig = computed(() => {
@@ -93,7 +94,15 @@ const liveItems = computed(() => {
   const history = results.value
     .filter(isVisibleForCamera)
     .map(item => ({ ...item, live: false }))
-  return [...current, ...history]
+  // 동일 번호판의 반복 판독은 최신 결과 한 건만 표시한다.
+  const seen = new Set()
+  return [...current, ...history].filter(item => {
+    const plate = normalizePlate(item.plate)
+    if (!plate) return true
+    if (seen.has(plate)) return false
+    seen.add(plate)
+    return true
+  })
 })
 
 const livePages = computed(() => Math.ceil(liveItems.value.length / LIVE_PAGE_SIZE))
@@ -445,17 +454,23 @@ onBeforeUnmount(() => {
             <span v-if="getReservationState(item).loading">예약 조회 중</span>
             <span v-else-if="getReservationState(item).error">예약 조회 실패</span>
             <span v-else-if="!getReservationState(item).rows.length">
-              {{ entryTools ? '인천 예약 불일치 · 수동 검토' : '미예약 차량 · 담당 범위' }}
+              {{ entryTools ? '예약 미확인 · 현장 등록 대상' : '미예약 차량 · 담당 범위' }}
             </span>
             <span v-else-if="entryTools">
-              {{ getReservationState(item).rows.length === 1 ? '인천 예약 일치' : '예약 여러 건 · 수동 검토' }}
+              {{ getReservationState(item).rows.length === 1 ? '예약 차량 일치' : '예약 여러 건 · 수동 검토' }}
             </span>
             <span
               v-for="row in getReservationState(item).rows || []"
               :key="row.reservationVehicleId || row.voyageId"
             >
-              {{ row.reservationNumber }} · {{ row.vehicleType }} · {{ row.vesselName }} · {{ row.voyageNumber }} · {{ row.operationDate }}
+              {{ row.bookingChannel === 'ONSITE' ? '현장 등록' : '예약' }} {{ row.reservationNumber }} ·
+              {{ row.vehicleType }} · {{ row.vesselName }} · {{ row.voyageNumber }} · {{ row.operationDate }} ·
+              {{ row.boardingPortName }} → {{ row.alightingPortName }} · {{ row.reservationStatus }}
             </span>
+            <RouterLink v-if="entryTools && getReservationState(item).rows?.length === 0"
+              class="admin-outline" :to="{ name: 'field-admin', query: { section: 'onsite', stopId, voyageId, plate: item.plate, date: operationDate } }">
+              현장 등록하기
+            </RouterLink>
           </template>
 
           <BoardingRecognitionActions

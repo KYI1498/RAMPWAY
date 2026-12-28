@@ -40,10 +40,10 @@ export const useAdminReservations = defineStore('admin-reservations', () => {
   let latestReservationRequest = 0
   let latestRefundRequest = 0
 
-  async function loadReservations(page = 0, filters = {}) {
+  async function loadReservations(page = 0, filters = {}, fieldAdmin = false) {
     const request = ++latestReservationRequest
     try {
-      const result = await adminRequest('get', '/reservations', {
+      const result = await adminRequest('get', fieldAdmin ? '/field-reservations' : '/reservations', {
         params: { page, size: pageSize, ...filters },
       })
       if (request !== latestReservationRequest) return result

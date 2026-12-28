@@ -129,7 +129,16 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
-  padding-block: 36px;
+  padding-block: 36px 20px;
+}
+
+.home-live-section {
+  margin-bottom: 36px;
+}
+
+.home-live-section .home-voyage-board header a {
+  color: rgb(var(--v-theme-secondary));
+  font-weight: 700;
 }
 .action-card {
   display: flex;
@@ -242,7 +251,7 @@
 }
 .info-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: 1fr;
   gap: 20px;
 }
 .info-panel {

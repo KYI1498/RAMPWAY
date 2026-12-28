@@ -1,0 +1,88 @@
+/* 화면 너비에 맞춰 공통 여백과 콘텐츠의 최소 너비를 조정한다. */
+:root {
+  --page-gutter: clamp(16px, 3vw, 32px);
+}
+
+.shell {
+  width: min(calc(100% - 2 * var(--page-gutter)), var(--shell));
+}
+
+:is(.mypage-content, .booking-page, .support-list-card, .notices-detail,
+    .admin-workspace, .admin-section-grid, .admin-section-page) {
+  min-width: 0;
+}
+
+:is(.ui-table-wrap, .mypage-table, .admin-table-scroll) {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 긴 예약번호와 파일명도 카드 너비 안에서 줄바꿈한다. */
+:is(.mypage-card, .support-card, .admin-panel) :is(h1, h2, h3, p, dd) {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .shell {
+    width: calc(100% - 2 * var(--page-gutter));
+  }
+  .mypage,
+  .booking-page {
+    padding-block: 24px 40px;
+  }
+  .mypage-card {
+    padding: 16px;
+  }
+  .mypage-layout,
+  .mypage-content {
+    gap: 12px;
+  }
+  .mypage-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .ui-table-wrap .ui-table {
+    min-width: 480px;
+  }
+  .mypage-table table {
+    min-width: 480px;
+  }
+  :is(.booking-widget-dialog, .booking-lookup-dialog, .booking-wait-dialog,
+      .mypage-dialog, .system-error-dialog) {
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+  :is(.auth-form-grid, .booking-search-fields, .booking-email-fields)
+    > * {
+    min-width: 0;
+  }
+  :is(.auth-form-grid, .booking-search-fields, .booking-email-fields)
+    :is(input, select, textarea) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .footer-inner nav {
+    gap: 12px 20px;
+  }
+}
+
+@media (max-width: 440px) {
+  .mypage-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .booking-lookup-dialog-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .booking-wait-dialog {
+    padding: 20px 16px;
+  }
+  .booking-verification-list li {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 8px;
+  }
+}

@@ -236,7 +236,10 @@ public class FieldOperationService {
     private ReservationVehicle target(long actor, long vehicle, long stop, boolean lock) {
         field(actor, stop);
         var initial = vehicles.findById(vehicle).orElseThrow(FieldOperationService::missing);
-        if (lock) voyages.findByIdForUpdate(initial.getVoyageId()).orElseThrow();
+        if (lock) {
+            // 운영 처리 전 항차 행을 잠가 동시 변경을 방지한다.
+            voyages.findByIdForUpdate(initial.getVoyageId()).orElseThrow();
+        }
         var r =
                 lock
                         ? reservations.findByIdForUpdate(initial.getReservationId()).orElseThrow()

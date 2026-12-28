@@ -60,6 +60,7 @@ public class AdminDashboardController {
     @GetMapping("/dashboard/summary")
     public ResponseEntity<?> summary(
             Authentication actor, @RequestParam(required = false) String date,
+            @RequestParam(defaultValue = "OPERATIONAL") String mode,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         long actorId = Long.parseLong(actor.getName());
@@ -73,7 +74,7 @@ public class AdminDashboardController {
                 .anyMatch(authority -> "ROLE_VESSEL_MANAGER".equals(authority.getAuthority()))) {
             return ResponseEntity.ok()
                     .cacheControl(CacheControl.noStore())
-                    .body(dashboards.vesselSummary(actorId, parseDate(date), page, size));
+                    .body(dashboards.vesselSummary(actorId, parseDate(date), page, size, mode));
         }
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

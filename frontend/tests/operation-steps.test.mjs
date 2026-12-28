@@ -2,6 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { operationSteps } from '../src/views/admin/operationSteps.js'
 
+test('마지막 기항지는 하선과 램프 폐쇄 후 운항 종료를 안내한다', () => {
+  const final = {
+    progress: { status: 'BOARDING', currentStop: { id: 2, status: 'ARRIVED' }, nextStop: null },
+    stopId: 2, stop: { id: 2, stopOrder: 2 }, plan: null, rows: [], rampOpen: true, rampFinalized: false,
+  }
+  assert.equal(operationSteps({ ...final, rows: [{ action: 'unload' }] }).action, 'unload')
+  assert.equal(operationSteps(final).action, 'ramp-close')
+  const finished = operationSteps({ ...final, rampOpen: false, rampFinalized: true })
+  assert.equal(finished.action, 'FINISH')
+  assert.equal(finished.steps.at(-1), '운항 종료')
+})
+
 const base = { stopId: 2, stop: { id: 2, stopOrder: 2 }, rows: [],
   progress: { status: 'ARRIVED', currentStop: { id: 2, status: 'ARRIVED', boardingAllowed: true }, nextStop: { id: 3 } } }
 test('중간 기항지는 램프 개방과 하선을 먼저 안내한다', () => {

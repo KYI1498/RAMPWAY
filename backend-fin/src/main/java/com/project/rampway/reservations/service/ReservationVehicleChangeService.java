@@ -1,5 +1,10 @@
 package com.project.rampway.reservations.service;
 
+import com.project.rampway.reservations.dto.ReservationChangeDtos.VehicleChangeInput;
+import com.project.rampway.reservations.dto.ReservationChangeDtos.VehicleChangeConfirm;
+import com.project.rampway.reservations.dto.ReservationChangeDtos.VehicleChangePreview;
+import com.project.rampway.reservations.dto.ReservationChangeDtos.VehicleChangeResult;
+
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.project.rampway.common.exception.ApiException;
@@ -16,11 +21,6 @@ import com.project.rampway.vehicles.service.VehicleService;
 import com.project.rampway.voyages.dto.VoyageDtos.AvailabilityRequest;
 import com.project.rampway.voyages.repository.VoyageSegmentRepository;
 import jakarta.persistence.EntityManager;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -62,10 +62,11 @@ public class ReservationVehicleChangeService {
         this.entityManager = entityManager;
     }
 
+    // 교체 입력 저장 → 배치 preview 발급 → confirm 순서다. 이 단계에서는 기존 차량을 바꾸지 않는다.
     @Transactional
-    public Preview prepare(SessionPrincipal actor, Long id, VehicleInput input) {
+    public VehicleChangePreview prepare(SessionPrincipal actor, Long id, VehicleChangeInput input) {
         var reservation = reservations.findAuthorized(actor, id, true);
-        var oldVehicle = requireVehicle(reservation);
+        var oldVehicle = requireVehicle(reservation, input.reservationVehicleId());
         var draft = inspect(actor, reservation, oldVehicle, input);
         UUID requestId = UUID.randomUUID();
         // AI는 변경 요청 ID로 예약 행의 교체 입력을 읽는다. 번호판을 배치 판정에 복사할 필요는 없다.
@@ -76,19 +77,19 @@ public class ReservationVehicleChangeService {
                 .put("expiresAt", Instant.now().plusSeconds(600).toString());
         if (input.savedVehicleId() != null) request.put("savedVehicleId", input.savedVehicleId());
         reservation.recordChanges(history);
-        return new Preview(requestId, oldVehicle.getId(), draft.context().allowedSpacePools(),
+        return new VehicleChangePreview(requestId, oldVehicle.getId(), draft.context().allowedSpacePools(),
                 draft.context().segmentRevisions(), draft.context().inputFingerprint());
     }
 
     @Transactional
-    public Result confirm(SessionPrincipal actor, Long id, Confirm request) {
+    public VehicleChangeResult confirm(SessionPrincipal actor, Long id, VehicleChangeConfirm request) {
         var reservation = reservations.findAuthorized(actor, id, true);
         var history = history(reservation);
         // 완료 응답이 유실되면 같은 요청과 판정 ID로 원래 결과를 돌려준다.
         for (var event : history.path("vehicleReplacements")) {
             if (request.requestId().toString().equals(event.path("id").asText())) {
                 if (!request.previewId().equals(event.path("previewId").asText())) throw unavailable();
-                return new Result(request.requestId(), "APPLIED", event.path("newTotalAmount").asLong(),
+                return new VehicleChangeResult(request.requestId(), "APPLIED", event.path("newTotalAmount").asLong(),
                         event.path("refundAmount").asLong(), Math.max(0, event.path("fareDifference").asLong()));
             }
         }
@@ -98,19 +99,19 @@ public class ReservationVehicleChangeService {
             String status = pending.path("status").asText();
             if ("PENDING_PAYMENT".equals(status)
                     && !ReservationChangeService.holdsCapacity(reservation, pending, payments, Instant.now())) status = "EXPIRED";
-            return new Result(request.requestId(), status, pending.path("newAmount").asLong(), 0,
+            return new VehicleChangeResult(request.requestId(), status, pending.path("newAmount").asLong(), 0,
                     pending.path("additionalAmount").asLong());
         }
         var recorded = history.path("vehicleReplacementPreview");
         if (!request.requestId().toString().equals(recorded.path("id").asText())
                 || !Instant.now().isBefore(Instant.parse(recorded.path("expiresAt").asText()))) throw unavailable();
-        var oldVehicle = requireVehicle(reservation);
+        var oldVehicle = requireVehicle(reservation, recorded.path("replacementVehicleId").asLong());
         if (!Objects.equals(oldVehicle.getId(), recorded.path("replacementVehicleId").asLong())) throw unavailable();
         // 같은 구간을 잠근 뒤 원래 차량만 제외하고 공간·중량·그룹 한도를 다시 확인한다.
         int from = reservation.getBoardingStopOrder();
         int to = reservation.getAlightingStopOrder();
         if (segments.lockBookingSegments(reservation.getVoyageId(), from, to).size() != to - from) throw unavailable();
-        var input = new VehicleInput(recorded.path("vehicleModelId").asLong(), recorded.path("plateNumber").asText(),
+        var input = new VehicleChangeInput(recorded.path("vehicleModelId").asLong(), recorded.path("plateNumber").asText(),
                 recorded.hasNonNull("savedVehicleId") ? recorded.path("savedVehicleId").asLong() : null);
         var draft = inspect(actor, reservation, oldVehicle, input);
         if (!draft.context().inputFingerprint().equals(recorded.path("inputFingerprint").asText())) throw unavailable();
@@ -140,7 +141,7 @@ public class ReservationVehicleChangeService {
             history.put("activePassengerAddition", request.requestId().toString());
             history.remove("vehicleReplacementPreview");
             reservation.recordChanges(history);
-            return new Result(request.requestId(), "PENDING_PAYMENT", total, 0, delta);
+            return new VehicleChangeResult(request.requestId(), "PENDING_PAYMENT", total, 0, delta);
         }
         if (delta < 0) refunds.requestRefund(actor, id, request.requestId(), -delta);
         return applyReplacement(reservation, oldVehicle, history, request.requestId(), request.previewId(), input,
@@ -158,7 +159,7 @@ public class ReservationVehicleChangeService {
                 .findFirst().orElseThrow(this::unavailable);
         var specs = new ReservationVehicle.Specifications(draft.path("group").asText(), draft.path("length").asInt(),
                 draft.path("width").asInt(), draft.path("height").asInt(), draft.path("weight").decimalValue(), "API");
-        var input = new VehicleInput(draft.path("modelId").asLong(), draft.path("plate").asText(),
+        var input = new VehicleChangeInput(draft.path("modelId").asLong(), draft.path("plate").asText(),
                 draft.hasNonNull("savedVehicleId") ? draft.path("savedVehicleId").asLong() : null);
         var fare = new ReservationQuoteService.VehicleCharge(draft.path("fareId").asLong(), draft.path("vehicleFare").asLong());
         draft.put("status", "APPLIED");
@@ -183,13 +184,19 @@ public class ReservationVehicleChangeService {
         return expires;
     }
 
-    private Result applyReplacement(Reservation reservation, ReservationVehicle oldVehicle, ObjectNode history,
-            UUID requestId, String previewId, VehicleInput input, String plate, ReservationVehicle.Specifications specs,
+    private VehicleChangeResult applyReplacement(Reservation reservation, ReservationVehicle oldVehicle, ObjectNode history,
+            UUID requestId, String previewId, VehicleChangeInput input, String plate, ReservationVehicle.Specifications specs,
             ReservationQuoteService.VehicleCharge fare, String pool, Long whitelistId, long delta) {
         var fares = reservation.getFareSnapshot() instanceof ObjectNode node
                 ? node.deepCopy() : JsonNodeFactory.instance.objectNode();
-        fares.putObject("vehicle").put("fareId", fare.fareId()).put("vehicleModelId", input.vehicleModelId())
-                .put("amount", fare.amount());
+        if (fares.path("vehicles").isArray()) {
+            for (var line : fares.withArray("vehicles")) {
+                if (oldVehicle.getPlateNumber().equals(line.path("plateNumber").asText())) {
+                    ((ObjectNode) line).put("fareId", fare.fareId()).put("vehicleModelId", input.vehicleModelId())
+                            .put("amount", fare.amount()).put("plateNumber", plate).put("allocatedSpacePool", pool);
+                }
+            }
+        } else fares.putObject("vehicle").put("fareId", fare.fareId()).put("vehicleModelId", input.vehicleModelId()).put("amount", fare.amount());
         fares.put("placementPreviewId", previewId);
         long total = Math.addExact(reservation.getTotalAmount(), delta);
         fares.put("totalAmount", total);
@@ -201,13 +208,16 @@ public class ReservationVehicleChangeService {
         reservation.applyPassengerAddition(total, fares);
         // DB 그룹 검사가 새 모델 ID를 읽을 수 있도록 먼저 운임 스냅샷을 기록한다.
         entityManager.flush();
+        oldVehicle.setVehicleModelId(input.vehicleModelId());
         oldVehicle.replaceBeforeCheckIn(input.savedVehicleId(), fare.fareId(), plate, specs,
                 fare.amount(), pool, whitelistId, Instant.now());
-        return new Result(requestId, "APPLIED", total, Math.max(0, -delta), Math.max(0, delta));
+        return new VehicleChangeResult(requestId, "APPLIED", total, Math.max(0, -delta), Math.max(0, delta));
     }
 
-    private Draft inspect(SessionPrincipal actor, Reservation reservation, ReservationVehicle oldVehicle, VehicleInput input) {
+    private Draft inspect(SessionPrincipal actor, Reservation reservation, ReservationVehicle oldVehicle, VehicleChangeInput input) {
         String plate = VehicleService.normalizePlate(input.plateNumber());
+        if (reservationVehicles.findByReservationIdOrderByIdAsc(reservation.getId()).stream().anyMatch(row ->
+                !row.getId().equals(oldVehicle.getId()) && plate.equals(row.getPlateNumber()))) throw unavailable();
         if (input.savedVehicleId() != null) {
             if (actor.role() != Role.USER) throw ApiException.forbidden();
             var owned = vehicles.findByIdAndMemberIdAndDeletedAtIsNull(input.savedVehicleId(), actor.memberId())
@@ -223,19 +233,19 @@ public class ReservationVehicleChangeService {
         if (context == null || context.allowedSpacePools().isEmpty()) throw unavailable();
         var charge = fares.priceVehicle(reservation.getBoardingStopIdReference().getPortId(),
                 reservation.getAlightingStopIdReference().getPortId(), model, 0);
-        return new Draft(plate, new ReservationVehicle.Specifications(model.getVehicleType(), model.getLengthMm(),
-                model.getWidthMm(), model.getHeightMm(), model.getMaxWeightKg(), "API"), charge, context);
+        return new Draft(plate, ReservationVehicle.Specifications.forBooking(model), charge, context);
     }
 
-    private ReservationVehicle requireVehicle(Reservation reservation) {
+    private ReservationVehicle requireVehicle(Reservation reservation, Long vehicleId) {
         reservations.requireSingleLegModification(reservation);
         if (!"CONFIRMED".equals(reservation.getStatus())
                 || ReservationChangeService.holdsCapacity(reservation, ReservationChangeService.activeChange(reservation),
                         payments, Instant.now())) throw unavailable();
         var rows = reservationVehicles.findByReservationIdOrderByIdAsc(reservation.getId());
-        if (rows.size() != 1 || !"RESERVED".equals(rows.getFirst().getStatus())
-                || rows.getFirst().getActualWeightKg() != null) throw unavailable();
-        return rows.getFirst();
+        var chosen = vehicleId == null ? (rows.size() == 1 ? rows.getFirst() : null)
+                : rows.stream().filter(row -> vehicleId.equals(row.getId())).findFirst().orElse(null);
+        if (chosen == null || !"RESERVED".equals(chosen.getStatus()) || chosen.getActualWeightKg() != null) throw unavailable();
+        return chosen;
     }
 
     private ObjectNode history(Reservation reservation) {
@@ -248,10 +258,5 @@ public class ReservationVehicleChangeService {
 
     private record Draft(String plate, ReservationVehicle.Specifications specs, ReservationQuoteService.VehicleCharge fare,
                          ReservationSpacePolicy.Context context) {}
-    public record VehicleInput(@NotNull @Positive Long vehicleModelId, @NotBlank @Size(max = 30) String plateNumber,
-                               @Positive Long savedVehicleId) {}
-    public record Confirm(@NotNull UUID requestId, @NotBlank @Size(max = 128) @Pattern(regexp = "[A-Za-z0-9_-]+") String previewId) {}
-    public record Preview(UUID requestId, Long replacedVehicleId, java.util.List<String> allowedSpacePools,
-                          java.util.List<ReservationSpacePolicy.SegmentRevision> segmentRevisions, String inputFingerprint) {}
-    public record Result(UUID changeId, String status, long newTotalAmount, long refundAmount, long additionalAmount) {}
+
 }

@@ -37,7 +37,8 @@ class BoardingCallServiceTest {
     private final VoyageStop stop = mock(VoyageStop.class);
     private final BoardingCallService calls =
             new BoardingCallService(scope, stops, plans, placements, mock(StopAssignmentRepository.class),
-                    mock(com.project.rampway.plates.repository.PlateLogRepository.class));
+                    mock(com.project.rampway.plates.repository.PlateLogRepository.class),
+                    mock(com.project.rampway.voyages.service.OperationalVoyageGuard.class));
 
     @BeforeEach
     void openStop() {
@@ -69,6 +70,22 @@ class BoardingCallServiceTest {
     }
 
     @Test
+    void guidanceShowsNextReadyVehicleWithoutAdvancingTheCall() {
+        var plan = mock(PlacementPlan.class);
+        when(plan.getId()).thenReturn(99L);
+        when(plan.getStatus()).thenReturn("APPROVED");
+        when(plan.getExecutionMode()).thenReturn("FINAL");
+        when(plans.findByVoyageStopIdOrderByVersionDesc(10L)).thenReturn(List.of(plan));
+        var vehicles = List.of(vehicle(42, 2), vehicle(41, 1));
+        when(placements.findByPlacementPlanId(99L)).thenReturn(vehicles);
+
+        var current = calls.call(7, 10, "next", null).current();
+        assertEquals(42L, calls.nextForGuidance(10, current).vehicleId());
+        assertEquals(41L, calls.currentForGuidance(10).current().vehicleId());
+        assertNull(calls.nextForGuidance(10, null));
+    }
+
+    @Test
     void closedRampCannotBeginACall() {
         when(stop.getRampState()).thenReturn("CLOSED");
         assertNull(calls.current(7, 10).current());
@@ -77,7 +94,7 @@ class BoardingCallServiceTest {
     }
 
     @Test
-    void openRampArmsTheFirstCallAndAdvanceWaitsForFieldConfirmationAfterThreeReminders() {
+    void openRampArmsTheFirstCallAndAdvanceWaitsForFieldConfirmationAfterThreeCalls() {
         var plan = mock(PlacementPlan.class);
         when(plan.getId()).thenReturn(99L);
         when(plan.getStatus()).thenReturn("APPROVED");
@@ -98,7 +115,7 @@ class BoardingCallServiceTest {
         assertEquals(41L, current.vehicleId());
         assertEquals(BoardingCallPhase.CALLED, current.phase());
         for (var phase : List.of(BoardingCallPhase.REMINDER_1, BoardingCallPhase.REMINDER_2,
-                BoardingCallPhase.REMINDER_3, BoardingCallPhase.NO_SHOW_ALERTED)) {
+                BoardingCallPhase.NO_SHOW_ALERTED)) {
             calls.tick(current.nextAt());
             current = calls.current(7, 10).current();
             assertEquals(phase, current.phase());

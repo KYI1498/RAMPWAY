@@ -1,4 +1,7 @@
 // 1. 서버 요청 및 응답 · bookingPayment
+// 흐름: 서버 결제 주문 생성 → 같은 탭의 토스 테스트/실결제 인증 → 성공 복귀 → 서버 승인.
+// 회원 세션 갱신은 refreshCheckoutToken에서 처리하며 비회원 MANAGE 토큰과 혼용하지 않는다.
+// 토스 인증 성공과 결제 승인은 다르다. 최종 PAID 판단·금액 검증은 기존 백엔드가 담당한다.
 import { http } from './http'
 
 const clientKey = import.meta.env.VITE_TOSS_PAYMENTS_CLIENT_KEY
@@ -18,14 +21,14 @@ export function requireCheckoutConfig() {
 }
 
 // 2. 예약 결제 시작
-export async function startBookingPayment(reservation, token, idempotencyKey) {
+export async function startBookingPayment(reservation, token, idempotencyKey, allowCombinedAmount = false) {
   requireCheckoutConfig()
   const { data } = await http.post(`/reservations/${reservation.id}/payments`, { paymentMethod: 'CARD' }, {
-    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': idempotencyKey },
+    headers: { Authorization: `Bearer ${token}`, ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
   })
   if (!data?.id || !data.orderId || !data.orderName || data.reservationId !== reservation.id
       || data.paymentStatus !== 'PENDING' || !Number.isSafeInteger(data.amount)
-      || data.amount <= 0 || data.amount !== reservation.totalAmount) {
+      || data.amount <= 0 || (allowCombinedAmount ? data.amount < reservation.totalAmount : data.amount !== reservation.totalAmount)) {
     throw new CheckoutError('paymentInvalidOrder')
   }
   return data
@@ -44,7 +47,9 @@ export async function startAdditionalPayment(change, token) {
 }
 
 // 새 페이지로 돌아오는 결제 인증을 위해 현재 결제에 필요한 정보만 같은 탭에 잠시 보관한다.
-export function saveCheckout(reservation, order, token) {
+export function saveCheckout(reservation, order, token, authMode = 'member') {
+  // 신규 예약·내역에서 결제 재개·예약 변경 추가 결제의 공통 저장소다.
+  // 비회원 호출자는 반드시 authMode='guest'를 전달해야 로그인 토큰 갱신을 시도하지 않는다.
   const previous = readCheckout()
   const context = {
     id: previous?.orderId === order.orderId ? previous.id : crypto.randomUUID(),
@@ -58,10 +63,21 @@ export function saveCheckout(reservation, order, token) {
     orderName: order.orderName,
     amount: order.amount,
     token,
+    // 복귀 후 사용할 인증을 구분한다. member는 최신 로그인 토큰, guest는 예약 MANAGE 토큰이다.
+    authMode,
     expiresAt: Date.now() + 30 * 60 * 1000,
   }
   sessionStorage.setItem(storageKey, JSON.stringify(context))
   return context
+}
+
+// 토스에서 돌아오면 앱 초기화의 restoreSession이 회원 세션을 회전시켜 저장된 이전 토큰이 무효가 된다.
+// 회원은 갱신된 토큰을 승인·재시도에 사용한다. 비회원은 해당 예약의 MANAGE 토큰을 그대로 유지한다.
+export async function refreshCheckoutToken(context, auth) {
+  if (context.authMode === 'guest') return
+  context.token = await auth.ensureMemberAccessToken()
+  // 승인 재시도에도 갱신된 토큰을 사용한다. 다른 결제 컨텍스트를 덮어쓰지는 않는다.
+  if (readCheckout(context.id)) sessionStorage.setItem(storageKey, JSON.stringify(context))
 }
 
 export function readCheckout(id) {
@@ -132,31 +148,13 @@ export async function openTossCheckout(context, returnUrl) {
   if ((context.reservationExpiresAt || context.purpose !== 'ADDITIONAL')
       && !(Date.parse(context.reservationExpiresAt) > Date.now())) throw new CheckoutError('paymentExpired')
   const TossPayments = await loadTossPayments()
+  // PC도 현재 탭으로 복귀시켜 iframe과 부모 창 사이의 메시지 전달 단계를 없앤다.
+  // 성공 URL의 결과 화면이 인증을 정리한 뒤 기존 백엔드 승인 API를 호출한다.
+  const windowTarget = 'self'
   if (/^(test|live)_gck_/.test(clientKey)) {
     const widgets = TossPayments(clientKey).widgets({ customerKey: context.id })
     await widgets.setAmount({ currency: 'KRW', value: context.amount })
-    const paymentWindow = await widgets.renderPaymentWindow({ orderName: context.orderName })
-    await new Promise((resolve, reject) => {
-      paymentWindow.on('cancel', () => {
-        paymentWindow.destroy()
-        reject(new CheckoutError('paymentNotOpened'))
-      })
-      paymentWindow.on('paymentRequest', async () => {
-        try {
-          await widgets.requestPayment({
-            orderId: context.orderId,
-            orderName: context.orderName,
-            successUrl: returnUrl('success', context.id),
-            failUrl: returnUrl('fail', context.id),
-            windowTarget: 'self',
-          })
-          resolve()
-        } catch (error) {
-          paymentWindow.destroy()
-          reject(error)
-        }
-      })
-    })
+    await openWidgetCheckout(widgets, context, returnUrl, windowTarget)
     return
   }
   const payment = TossPayments(clientKey).payment({ customerKey: context.id })
@@ -167,8 +165,66 @@ export async function openTossCheckout(context, returnUrl) {
     orderName: context.orderName,
     successUrl: returnUrl('success', context.id),
     failUrl: returnUrl('fail', context.id),
-    windowTarget: 'self',
+    windowTarget,
   })
+}
+
+// 위젯 키는 결제 수단과 약관을 렌더링한 뒤 사용자가 결제를 요청합니다.
+async function openWidgetCheckout(widgets, context, returnUrl, windowTarget) {
+  const dialog = document.createElement('dialog')
+  const suffix = crypto.randomUUID()
+  dialog.className = 'booking-widget-dialog'
+  dialog.setAttribute('aria-label', '토스 결제')
+  dialog.innerHTML = `
+    <h2>결제 수단 선택</h2>
+    <div id="toss-method-${suffix}"></div>
+    <div id="toss-agreement-${suffix}"></div>
+    <div class="booking-widget-actions">
+      <button type="button" class="auth-outline" data-close>닫기</button>
+      <button type="button" class="auth-primary" data-pay disabled>결제 진행</button>
+    </div>
+  `
+  document.body.append(dialog)
+  const pay = dialog.querySelector('[data-pay]')
+  try {
+    dialog.showModal()
+    await widgets.renderPaymentMethods({ selector: `#toss-method-${suffix}`, variantKey: 'DEFAULT' })
+    await widgets.renderAgreement({ selector: `#toss-agreement-${suffix}`, variantKey: 'AGREEMENT' })
+    pay.disabled = false
+    await new Promise((resolve, reject) => {
+      let requesting = false
+      const cancel = () => {
+        if (!requesting) reject(new CheckoutError('paymentCanceled'))
+      }
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault()
+        cancel()
+      })
+      dialog.querySelector('[data-close]').addEventListener('click', cancel)
+      pay.addEventListener('click', async () => {
+        if (requesting) return
+        requesting = true
+        pay.disabled = true
+        // 토스 인증창이 브라우저 최상위 레이어를 사용할 수 있도록 닫습니다.
+        dialog.close()
+        try {
+          await widgets.requestPayment({
+            orderId: context.orderId,
+            orderName: context.orderName,
+            successUrl: returnUrl('success', context.id),
+            failUrl: returnUrl('fail', context.id),
+            windowTarget,
+          })
+          resolve()
+        } catch (error) {
+          reject(error)
+        }
+      })
+    })
+  } finally {
+    dialog.close()
+    dialog.remove()
+  }
 }
 
 // 토스 복귀 정보가 현재 탭에서 발급한 주문과 일치할 때만 서버 승인 API로 보낸다.

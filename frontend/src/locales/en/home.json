@@ -11,6 +11,7 @@
     "description": "From booking to boarding,\ntravel with RAMPWAY."
   },
   "action": {
+    "confirm": "Confirm",
     "booking": "Book Tickets",
     "bookingDesc": "Choose a route and date to book your ferry tickets.",
     "lookup": "Find Reservations",
@@ -31,8 +32,7 @@
     "more": "View all",
     "schedule": "Sailing schedule update",
     "system": "System maintenance",
-    "usage": "Travel guidelines",
-    "sample": "Sample notices"
+    "usage": "Travel guidelines"
   },
   "support": {
     "label": "Customer Support",

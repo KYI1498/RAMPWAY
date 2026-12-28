@@ -157,6 +157,7 @@ const buttonText = useButtonText()
           <button
             class="tool-button language-button"
             type="button"
+            :aria-label="languages.find((item) => item.code === locale)?.label"
             :aria-expanded="languageOpen"
             @click="languageOpen = !languageOpen"
           >

@@ -172,7 +172,6 @@
 }
 
 .rw-ramp-actions,
-.rw-demo-controls,
 .rw-operation-summary {
   display: flex;
   align-items: center;
@@ -198,24 +197,6 @@
 .rw-state-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .rw-ramp-btn { color: #1d4ed8; border-color: #bfdbfe; }
 .rw-operation-hint { color: #92400e; font-size: 12.5px; }
-
-.rw-demo-controls {
-  padding-top: 2px;
-}
-
-.rw-demo-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin-right: 2px;
-  color: #1e293b;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.rw-demo-toggle input { width: 16px; height: 16px; accent-color: #1d6ce0; }
-.rw-demo-safety { color: #64748b; font-size: 12px; }
 
 .rw-speed-tabs {
   display: inline-flex;

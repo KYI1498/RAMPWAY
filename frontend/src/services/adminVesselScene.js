@@ -14,6 +14,7 @@ async function get(path, signal) {
 async function mutate(path, method, data) {
   return (await http.request({ url: path, method, data, headers: headers() })).data
 }
+// 서버에서 관리자의 담당 항차 범위를 확인한다.
 export const getVesselAdminSummary = (date, page, signal) =>
   get('/admin/dashboard/summary?' + new URLSearchParams({ date, page, size: 100 }), signal)
 export const getVesselVoyageDetail = (id, signal) => get(`/admin/dashboard/assigned-voyages/${id}`, signal)
@@ -30,8 +31,8 @@ export const markVehicleNoShow = (id, voyageStopId, key) => http.patch(
   `/reservation-vehicles/${id}/no-show`, { voyageStopId },
   { headers: { ...headers(), 'Idempotency-Key': key } })
 export const getVesselPlacementJobStatus = (id, signal) => get(placementJobPaths.status(id), signal)
-// The controller exposes the job row itself as the progress endpoint.
-export const getVesselPlacementGenerationProgress = getVesselPlacementJobStatus
+export const getVesselPlacementGenerationProgress = (id, signal) => get(`/placement-jobs/${id}/progress`, signal)
+export const getActiveVesselPlacementGeneration = (stop, signal) => get(`/voyage-stops/${stop}/placement-generation`, signal)
 export const getVesselPlacementJobResult = (id, signal) => get(placementJobPaths.result(id), signal)
 export async function createVesselPlacementJob(id, signal, mode = 'FINAL') {
   return (await http.post(placementJobPaths.create(id), null, {
@@ -50,7 +51,6 @@ export const validatePlacementPlan = (id, revision) => mutate(`/placement-plans/
 export const approvePlacementPlan = (id, revision) => mutate(`/placement-plans/${id}/approve`, 'POST', { revision })
 
 export const operateVesselRamp = (stop, action) => mutate(`/admin/voyage-stops/${stop}/ramp/${action}`, 'POST')
-
 export const getVoyageOperations = (id, signal) => get('/admin/voyages/' + id + '/operations', signal)
 export const transitionVoyage = (id, voyageStopId, action) =>
   mutate('/admin/voyages/' + id + '/operations', 'PATCH', { voyageStopId, action })

@@ -48,7 +48,7 @@ class ReservationPaymentConfirmationServiceTest {
     void setUp() {
         when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         when(payments.findReservationId(11L)).thenReturn(Optional.of(42L));
-        when(reservations.findAuthorized(actor, 42L, true)).thenReturn(reservation);
+        when(reservations.findForPayment(actor, 42L, true)).thenReturn(reservation);
         when(payments.findForUpdateByIdAndReservationId(11L, 42L)).thenReturn(Optional.of(payment));
         when(reservation.getStatus()).thenReturn("PENDING");
         when(reservation.getRoundTripRootId()).thenReturn(null);
@@ -90,6 +90,19 @@ class ReservationPaymentConfirmationServiceTest {
         order.verify(manager).commit(any());
     }
 
+    // 비회원 최초 결제 회귀 검증: 해당 예약의 MANAGE 토큰으로 기존 승인 서비스를 호출한다.
+    // 토스 승인 성공 시 결제 PAID와 예약 확정을 확인하고 회원용 알림은 생성하지 않는다.
+    @Test
+    void guestManageTokenConfirmsInitialPaymentAndReservation() {
+        var guest = new SessionPrincipal(null, 1L, Role.GUEST, "MANAGE", "guest@example.test", 42L);
+        when(reservation.getMemberId()).thenReturn(null);
+        when(reservations.findForPayment(guest, 42L, true)).thenReturn(reservation);
+        when(toss.confirm(request, false, true)).thenReturn(new TossPaymentsClient.Result(receipt(19000L), null));
+        assertEquals(PaymentDtos.PaymentStatus.PAID, service.confirm(guest, 11L, request).paymentStatus());
+        verify(reservation).confirmPayment(now);
+        verify(members, never()).appendReservationNotification(anyLong(), anyLong(), anyString(), anyString(), anyString(), anyString());
+    }
+
     // 차액 승인 재시도는 변경을 한 번만 적용하고 기존 예약 확정 시각을 건드리지 않는다.
     @Test
     void appliesAdditionalPaymentOnce() {
@@ -118,7 +131,7 @@ class ReservationPaymentConfirmationServiceTest {
     @Test
     void confirmsOneAdditionalPaymentForRoundTripChanges() {
         var guest = new SessionPrincipal(null, 1L, Role.GUEST, "MANAGE", "guest@example.test", 42L);
-        when(reservations.findAuthorized(guest, 42L, true)).thenReturn(reservation);
+        when(reservations.findForPayment(guest, 42L, true)).thenReturn(reservation);
         payment.setPurpose("ADDITIONAL");
         var inbound = mock(Reservation.class);
         when(reservation.getStatus()).thenReturn("CONFIRMED");
@@ -228,7 +241,7 @@ class ReservationPaymentConfirmationServiceTest {
     @Test
     void guestCannotConfirmAnotherReservation() {
         var guest = new SessionPrincipal(null, 1L, Role.GUEST, "MANAGE", "guest@example.com", 99L);
-        when(reservations.findAuthorized(guest, 42L, true)).thenThrow(ApiException.forbidden());
+        when(reservations.findForPayment(guest, 42L, true)).thenThrow(ApiException.forbidden());
 
         assertEquals(403, assertThrows(ApiException.class, () -> service.confirm(guest, 11L, request)).getStatus().value());
         verify(payments, never()).findForUpdateByIdAndReservationId(anyLong(), anyLong());

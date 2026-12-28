@@ -39,6 +39,9 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      # 엔티티의 Jackson 2 JsonNode를 JSONB 객체로 저장하고 다시 읽는다.
+      hibernate.type.json_format_mapper: org.hibernate.type.format.jackson.JacksonJsonFormatMapper
   sql:
     init:
       mode: never
@@ -60,14 +63,36 @@ rampway:
       approved-vehicles:
         - plate-number: TEST001
           vehicle-model-id: 1
+        # 14_seed_ai_plate_reservations.sql 시연 번호판의 모델 조회
+        - plate-number: 12가3456
+          vehicle-model-id: 16
+        - plate-number: 12가3457
+          vehicle-model-id: 17
+        - plate-number: 310저6075
+          vehicle-model-id: 23
+        - plate-number: 34나5678
+          vehicle-model-id: 3
+        - plate-number: 98나1234
+          vehicle-model-id: 2
+        # 카메라 시연 번호판은 DB의 CAM25-PASSENGER 모델을 사용한다.
+        - plate-number: 81고5020
+          vehicle-model-id: 28
+        - plate-number: 05더4721
+          vehicle-model-id: 28
+        - plate-number: 43거2362
+          vehicle-model-id: 28
+        - plate-number: 12루7324
+          vehicle-model-id: 28
+        - plate-number: 12서8652
+          vehicle-model-id: 28
   reservations:
     load:
       passenger-weight-kg: ${RAMPWAY_PASSENGER_WEIGHT_KG:70}
-      vessels:
-        1:
-          max-combined-vehicle-weight-kg: ${RAMPWAY_V1_MAX_VEHICLE_WEIGHT_KG:140221.6}
-          other-load-kg: ${RAMPWAY_V1_OTHER_LOAD_KG:2000}
+      # 차량 한도는 선박 ID 설정 대신 갑판 DB의 차량 예산을 사용한다.
+      # 기타 적재 예산은 기존 운영 가정값이며 실제 운항 시 승인된 값으로 조정한다.
+      other-load-kg: ${RAMPWAY_OTHER_LOAD_KG:2000}
   placement:
+    queue-enabled: ${RAMPWAY_PLACEMENT_QUEUE_ENABLED:true}
     engine-mode: ${RAMPWAY_PLACEMENT_ENGINE_MODE:v74}
     engine-url: ${RAMPWAY_PLACEMENT_ENGINE_URL:}
     engine-token: ${RAMPWAY_PLACEMENT_ENGINE_TOKEN:}
@@ -81,7 +106,7 @@ rampway:
   # 관리자 백엔드에서 저장한 첨부파일을 읽는 공유 디렉터리다.
   attachments:
     storage-root: ${RAMPWAY_ATTACHMENTS_ROOT:uploads}
-  # 토스 서버 인증 키는 환경변수로만 주입한다.
+  # 사용자·관리자 승인과 환불이 공유하는 토스 서버 키다. TOSS_PAYMENTS_SECRET_KEY 한 곳에서 주입한다.
   payments:
     toss-secret-key: ${TOSS_PAYMENTS_SECRET_KEY:}
   ferry-route:

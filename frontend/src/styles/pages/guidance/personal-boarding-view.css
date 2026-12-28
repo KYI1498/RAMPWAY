@@ -31,4 +31,7 @@
 .connection-state { color: rgb(var(--v-theme-muted)); }
 .connection-state.connected { color: rgb(var(--v-theme-success)); }
 .deck-link { display: inline-block; margin-top: 12px; color: rgb(var(--v-theme-secondary)); font-weight: 600; }
+.personal-panel .plate-search { display: flex; align-items: end; flex-wrap: wrap; max-width: none; margin-bottom: 16px; }
+.plate-search label { flex: 1 1 220px; }
+.plate-search-button { min-height: 44px; padding: 8px 20px; border-radius: 6px; background: rgb(var(--v-theme-secondary)); color: white; font: inherit; font-weight: 600; cursor: pointer; }
 @media (max-width: 720px) { .reservation-summary { grid-template-columns: 1fr; } .vehicle-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .personal-boarding { padding: 24px 16px 48px; } .personal-panel { padding: 18px; } }

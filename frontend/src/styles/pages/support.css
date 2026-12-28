@@ -161,3 +161,8 @@
 .support-login-required p {
   margin: 0;
 }
+
+/* 로그인 버튼의 마이페이지 기본 왼쪽 정렬을 이 안내에서만 가운데로 맞춘다. */
+.support-login-required .mypage-action {
+  justify-self: center;
+}

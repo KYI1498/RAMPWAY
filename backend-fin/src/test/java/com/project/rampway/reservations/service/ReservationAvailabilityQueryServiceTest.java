@@ -14,7 +14,6 @@ import com.project.rampway.voyages.entity.Voyage;
 import com.project.rampway.voyages.repository.VoyageRepository;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +25,7 @@ class ReservationAvailabilityQueryServiceTest {
     private final VoyageRepository voyages = mock(VoyageRepository.class);
     private final VehicleModelRepository models = mock(VehicleModelRepository.class);
     private final ReservationAvailabilityService availability = mock(ReservationAvailabilityService.class);
+    private final VesselLoadPolicyResolver loadPolicy = mock(VesselLoadPolicyResolver.class);
 
     // 신규 적재 없이 잔여량을 계산하고, 여러 구간 중 가장 제한적인 값을 반환한다.
     @Test
@@ -34,9 +34,9 @@ class ReservationAvailabilityQueryServiceTest {
         when(vessel.getMaxPassengers()).thenReturn(10);
         when(vessel.getMaxVehicles()).thenReturn(5);
         when(vessel.getMaxTotalLoadKg()).thenReturn(kg(5000));
+        when(loadPolicy.combinedVehicleLimit(any())).thenReturn(kg(4000));
         var service = new ReservationAvailabilityQueryService(voyages, models,
-                new ReservationLoadProperties(null,
-                        Map.of(4L, new ReservationLoadProperties.VesselLoad(kg(4000), kg(100)))), availability);
+                new ReservationLoadProperties(null, kg(100)), loadPolicy, availability, mock(com.project.rampway.voyages.service.CustomerVoyageVisibility.class));
         var leg = new LegSelection(1L, 20L, 40L);
         var load = new NewLoad(0, 0, kg(0), kg(0));
         var limits = new CapacityLimits(10, 5, kg(4000), kg(5000));
@@ -60,14 +60,14 @@ class ReservationAvailabilityQueryServiceTest {
         when(vessel.getMaxPassengers()).thenReturn(10);
         when(vessel.getMaxVehicles()).thenReturn(5);
         when(vessel.getMaxTotalLoadKg()).thenReturn(kg(5000));
+        when(loadPolicy.combinedVehicleLimit(any())).thenReturn(kg(4000));
         var model = new com.project.rampway.vehicles.entity.VehicleModel();
         model.setMaxWeightKg(kg(900));
         when(models.findById(7L)).thenReturn(Optional.of(model));
         // 한도와 같으면 허용하고 한도가 1kg 낮아지면 같은 차량을 거절한다.
         when(vessel.getMaxVehicleWeightKg()).thenReturn(kg(900));
-        var settings = new ReservationLoadProperties(kg(75),
-                Map.of(4L, new ReservationLoadProperties.VesselLoad(kg(4000), kg(100))));
-        var service = new ReservationAvailabilityQueryService(voyages, models, settings, availability);
+        var settings = new ReservationLoadProperties(kg(75), kg(100));
+        var service = new ReservationAvailabilityQueryService(voyages, models, settings, loadPolicy, availability, mock(com.project.rampway.voyages.service.CustomerVoyageVisibility.class));
         var leg = new LegSelection(1L, 20L, 40L);
         var load = new NewLoad(2, 1, kg(150), kg(900));
         var limits = new CapacityLimits(10, 5, kg(4000), kg(5000));
@@ -93,7 +93,7 @@ class ReservationAvailabilityQueryServiceTest {
     void reportsUnavailableConfigurationInsteadOfSoldOut() {
         voyageVessel();
         var service = new ReservationAvailabilityQueryService(voyages, models,
-                new ReservationLoadProperties(null, null), availability);
+                new ReservationLoadProperties(null, null), loadPolicy, availability, mock(com.project.rampway.voyages.service.CustomerVoyageVisibility.class));
         var request = new AvailabilityRequest(1L, 20L, 40L, 1, 0, null);
 
         var error = assertThrows(ApiException.class, () -> service.getAvailability(request));

@@ -73,4 +73,14 @@ class GlobalExceptionHandlerTest {
         assertEquals(500, response.getStatusCode().value());
         assertEquals("INTERNAL_SERVER_ERROR", response.getBody().code());
     }
+
+    @Test
+    void recognizesWrappedAsyncAndTomcatDisconnects() {
+        var async = new org.springframework.web.context.request.async.AsyncRequestNotUsableException("closed");
+        var tomcat = new org.apache.catalina.connector.ClientAbortException(new IOException("closed"));
+
+        assertTrue(GlobalExceptionHandler.isClientDisconnect(async));
+        assertTrue(GlobalExceptionHandler.isClientDisconnect(new IllegalStateException(tomcat)));
+        assertFalse(GlobalExceptionHandler.isClientDisconnect(new IOException("disk failure")));
+    }
 }

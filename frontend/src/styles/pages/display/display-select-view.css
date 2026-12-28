@@ -268,16 +268,33 @@
 
 .voyage-detail-link,
 .voyage-board-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--guidance-line);
+  border-radius: 8px;
+  background: var(--guidance-surface);
   color: var(--guidance-blue);
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
 }
 
-.voyage-detail-link { display: inline-block; margin-top: 16px; }
-.voyage-board-links { display: inline-flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 0 20px; }
+.voyage-detail-link { margin-top: 16px; }
+.voyage-board-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .voyage-detail-link:hover,
-.voyage-board-links a:hover { text-decoration: underline; }
+.voyage-board-links a:hover {
+  border-color: var(--guidance-blue);
+  background: var(--guidance-bg);
+}
+
+.voyage-detail-link:focus-visible,
+.voyage-board-links a:focus-visible {
+  outline: 2px solid var(--guidance-blue);
+  outline-offset: 3px;
+}
 
 .voyage-route {
   display: grid;

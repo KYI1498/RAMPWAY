@@ -23,7 +23,6 @@ const selectedPortId = ref('')
 const selectedVesselId = ref('')
 const pageError = ref('')
 const refreshing = ref(false)
-
 let refreshTimer = null
 let disposed = false
 let previousToday = getOperationDate()
@@ -82,6 +81,14 @@ const filteredVoyages = computed(() =>
 )
 
 
+
+function boardingStop(voyage) {
+  const stops = (voyage.stops ?? []).filter(stop => stop.boardingAllowed !== false)
+  if (selectedPortId.value) {
+    return stops.find(stop => String(stop.portId) === String(selectedPortId.value))
+  }
+  return stops.find(stop => stop.status === 'BOARDING') ?? stops[0]
+}
 
 function getStatusClass(status) {
   return voyageStatusKey(status).toLowerCase()
@@ -145,11 +152,7 @@ async function initialize() {
   pageError.value = ''
 
   try {
-    if (guidance.mode !== 'live') {
-      await guidance.setMode('live')
-    } else {
-      await guidance.initialize()
-    }
+    await guidance.initialize()
   } catch (error) {
     pageError.value =
       error?.message || t('guidance.errorInit')
@@ -449,21 +452,21 @@ onUnmounted(() => {
               <b>{{ voyage.arrivalPortName }}</b>
             </section>
           </section>
-          <RouterLink
-            class="voyage-detail-link"
-            :to="{ name: 'voyage-tracking', params: { voyageId: voyage.voyageId } }"
-          >
-            {{ t('guidance.detail') }}
-          </RouterLink>
           <nav class="voyage-board-links" :aria-label="t('guidance.boardLinks')">
+            <RouterLink :to="{ name: 'booking-lookup', query: { guide: 'deck' } }">
+              {{ t('personalBoarding.locationLink') }}
+            </RouterLink>
             <RouterLink
-              v-if="voyage.departurePortId"
-              :to="{ name: 'display-port', params: { portId: voyage.departurePortId }, query: { date: voyage.operationDate } }"
-            >{{ t('guidance.portBoard') }}</RouterLink>
+              :to="{ name: 'voyage-tracking', params: { voyageId: voyage.voyageId }, query: { date: voyage.operationDate } }"
+            >{{ t('guidance.detail') }}</RouterLink>
             <RouterLink
               v-if="voyage.vesselId"
               :to="{ name: 'display-vessel', params: { vesselId: voyage.vesselId }, query: { date: voyage.operationDate } }"
             >{{ t('guidance.vesselBoard') }}</RouterLink>
+            <RouterLink
+              v-if="boardingStop(voyage)?.id"
+              :to="{ name: 'display-boarding', params: { stopId: boardingStop(voyage).id } }"
+            >{{ t('portDisplay.calls') }}</RouterLink>
           </nav>
         </article>
       </section>

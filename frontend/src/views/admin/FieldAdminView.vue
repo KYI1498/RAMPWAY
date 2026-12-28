@@ -9,16 +9,20 @@ import { useRoute } from 'vue-router'
 import AdminLayout from './AdminLayout.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import FieldBoardingPanel from './FieldBoardingPanel.vue'
+import AdminSectionView from './AdminSectionView.vue'
+import FieldOnsiteReservationView from './FieldOnsiteReservationView.vue'
 
-import CameraDetectionPreview from './CameraDetectionPreview.vue'
+import IncheonRecognitionSearch from './IncheonRecognitionSearch.vue'
 
 const route = useRoute()
 const menu = [
   { id: 'dashboard', label: '대시보드', icon: 'mdi-view-dashboard-outline' },
+  { id: 'reservations', label: '예약 관리', icon: 'mdi-calendar-blank-outline' },
   { id: 'boarding', label: '접수·탑승 관리', icon: 'mdi-clipboard-check-outline' },
   { id: 'vehicles', label: '차량 확인', icon: 'mdi-car-outline' },
   { id: 'camera', label: '예약 차량 탐지', icon: 'mdi-cctv' },
-  { id: 'operations', label: '현장 운영 현황', icon: 'mdi-chart-box-outline' },
+  // 설치된 아이콘 글꼴에 있는 등록 추가 아이콘을 사용한다.
+  { id: 'onsite', label: '현장 등록 차량', icon: 'mdi-clipboard-plus-outline' },
 ]
 
 const notifications = ref([])
@@ -95,10 +99,12 @@ function destination(section) {
       </template>
     </dialog>
     <p v-if="decisionMessage" class="admin-panel" role="status">{{ decisionMessage }}</p>
-    <AdminLiveDashboard v-if="active.id === 'dashboard' || active.id === 'operations'" kind="field" :destination="destination" />
+    <AdminLiveDashboard v-if="active.id === 'dashboard'" kind="field" :destination="destination" />
+    <AdminSectionView v-else-if="active.id === 'reservations'" section="reservations" field-admin />
+    <FieldOnsiteReservationView v-else-if="active.id === 'onsite'" />
     <FieldBoardingPanel v-else-if="active.id === 'boarding' || active.id === 'vehicles'"
       :preferred-stop="route.query.stopId" :vehicle-check="active.id === 'vehicles'" />
-    <CameraDetectionPreview v-else-if="active.id === 'camera'" camera-label="현장 카메라" field />
+    <IncheonRecognitionSearch v-else-if="active.id === 'camera'" />
   </AdminLayout>
 </template>
 

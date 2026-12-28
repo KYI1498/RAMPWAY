@@ -11,6 +11,7 @@
     "description": "从船票预订到登船指南，\n尽在 RAMPWAY。"
   },
   "action": {
+    "confirm": "确认",
     "booking": "船票预订",
     "bookingDesc": "选择航线和日期，轻松预订船票。",
     "lookup": "订单查询",
@@ -31,8 +32,7 @@
     "more": "查看更多",
     "schedule": "航班时刻通知",
     "system": "系统维护通知",
-    "usage": "乘船指南与注意事项",
-    "sample": "示例公告"
+    "usage": "乘船指南与注意事项"
   },
   "support": {
     "label": "客户服务",

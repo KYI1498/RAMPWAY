@@ -118,7 +118,6 @@
 .admin-workspace { grid-area: workspace; min-width: 0; display: grid; align-content: start; gap: 16px; padding: 20px 24px 28px; }
 .admin-heading, .admin-panel-heading { justify-content: space-between; gap: 12px; }
 .admin-heading h1 { font-size: clamp(22px, 2vw, 30px); line-height: 1.25; }
-.admin-sample { background: var(--admin-tint); border-radius: 20px; padding: 3px 10px; font-size: 12px; }
 
 .admin-metrics, .admin-primary, .admin-secondary { display: grid; gap: 16px; }
 .admin-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -444,3 +443,62 @@ a.admin-list-row { color: var(--admin-link); font-size: 16px; }
 .site-admin .ui-dropdown__trigger > span:last-child { margin-left: auto; }
 .site-admin .ui-dropdown__menu button { text-align: left; }
 .site-admin .ui-dropdown__trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* 태블릿에서는 메뉴를 상단으로 옮겨 작업 영역의 너비를 확보한다. */
+@media (max-width: 1024px) {
+  .site-admin .admin-layout {
+    grid-template: "header" auto "sidebar" auto "workspace" 1fr / minmax(0, 1fr);
+  }
+  .site-admin .admin-sidebar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 16px;
+  }
+  .site-admin .admin-brand {
+    flex: 0 0 100px;
+    margin: 0;
+    padding: 0;
+  }
+  .site-admin .admin-brand img { width: 100%; height: auto; }
+  .site-admin .admin-nav {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    padding: 2px;
+    overscroll-behavior-x: contain;
+  }
+  .site-admin .admin-nav a { flex: 0 0 auto; white-space: nowrap; padding: 8px 12px; }
+  .site-admin .admin-workspace { padding: 16px; }
+  .site-admin :is(.admin-section-page, .admin-section-grid, .admin-primary, .admin-secondary) {
+    min-width: 0;
+  }
+  .site-admin .admin-filters.vessel-query-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .site-admin .admin-sidebar {
+    display: grid;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  .site-admin .admin-brand { width: 90px; }
+  .site-admin .admin-workspace { padding: 12px; }
+  .site-admin .admin-header { padding-inline: 12px; }
+  .site-admin .admin-account { min-width: 0; }
+  .site-admin .admin-filters.vessel-query-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .site-admin .admin-panel-heading { flex-wrap: wrap; }
+  .site-admin .admin-row-actions { flex-wrap: wrap; }
+}
+
+@media (max-width: 380px) {
+  .site-admin .admin-dashboard .admin-metrics,
+  .site-admin .admin-filters.vessel-query-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

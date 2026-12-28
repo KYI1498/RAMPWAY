@@ -41,6 +41,7 @@ public class ShipOperationsService {
     private final AdminScopeService scopes;
     private final JpaJson json;
     private final ObjectMapper mapper;
+    private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
 
     public ShipOperationsService(
             PassengerRepository passengers,
@@ -54,7 +55,7 @@ public class ShipOperationsService {
             VesselDeckRepository decks,
             AdminScopeService scopes,
             JpaJson json,
-            ObjectMapper mapper) {
+            ObjectMapper mapper, com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard) {
         this.passengers = passengers;
         this.passengerEvents = passengerEvents;
         this.reservations = reservations;
@@ -67,6 +68,7 @@ public class ShipOperationsService {
         this.scopes = scopes;
         this.json = json;
         this.mapper = mapper;
+        this.modeGuard = modeGuard;
     }
 
     public enum PassengerQueue {
@@ -121,6 +123,7 @@ public class ShipOperationsService {
         var initial = passengers.findById(id).orElseThrow(ShipOperationsService::missing);
         var booking = reservations.findById(initial.getReservationId()).orElseThrow();
         var voyage = voyages.findByIdForUpdate(booking.getVoyageId()).orElseThrow();
+        modeGuard.requireOperational(actor, voyage.getId());
         reservations.findByIdForUpdate(booking.getId()).orElseThrow();
         var p = passengers.findByIdForUpdate(id).orElseThrow();
         checkPassenger(actor, booking, stop);
@@ -221,6 +224,7 @@ public class ShipOperationsService {
     public OperationEvent recordPosition(long actor, long id, String key, PositionRequest request) {
         manager(actor);
         var target = vehicles.lockTarget(actor, id).orElseThrow(ShipOperationsService::missing);
+        modeGuard.requireOperational(actor, target.voyageId());
         var position =
                 mapper.createObjectNode()
                         .put("deckId", request.deckId())

@@ -1,5 +1,17 @@
 {
   "personalBoarding": {
+    "sailingInfo": "運航情報",
+    "deckLabel": "車両甲板",
+    "myVehicle": "検索した車両",
+    "deckArea": "甲板エリア",
+    "deckTitle": "車両位置を確認",
+    "deckSearchHelp": "車両番号を入力して確定した甲板位置と積載順を確認します。",
+    "deckSearchEmpty": "表示できる車両配置情報がありません。",
+    "deckVoyage": "便を選択",
+    "plateSearch": "車両番号",
+    "search": "位置を確認",
+    "plateNotFound": "認証済み予約に一致する車両がありません。",
+    "locationLink": "車両位置を確認",
     "placementChanged": "配置または積載順が変更されました。",
     "before": "変更前",
     "after": "現在",

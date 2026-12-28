@@ -1,5 +1,6 @@
 {
   "guidance": {
+    "customerLabel": "Passenger information",
     "home": "Home",
     "section": "Sailing information",
     "title": "Live sailing information",
@@ -39,9 +40,10 @@
     "departed": "Departed",
     "approx": "Approximate position based on sailing status",
     "detail": "View voyage details",
+    "selectHelp": "Select a voyage to open its port and vessel displays or live tracking.",
     "boardLinks": "Display board links",
     "portBoard": "Port display",
-    "vesselBoard": "Vessel display",
+    "vesselBoard": "View display",
     "stale": "Connection lost. Showing the last successful update from {time}.",
     "filter": "Sailing filters",
     "breadcrumb": "Breadcrumb",

@@ -15,7 +15,11 @@ class ManualPlacementValidationTest {
                 [{"reservationVehicleId":1,"vesselDeckId":3,"xMm":6400,
                   "yMm":16000,"rotationDeg":0,"loadingOrder":1}]
                 """);
-        assertNull(ManualPlacementValidation.validate(3, 175277, List.of(car), rows));
+        var proofs = new java.util.ArrayList<FreeSpaceAccess.Proof>();
+        assertNull(ManualPlacementValidation.validate(3, 175277, List.of(car), rows, proofs));
+        assertEquals(2, proofs.size());
+        assertTrue(proofs.get(0).entering());
+        assertFalse(proofs.get(1).entering());
     }
 
     @Test void rejectsOutsideDeckAndMissingVehicles() throws Exception {

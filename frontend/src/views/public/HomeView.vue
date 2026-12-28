@@ -125,6 +125,10 @@ const buttonText = useButtonText()
       </RouterLink>
     </section>
 
+    <section class="shell home-live-section">
+      <HomeVoyageBoard />
+    </section>
+
     <section id="islands" class="island-section">
       <div class="shell">
         <header class="section-heading">
@@ -179,7 +183,6 @@ const buttonText = useButtonText()
             </li>
           </ul>
         </article>
-        <HomeVoyageBoard />
       </div>
     </section>
   </div>

@@ -28,6 +28,12 @@ export default createRouter({
       component: () => import('../views/display/DisplaySelectView.vue'),
     },
     {
+      path: '/display/boarding/:stopId(\\d+)',
+      name: 'display-boarding',
+      component: () => import('../views/display/BoardingDisplayView.vue'),
+      meta: { displayBoard: true },
+    },
+    {
       path: '/display/port/:portId(\\d+)',
       name: 'display-port',
       component: () => import('../views/display/PortDisplayView.vue'),
@@ -209,12 +215,12 @@ export default createRouter({
     {
       path: '/voyages/timetable',
       name: 'voyage-timetable',
-      component: () => import('../views/public/VoyageTimetableView.vue'),
+      component: () => import('../views/public/OperationalVoyagesView.vue'),
     },
     {
       path: '/voyages/guide',
       name: 'voyage-guide',
-      component: () => import('../views/public/VoyageGuideView.vue'),
+      component: () => import('../views/public/OperationalVoyagesView.vue'),
     },
     {
       path: '/voyages/fares',

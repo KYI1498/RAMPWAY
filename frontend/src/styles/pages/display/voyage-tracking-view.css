@@ -1,15 +1,159 @@
-/* 1. voyage-tracking-view 스타일 · 배치, 크기와 여백, 색상과 배경, 테두리와 그림자, 글꼴과 텍스트, 움직임 */
-.tracking-page { max-width: 1240px; margin: auto; padding: 36px 24px 64px; color: rgb(var(--v-theme-ink)); }
-.tracking-heading { display: flex; justify-content: space-between; align-items: center; margin: 24px 0; }
-.tracking-summary { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 20px; padding: 24px; border: 1px solid rgb(var(--v-theme-border)); }
-.tracking-summary article { display: flex; flex-direction: column; gap: 8px; }
-.tracking-summary strong { font-size: 30px; color: rgb(var(--v-theme-secondary)); }
-.tracking-map { margin: 24px 0; background: #EAF3FF; padding: 16px; color: #0B2A5B; overflow-x: auto; }
-.tracking-map svg { display: block; width: 100%; min-width: 600px; }
-.tracking-map p, .tracking-updated { text-align: center; font-size: 13px; }
-.tracking-ship { transition: transform 800ms ease; }
-.tracking-table { overflow-x: auto; margin-top: 28px; }
-.tracking-table table { width: 100%; border-collapse: collapse; }
-.tracking-table th, .tracking-table td { padding: 14px; text-align: left; border-bottom: 1px solid rgb(var(--v-theme-border)); }
-@media (max-width: 600px) { .tracking-summary { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .tracking-ship { transition: none; } }
+/* 운항 상세 화면은 고객 안내 페이지와 같은 표면색과 테두리를 사용한다. */
+:global(.v-main:has(.tracking-page)) {
+  background: rgb(var(--v-theme-surface));
+}
+
+.tracking-page {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 36px 24px 64px;
+  color: rgb(var(--v-theme-ink));
+}
+
+.tracking-page > a {
+  color: rgb(var(--v-theme-secondary));
+  font-weight: 600;
+}
+
+.tracking-page h1 {
+  margin: 16px 0 28px;
+  font-size: clamp(32px, 4vw, 48px);
+}
+
+.tracking-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0 16px;
+}
+
+.tracking-heading strong {
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-background));
+  color: rgb(var(--v-theme-secondary));
+}
+
+.tracking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+
+.tracking-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+  color: rgb(var(--v-theme-secondary));
+  font-weight: 600;
+}
+
+.tracking-actions a:hover {
+  background: rgb(var(--v-theme-background));
+}
+
+.tracking-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tracking-summary article {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-background));
+}
+
+.tracking-summary span,
+.tracking-map p,
+.tracking-updated {
+  color: rgb(var(--v-theme-muted));
+}
+
+.tracking-summary strong {
+  font-size: 26px;
+  color: rgb(var(--v-theme-ink));
+}
+
+.tracking-map {
+  margin: 24px 0;
+  padding: 20px;
+  overflow-x: auto;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+  background: rgb(var(--v-theme-background));
+}
+
+.tracking-map svg {
+  display: block;
+  width: 100%;
+  min-width: 600px;
+}
+
+.tracking-map svg text,
+.tracking-ship {
+  fill: rgb(var(--v-theme-ink));
+}
+
+.tracking-map p,
+.tracking-updated {
+  text-align: center;
+  font-size: 13px;
+}
+
+.tracking-ship {
+  transition: transform 800ms ease;
+}
+
+.tracking-table {
+  overflow-x: auto;
+  margin-top: 28px;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: var(--radius);
+}
+
+.tracking-table table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+}
+
+.tracking-table th,
+.tracking-table td {
+  padding: 14px;
+  text-align: left;
+  border-bottom: 1px solid rgb(var(--v-theme-border));
+}
+
+.tracking-table th {
+  background: rgb(var(--v-theme-background));
+}
+
+.tracking-table tr:last-child td {
+  border-bottom: 0;
+}
+
+@media (max-width: 600px) {
+  .tracking-page {
+    padding: 24px 16px 48px;
+  }
+
+  .tracking-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tracking-ship {
+    transition: none;
+  }
+}

@@ -413,7 +413,9 @@ def main():
             if not isinstance(entry_source, str) or not entry_source.strip():
                 p.error(f'카메라 {camera_id}의 source가 필요합니다.')
             db_entry = {**entry, 'source': entry_source}
-            database = PlateDatabase(os.environ.get('RAMPWAY_DATABASE_URL', ''), db_entry) if config is not None else None
+            # 카메라 설정 파일을 생략해도 환경에 설정된 DB를 사용한다.
+            dsn = os.environ.get('RAMPWAY_DATABASE_URL', '')
+            database = PlateDatabase(dsn, db_entry) if dsn else None
             trial = trial_module.Trial(entry_source, args.project, args.yolo, args.ocr,
                                        args.device, args.imgsz, args.conf, database=database)
             services[camera_id] = CameraService(trial, camera_id)

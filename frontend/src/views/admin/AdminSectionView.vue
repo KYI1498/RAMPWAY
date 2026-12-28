@@ -15,6 +15,7 @@ import { useAdminReservations } from './adminReservations'
 const props = defineProps({
   section: { type: String, required: true },
   siteAdmin: { type: Boolean, default: false },
+  fieldAdmin: { type: Boolean, default: false },
 })
 const route = useRoute()
 const router = useRouter()
@@ -88,7 +89,7 @@ async function loadSection(requestedPage = 0) {
         await reservations.loadReservations(requestedPage, {
           ...(status.value ? { status: reservationStatus[status.value] ?? status.value } : {}),
           ...(appliedKeyword.value.trim() ? { keyword: appliedKeyword.value.trim() } : {}),
-        })
+        }, props.fieldAdmin)
       }
       apiError.value = reservations.error || (isRefunds.value ? reservations.refundError : '')
     }
@@ -119,8 +120,8 @@ const page = computed(() => {
   return definition
 })
 const bookingTabs = computed(() => [
-  { label: '전체 예약', value: '' },
-  ...(!props.siteAdmin ? [
+  { label: props.fieldAdmin ? '담당 기항지 예약' : '전체 예약', value: '' },
+  ...(!props.siteAdmin && !props.fieldAdmin ? [
     { label: '취소 요청', value: 'cancellations' },
     { label: '환불 관리', value: 'refunds' },
   ] : []),
@@ -282,7 +283,7 @@ watch([() => selected.value?.id, isRefunds], async ([id, refunds], _, onCleanup)
   let active = true
   onCleanup(() => { active = false })
   try {
-    const detail = await adminRequest('get', '/reservations/' + id)
+    const detail = await adminRequest('get', (props.fieldAdmin ? '/field-reservations/' : '/reservations/') + id)
     if (active) reservationDetail.value = detail
   } catch (e) { if (active) feedback.value = adminError(e) }
 }, { immediate: true })
@@ -426,6 +427,12 @@ async function savePost() {
 function chooseAttachment(event) {
   attachmentFile.value = event.target.files[0] ?? null
   attachmentError.value = ''
+  // 첨부 서비스와 동일하게 파일 한 건의 크기를 확인한다.
+  if (attachmentFile.value && (attachmentFile.value.size < 1 || attachmentFile.value.size > 1048576)) {
+    attachmentFile.value = null
+    event.target.value = ''
+    attachmentError.value = '첨부파일은 비어 있지 않은 1 MiB 이하의 파일이어야 합니다.'
+  }
 }
 async function downloadAttachment(row) {
   try {
@@ -505,7 +512,7 @@ watch(() => route.query.item, (id) => {
 </script>
 
 <template>
-  <div class="admin-section-page">
+  <div class="admin-section-page" :class="{ 'site-resource-section': siteAdmin && section === 'resources' }">
     <nav v-if="tabs.length" class="admin-booking-tabs admin-section-tabs" :aria-label="page.title">
       <RouterLink
         v-for="item in tabs"
@@ -705,7 +712,7 @@ watch(() => route.query.item, (id) => {
             @click="openMemberStatus(selected)">
             {{ selected.status === '정지' ? '정지 해제' : '회원 정지' }}
           </button>
-          <button v-if="section === 'reservations' && !siteAdmin && selected.status === '취소 요청'"
+          <button v-if="section === 'reservations' && !siteAdmin && !fieldAdmin && selected.status === '취소 요청'"
             class="admin-action" type="button" @click="approveCancellation(selected)">
             취소 승인
           </button>
@@ -740,6 +747,7 @@ watch(() => route.query.item, (id) => {
         <label v-if="section === 'resources'">
           {{ postDraft.attachment ? '첨부파일 교체' : '첨부파일' }}
           <input type="file" :disabled="savingPost" @change="chooseAttachment" />
+          <small>파일 한 건당 최대 1 MiB(1,048,576바이트)까지 첨부할 수 있습니다. 파일명은 255자 이하로 입력해 주세요.</small>
           <small v-if="postDraft.attachment && !attachmentFile">현재 첨부파일 · {{ postDraft.attachment }}</small>
         </label>
         <label v-if="section === 'notices'" class="admin-pin-check">
@@ -782,3 +790,41 @@ watch(() => route.query.item, (id) => {
     </dialog>
   </div>
 </template>
+
+<style scoped>
+/* 자료실 목록의 제목은 왼쪽에 두고 관리 버튼은 한 줄로 배치한다. */
+.site-resource-section .admin-table-scroll table {
+  min-width: 650px;
+  table-layout: auto;
+}
+.site-resource-section .admin-table-scroll :is(th, td) {
+  padding: 12px 10px;
+  text-align: center;
+}
+.site-resource-section .admin-table-scroll :is(th, td)[data-column='title'] {
+  text-align: left;
+  width: auto;
+  min-width: 150px;
+}
+.site-resource-section .admin-table-scroll .admin-row-button { text-align: left; }
+.site-resource-section .admin-table-scroll th[data-column='actions'] { width: 1%; }
+.site-resource-section .admin-table-scroll .admin-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+.site-resource-section .admin-table-scroll .admin-outline {
+  padding: 5px 9px;
+  min-height: 34px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.site-resource-section .admin-answer small {
+  display: block;
+  line-height: 1.5;
+  color: rgb(var(--v-theme-muted));
+}
+@media (max-width: 1300px) {
+  .site-resource-section .admin-with-detail { grid-template-columns: minmax(0, 1fr); }
+}
+</style>

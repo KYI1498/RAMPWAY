@@ -22,3 +22,18 @@
 .board-voyage :deep(.is-current .timeline-dot), .board-voyage :deep(.is-done .timeline-dot) { background: #7db8ff; }
 .board-voyage :deep(.timeline-ship) { color: #fff; }
 @media (max-width: 700px) { .vessel-display { padding: 16px; } .board-times { grid-template-columns: 1fr; } }
+
+/* 태블릿과 휴대폰에서 선박 정보 카드와 시계를 읽기 쉽게 정렬한다. */
+@media (max-width: 900px) {
+  .vessel-display { padding: 20px; gap: 16px; }
+  .board-times { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .board-voyage, .board-calls { padding: 16px; min-width: 0; }
+}
+@media (max-width: 480px) {
+  .vessel-display { padding: 12px; }
+  .board-header { gap: 8px; }
+  .board-header img { width: 90px; padding: 4px; }
+  .board-header h1 { font-size: 20px; }
+  .board-header time { font-size: 24px; }
+  .board-times { grid-template-columns: minmax(0, 1fr); }
+}

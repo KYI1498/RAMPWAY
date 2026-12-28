@@ -1,4 +1,4 @@
-import { DEMO_VEHICLE_MODEL_KEYS } from '../src/views/admin/vehicleDbCatalog.js'
+import { DEMO_VEHICLE_MODEL_KEYS } from './fixtures/vehicleDbCatalog.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {

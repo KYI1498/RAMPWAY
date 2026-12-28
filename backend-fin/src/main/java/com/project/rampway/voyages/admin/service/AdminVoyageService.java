@@ -28,7 +28,8 @@ public class AdminVoyageService {
                     "voyageNumber",
                     "operationDate",
                     "scheduledDepartureAt",
-                    "scheduledArrivalAt");
+                    "scheduledArrivalAt",
+                    "onlineBookingClosesAt");
     private final VoyageRepository repository;
     private final JpaJson json;
     private final tools.jackson.databind.ObjectMapper mapper;
@@ -84,6 +85,8 @@ public class AdminVoyageService {
                         ? Voyage.createForAdmin()
                         : repository.findByIdForUpdate(id).orElseThrow(this::missing);
         Long previousVessel = entity.getVesselId();
+        var previousDeparture = entity.getScheduledDepartureAt();
+        var previousDeadline = entity.getOnlineBookingClosesAt();
         if (id != null && !"SCHEDULED".equals(entity.getStatus())) {
             throw new AdminRequestException(
                     HttpStatus.CONFLICT, "VOYAGE_ALREADY_STARTED", "시작한 운항 일정은 변경할 수 없습니다.");
@@ -112,6 +115,24 @@ public class AdminVoyageService {
                     input.get("scheduledArrivalAt").isNull()
                             ? null
                             : java.time.Instant.parse(input.get("scheduledArrivalAt").asString()));
+        // 관리자 지정 마감은 유지하고, null이면 출항 전날 한국 시간 23:59로 계산한다.
+        // 기존 기본값인 항차만 출항 시각 변경에 맞춰 이동한다.
+        if (input.has("onlineBookingClosesAt")) {
+            entity.setOnlineBookingClosesAt(input.get("onlineBookingClosesAt").isNull() ? null
+                    : java.time.Instant.parse(input.get("onlineBookingClosesAt").asString()));
+        } else if (previousDeparture != null && previousDeadline != null
+                && !java.util.Objects.equals(previousDeparture, entity.getScheduledDepartureAt())
+                && (previousDeadline.equals(com.project.rampway.voyages.entity.Voyage.defaultOnlineBookingDeadline(previousDeparture))
+                    || previousDeadline.equals(previousDeparture.minus(java.time.Duration.ofHours(1))))
+                && entity.getScheduledDepartureAt() != null) {
+            entity.setOnlineBookingClosesAt(com.project.rampway.voyages.entity.Voyage
+                    .defaultOnlineBookingDeadline(entity.getScheduledDepartureAt()));
+        }
+        if (entity.getOnlineBookingClosesAt() == null) entity.setOnlineBookingClosesAt(entity.onlineBookingDeadline());
+        if (entity.getScheduledDepartureAt() != null && entity.getOnlineBookingClosesAt() != null
+                && entity.getOnlineBookingClosesAt().isAfter(entity.getScheduledDepartureAt())) {
+            throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_VOYAGE_POLICY", "온라인 예약 마감은 출항 시각 이하여야 합니다.");
+        }
         boolean vesselChanged = !java.util.Objects.equals(previousVessel, entity.getVesselId());
         if (id != null && vesselChanged && reservations.existsByVoyageId(id)) {
             throw new AdminRequestException(HttpStatus.CONFLICT, "VOYAGE_HAS_RESERVATIONS",
@@ -129,12 +150,19 @@ public class AdminVoyageService {
                 throw new AdminRequestException(HttpStatus.CONFLICT, "CAPACITY_POLICY_UNAVAILABLE",
                         "활성 갑판의 실질 적재 가능 면적을 확인해 주세요.");
             }
+            // 항차 생성 시 갑판별 차량 중량 예산도 고정해 이후 예약에 같은 기준을 적용한다.
+            if (active.stream().anyMatch(deck ->
+                    com.project.rampway.reservations.service.VesselLoadPolicyResolver.deckVehicleLimit(deck) == null)) {
+                throw new AdminRequestException(HttpStatus.CONFLICT, "CAPACITY_POLICY_UNAVAILABLE",
+                        "활성 갑판의 차량 중량 예산을 확인해 주세요.");
+            }
             var policy = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
             var areas = policy.putArray("decks");
             active.stream().sorted(java.util.Comparator.comparing(
                     com.project.rampway.vessels.entity.VesselDeck::getId)).forEach(deck ->
                     areas.addObject().put("deckId", deck.getId())
-                            .put("usableVehicleAreaMm2", deck.getUsableVehicleAreaMm2()));
+                            .put("usableVehicleAreaMm2", deck.getUsableVehicleAreaMm2())
+                            .put("vehicleLimitKg", com.project.rampway.reservations.service.VesselLoadPolicyResolver.deckVehicleLimit(deck)));
             policy.put("whitelistPercent", 10);
             policy.put("islandResidentPercent", 20);
             policy.put("whitelistReservedWeightKg", 0);

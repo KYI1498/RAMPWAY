@@ -72,13 +72,16 @@ public class PlateReservationLookup {
         return jdbc.queryForList("""
             select distinct rv.id as "reservationVehicleId", r.reservation_number as "reservationNumber",
                    rv.vehicle_type as "vehicleType", v.id as "voyageId", v.voyage_number as "voyageNumber",
-                   v.operation_date as "operationDate", s.name as "vesselName"
+                   v.operation_date as "operationDate", s.name as "vesselName",
+                   r.booking_channel as "bookingChannel", r.status as "reservationStatus",
+                   bp.name as "boardingPortName", ap.name as "alightingPortName"
             from reservation_vehicles rv
             join reservations r on r.id = rv.reservation_id
             join voyages v on v.id = r.voyage_id
             join vessels s on s.id = v.vessel_id
             join voyage_stops b on b.id = r.boarding_stop_id
             join voyage_stops a on a.id = r.alighting_stop_id
+            join ports bp on bp.id = b.port_id join ports ap on ap.id = a.port_id
             where upper(regexp_replace(rv.plate_number, '[[:space:]-]', '', 'g')) = :plate
               and r.status in ('CONFIRMED','PARTIALLY_CANCELLED')
               and rv.status not in ('CANCELLED','NO_SHOW')
