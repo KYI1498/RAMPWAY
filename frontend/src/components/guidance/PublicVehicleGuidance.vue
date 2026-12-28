@@ -1,8 +1,7 @@
 <script setup>
 // 1. 화면 구성 요소 · PublicVehicleGuidance
-import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { http } from '../../services/http'
+import { usePublicVehicleGuidance } from '../../composables/usePublicVehicleGuidance'
 
 const props = defineProps({
   stopId: { type: [Number, String], required: true },
@@ -11,38 +10,11 @@ const props = defineProps({
 })
 const emit = defineEmits(['boarding-update'])
 const { t } = useI18n()
-const data = ref(null)
-const failed = ref(false)
-const entryPhase = computed(() => ['CALLED', 'REMINDER_1', 'REMINDER_2', 'REMINDER_3'].includes(data.value?.phase))
-watch(() => [props.stopId, props.kind], ([stop, kind], _, cleanup) => {
-  const controller = new AbortController()
-  let timer
-  cleanup(() => {
-    controller.abort()
-    clearTimeout(timer)
-    if (kind === 'boarding') emit('boarding-update', { stop, phase: 'UNAVAILABLE' })
-  })
-  data.value = null
-  failed.value = false
-  async function refresh() {
-    try {
-      const path = kind === 'boarding' ? 'boarding-call' : 'alighting-plan'
-      const response = await http.get(`/guidance/voyage-stops/${encodeURIComponent(stop)}/${path}`,
-        { signal: controller.signal })
-      if (controller.signal.aborted) return
-      data.value = response.data
-      failed.value = false
-      if (kind === 'boarding') emit('boarding-update', { stop, ...response.data })
-    } catch {
-      if (controller.signal.aborted) return
-      data.value = null
-      failed.value = true
-      if (kind === 'boarding') emit('boarding-update', { stop, phase: 'UNAVAILABLE' })
-    }
-    if (!controller.signal.aborted) timer = setTimeout(refresh, 5000)
-  }
-  if (stop) void refresh()
-}, { immediate: true })
+const { data, failed, entryPhase } = usePublicVehicleGuidance(
+  () => props.stopId,
+  () => props.kind,
+  (update) => emit('boarding-update', update),
+)
 </script>
 
 <template>

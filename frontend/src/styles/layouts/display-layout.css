@@ -197,3 +197,17 @@
     flex-wrap: wrap;
   }
 }
+
+/* 좁은 전광판은 날짜와 시계를 별도 줄에 배치한다. */
+@media (max-width: 480px) {
+  .display-header { flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
+  .display-brand { flex-direction: row; align-items: center; gap: 10px; min-width: 0; }
+  .display-logo { width: 84px; height: 36px; }
+  .display-title { font-size: 18px; overflow-wrap: anywhere; }
+  .display-clock { flex-direction: row; align-items: baseline; gap: 8px; }
+  .display-time { font-size: 24px; }
+  .display-content { padding: 16px 12px; }
+  .display-footer { padding: 12px; }
+  .display-actions { gap: 8px; }
+  .display-button { min-height: 44px; padding: 8px 12px; }
+}

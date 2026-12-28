@@ -1,10 +1,12 @@
 // 1. 서버 요청 및 응답 · bookingPayment
+// 흐름: 서버 결제 주문 생성 → 같은 탭의 토스 테스트/실결제 인증 → 성공 복귀 → 서버 승인.
+// 회원 세션 갱신은 refreshCheckoutToken에서 처리하며 비회원 MANAGE 토큰과 혼용하지 않는다.
+// 토스 인증 성공과 결제 승인은 다르다. 최종 PAID 판단·금액 검증은 기존 백엔드가 담당한다.
 import { http } from './http'
 
 const clientKey = import.meta.env.VITE_TOSS_PAYMENTS_CLIENT_KEY
 const storageKey = 'rampway-booking-checkout'
 let sdkPromise
-let stopCheckoutReturnListener
 
 export class CheckoutError extends Error {
   constructor(status) {
@@ -45,7 +47,9 @@ export async function startAdditionalPayment(change, token) {
 }
 
 // 새 페이지로 돌아오는 결제 인증을 위해 현재 결제에 필요한 정보만 같은 탭에 잠시 보관한다.
-export function saveCheckout(reservation, order, token) {
+export function saveCheckout(reservation, order, token, authMode = 'member') {
+  // 신규 예약·내역에서 결제 재개·예약 변경 추가 결제의 공통 저장소다.
+  // 비회원 호출자는 반드시 authMode='guest'를 전달해야 로그인 토큰 갱신을 시도하지 않는다.
   const previous = readCheckout()
   const context = {
     id: previous?.orderId === order.orderId ? previous.id : crypto.randomUUID(),
@@ -59,10 +63,21 @@ export function saveCheckout(reservation, order, token) {
     orderName: order.orderName,
     amount: order.amount,
     token,
+    // 복귀 후 사용할 인증을 구분한다. member는 최신 로그인 토큰, guest는 예약 MANAGE 토큰이다.
+    authMode,
     expiresAt: Date.now() + 30 * 60 * 1000,
   }
   sessionStorage.setItem(storageKey, JSON.stringify(context))
   return context
+}
+
+// 토스에서 돌아오면 앱 초기화의 restoreSession이 회원 세션을 회전시켜 저장된 이전 토큰이 무효가 된다.
+// 회원은 갱신된 토큰을 승인·재시도에 사용한다. 비회원은 해당 예약의 MANAGE 토큰을 그대로 유지한다.
+export async function refreshCheckoutToken(context, auth) {
+  if (context.authMode === 'guest') return
+  context.token = await auth.ensureMemberAccessToken()
+  // 승인 재시도에도 갱신된 토큰을 사용한다. 다른 결제 컨텍스트를 덮어쓰지는 않는다.
+  if (readCheckout(context.id)) sessionStorage.setItem(storageKey, JSON.stringify(context))
 }
 
 export function readCheckout(id) {
@@ -127,70 +142,31 @@ function loadTossPayments() {
   return sdkPromise
 }
 
-// 토스 iframe 결제는 PC에서만 사용하고 모바일은 앱 인증을 위해 현재 페이지로 이동한다.
-function checkoutWindowTarget() {
-  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  return mobile ? 'self' : 'iframe'
-}
-
-// iframe의 복귀 페이지가 보낸 결과를 확인한 뒤 기존 승인 화면으로 이동한다.
-function listenForCheckoutReturn(context, returnUrl) {
-  stopCheckoutReturnListener?.()
-  const expected = ['success', 'fail'].map(outcome => new URL(returnUrl(outcome, context.id)))
-  const stop = () => {
-    window.removeEventListener('message', receive)
-    if (stopCheckoutReturnListener === stop) stopCheckoutReturnListener = undefined
-  }
-  function receive(event) {
-    if (event.origin !== window.location.origin || event.data?.type !== 'rampway-checkout-return'
-        || event.data.checkout !== context.id || typeof event.data.href !== 'string') return
-    let destination
-    try { destination = new URL(event.data.href) } catch { return }
-    if (!expected.some(url => url.origin === destination.origin && url.pathname === destination.pathname)
-        || destination.searchParams.get('checkout') !== context.id) return
-    stop()
-    window.location.assign(destination.href)
-  }
-  window.addEventListener('message', receive)
-  stopCheckoutReturnListener = stop
-  return stop
-}
-
 // 점포의 공개 키와 서버가 발급한 주문 정보만 사용해 카드 결제창을 연다.
 export async function openTossCheckout(context, returnUrl) {
   requireCheckoutConfig()
   if ((context.reservationExpiresAt || context.purpose !== 'ADDITIONAL')
       && !(Date.parse(context.reservationExpiresAt) > Date.now())) throw new CheckoutError('paymentExpired')
   const TossPayments = await loadTossPayments()
-  const windowTarget = checkoutWindowTarget()
-  const stopListening = windowTarget === 'iframe' ? listenForCheckoutReturn(context, returnUrl) : () => {}
+  // PC도 현재 탭으로 복귀시켜 iframe과 부모 창 사이의 메시지 전달 단계를 없앤다.
+  // 성공 URL의 결과 화면이 인증을 정리한 뒤 기존 백엔드 승인 API를 호출한다.
+  const windowTarget = 'self'
   if (/^(test|live)_gck_/.test(clientKey)) {
     const widgets = TossPayments(clientKey).widgets({ customerKey: context.id })
     await widgets.setAmount({ currency: 'KRW', value: context.amount })
-    try {
-      await openWidgetCheckout(widgets, context, returnUrl, windowTarget)
-    } catch (error) {
-      stopListening()
-      throw error
-    }
+    await openWidgetCheckout(widgets, context, returnUrl, windowTarget)
     return
   }
   const payment = TossPayments(clientKey).payment({ customerKey: context.id })
-  try {
-    await payment.requestPayment({
-      method: 'CARD',
-      amount: { currency: 'KRW', value: context.amount },
-      orderId: context.orderId,
-      orderName: context.orderName,
-      successUrl: returnUrl('success', context.id),
-      failUrl: returnUrl('fail', context.id),
-      windowTarget,
-    })
-  } catch (error) {
-    stopListening()
-    throw error
-  }
+  await payment.requestPayment({
+    method: 'CARD',
+    amount: { currency: 'KRW', value: context.amount },
+    orderId: context.orderId,
+    orderName: context.orderName,
+    successUrl: returnUrl('success', context.id),
+    failUrl: returnUrl('fail', context.id),
+    windowTarget,
+  })
 }
 
 // 위젯 키는 결제 수단과 약관을 렌더링한 뒤 사용자가 결제를 요청합니다.

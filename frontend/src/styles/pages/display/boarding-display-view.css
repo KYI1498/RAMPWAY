@@ -25,3 +25,17 @@
   background: #243449;
   border-color: #ffbf45;
 }
+
+/* 휴대폰에서는 전광판 제목과 조작 버튼이 화면 밖으로 밀리지 않게 한다. */
+@media (max-width: 700px) {
+  .boarding-display {
+    padding: 16px;
+    gap: 16px;
+    justify-content: flex-start;
+  }
+  .boarding-display-header { gap: 10px; }
+  .boarding-display-header img { width: 100px; }
+  .boarding-display-header h1 { font-size: clamp(20px, 5vw, 28px); }
+  .boarding-display-actions { justify-content: flex-start; gap: 8px; }
+  .boarding-display-actions :is(a, button) { min-height: 44px; padding: 8px 12px; }
+}
