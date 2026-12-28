@@ -25,8 +25,9 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-// 일반 예약 DTO의 차량 목록 상한과 동일하다.
-const bookingVehicleLimit = 1
+// 종전 화면의 1대 제한을 백엔드 예약 DTO/일괄 판정 계약의 10대와 맞춘다(무제한 아님).
+// 2대 이상은 booking.js의 batch 판정으로 연결한다. 공간·중량 및 차량별 운전자 검사는 유지한다.
+const bookingVehicleLimit = 10
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' }).format()
 const portKeys = DESTINATIONS.map(({ key }) => key)
 const portCodeKeys = {
@@ -607,6 +608,8 @@ async function reviewBooking() {
         voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId,
       })), vehicles.value.map(vehicle => ({
         vehicleModelId: vehicle.match.vehicleModelId, plateNumber: vehicle.plate,
+        // batch 판정과 최종 예약 입력이 같아야 한다. 운전자/할인 변경 시 다시 리뷰해야 한다.
+        driverPassengerIndex: vehicle.driver, rate: vehicle.rate,
       })), passengers.value.length, token, (key, state) => {
         if (activeReview === review) updateVerification(key, state)
       })

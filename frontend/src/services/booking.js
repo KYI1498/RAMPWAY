@@ -102,9 +102,47 @@ export async function requestPlacementPreview(leg, vehicleModelId, previewContex
   return preview.previewId
 }
 
+/**
+ * 다중 차량 예약 연결(2~10대). 기존 백엔드 BatchVehicleBookingService를 사용한다.
+ * vehicles에는 번호판·모델 ID·driverPassengerIndex·rate를 최종 예약과 동일하게 전달한다.
+ * 운전자 인덱스는 승객 배열의 0부터 시작하며 차량별로 달라야 한다(5대면 최소 여객 5명).
+ * 서버가 중복 번호판/운전자, 소유권, 중량, 공간 정책, 전체 배치를 검증한다.
+ * 반환 previewId는 이 전체 입력에 묶인 일회용 판정이며 예약 확정이나 결제 완료가 아니다.
+ * 번호판 조회 승인 설정과 차량 마스터 등록은 별개이므로 이 함수에서 DB 차량을 생성하지 않는다.
+ */
+async function requestBatchPlacement(leg, vehicles, passengers, accessToken) {
+  let preview
+  try {
+    const { data } = await http.post('/reservations/placement-preview/batch', {
+      leg: { voyageId: leg.voyageId, boardingStopId: leg.boardingStopId, alightingStopId: leg.alightingStopId },
+      passengers, vehicles,
+    }, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}, timeout: 180000 })
+    preview = data
+  } catch (error) {
+    // 통신·서버 장애와 입력/정책 거절을 구분한다. 실패한 판정으로 예약을 강행하지 않는다.
+    if (!error.response || error.response.status >= 500) throw new BookingSubmissionError('previewUnavailable')
+    throw error
+  }
+  if (preview?.available !== true) throw new BookingSubmissionError('placementUnavailable')
+  if (typeof preview.previewId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(preview.previewId))
+    throw new BookingSubmissionError('previewUnavailable')
+  return preview.previewId
+}
+
 // 결제 확인 화면으로 이동하기 전에 각 항차의 차량 배치 가능 여부를 확인한다.
 export async function checkBookingPlacement(legs, vehicles, passengers, accessToken, onProgress = () => {}) {
+  // 여객 전용(0대)은 기존처럼 배치 검사를 생략하고, 1대는 아래 단일 판정 경로를 유지한다.
   if (!vehicles.length) return []
+  if (vehicles.length > 1) {
+    onProgress('capacity', 'active')
+    // 왕복이면 각 편의 판정을 따로 받는다. 한 편이라도 실패하면 다음 단계로 진행하지 않는다.
+    const previews = await Promise.all(legs.map(async leg => ({
+      ...leg, previewId: await requestBatchPlacement(leg, vehicles, passengers, accessToken),
+    })))
+    // 서버 일괄 API가 전체 차량의 수용량·공간 정책·배치를 함께 검증한다.
+    for (const key of ['capacity', 'policy', 'preview']) onProgress(key, 'passed')
+    return previews
+  }
   const vehicle = vehicles[0]
   let capacityPassed = 0
   let previewPassed = 0
@@ -141,6 +179,11 @@ export async function checkBookingPlacement(legs, vehicles, passengers, accessTo
 async function prepareReservation(request, accessToken) {
   // 미리 확인한 판정은 서버가 예약 저장 시 잠금 상태에서 다시 검증한다.
   let previewId = request.previewId
+  if (request.vehicles.length > 1 && !previewId) {
+    // 리뷰 단계의 판정이 없거나 만료되어 제거됐으면 전체 차량을 다시 판정한다.
+    // 첫 차량만으로 만든 단일 previewId를 다중 차량 예약에 대신 사용할 수 없다.
+    previewId = await requestBatchPlacement(request.leg, request.vehicles, request.passengers.length, accessToken)
+  }
   if (request.vehicles.length && !previewId) {
     const { vehicleModelId, plateNumber, savedVehicleId } = request.vehicles[0]
     const { data: capacity } = await http.post('/reservations/availability', {
@@ -156,6 +199,7 @@ async function prepareReservation(request, accessToken) {
     previewId = await requestPlacementPreview(request.leg, vehicleModelId, capacity.previewContext, { token: accessToken, passengers: request.passengers.length, plateNumber, savedVehicleId })
   }
 
+  // 최종 저장 시 서버가 판정의 입력 일치·유효기간·재사용 여부를 다시 검사한다.
   return previewId ? { ...request, previewId } : request
 }
 
