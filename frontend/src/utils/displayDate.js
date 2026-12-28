@@ -1,3 +1,4 @@
+// 1. 공통 도우미 · displayDate
 export function formatDisplayDate(value, locale, options = {}) {
   const date = new Date(value ?? '')
   if (Number.isNaN(date.getTime())) return ''

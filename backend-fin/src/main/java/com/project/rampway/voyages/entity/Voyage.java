@@ -26,10 +26,6 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Setter
 @EntityListeners(AuditingEntityListener.class)
 public class Voyage {
-    public boolean isAdminTestVoyage() {
-        return voyageNumber != null && voyageNumber.startsWith("TEST-V74-DAILY-");
-    }
-
     // id 컬럼에 매핑한다.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -61,11 +57,17 @@ public class Voyage {
     @Column(name = "online_booking_closes_at")
     private Instant onlineBookingClosesAt;
 
-    // 명시된 마감을 유지하고 미설정 항차는 출항 1시간 전까지 접수한다.
+    // 명시된 마감을 유지하고 미설정 항차는 출항 전날 한국 시간 23:59에 마감한다.
     public Instant onlineBookingDeadline() {
         if (onlineBookingClosesAt != null) return onlineBookingClosesAt;
-        if (scheduledDepartureAt == null) return null;
-        return scheduledDepartureAt.minus(java.time.Duration.ofHours(1));
+        return defaultOnlineBookingDeadline(scheduledDepartureAt);
+    }
+
+    public static Instant defaultOnlineBookingDeadline(Instant departure) {
+        if (departure == null) return null;
+        var zone = java.time.ZoneId.of("Asia/Seoul");
+        return departure.atZone(zone).toLocalDate().minusDays(1)
+                .atTime(23, 59).atZone(zone).toInstant();
     }
 
     // scheduled_arrival_at 컬럼에 매핑한다.

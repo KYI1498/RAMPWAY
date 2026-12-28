@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · HomeView
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -124,6 +125,10 @@ const buttonText = useButtonText()
       </RouterLink>
     </section>
 
+    <section class="shell home-live-section">
+      <HomeVoyageBoard />
+    </section>
+
     <section id="islands" class="island-section">
       <div class="shell">
         <header class="section-heading">
@@ -178,34 +183,9 @@ const buttonText = useButtonText()
             </li>
           </ul>
         </article>
-        <HomeVoyageBoard />
       </div>
     </section>
   </div>
 </template>
 
-<style scoped>
-.island-photo-frame {
-  display: block;
-  overflow: hidden;
-  border-radius: var(--radius);
-}
-
-.island-photo-slot {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  background: rgb(var(--v-theme-background));
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .island-photo-slot {
-    transition: transform 180ms ease-out;
-  }
-
-  .island-card-link:hover .island-photo-slot {
-    transform: scale(1.03);
-  }
-}
-</style>
+<style scoped src="../../styles/pages/public/home-view.css"></style>

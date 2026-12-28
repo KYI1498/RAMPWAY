@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · AdminLiveDashboard
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -98,6 +99,7 @@ async function showOccupancy(row, requestedPage = 0) {
     if (!current.signal.aborted) detailError.value = e.response?.data?.detail ?? '승선 현황을 조회하지 못했습니다.'
   } finally { if (!current.signal.aborted) detailLoading.value = false }
 }
+// 2. 페이지 변경
 function changePage(target) { page.value = target; selectedVoyage.value = null; detailController?.abort(); void load() }
 onMounted(() => { void load(); timer = setInterval(() => { if (!loading.value) void load() }, 30000) })
 onBeforeUnmount(() => { controller?.abort(); detailController?.abort(); clearInterval(timer) })

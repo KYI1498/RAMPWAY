@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · adminData
 import { http, apiErrorMessage } from './http'
 import { useAdminAuthStore } from '../stores/adminAuth'
 

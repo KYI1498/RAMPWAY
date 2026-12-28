@@ -34,6 +34,7 @@ public class VehicleService {
     private final VehicleModelRepository vehicleModelRepository;
     private final MemberRepository memberRepository;
     private final Map<String, Long> approvedBookingModels;
+    private final com.project.rampway.voyages.service.CustomerVoyageVisibility visibility;
 
     // 차량, 차량 모델, 회원 저장소를 생성자로 주입받음
     public VehicleService(
@@ -41,12 +42,14 @@ public class VehicleService {
             VehicleModelRepository vehicleModelRepository,
             MemberRepository memberRepository,
             BookingVehicleLookupProperties lookupProperties,
-            com.project.rampway.members.admin.service.AdminScopeService bookingScopes
+            com.project.rampway.members.admin.service.AdminScopeService bookingScopes,
+            com.project.rampway.voyages.service.CustomerVoyageVisibility visibility
     ) {
         this.bookingScopes = bookingScopes;
         this.vehicleRepository = vehicleRepository;
         this.vehicleModelRepository = vehicleModelRepository;
         this.memberRepository = memberRepository;
+        this.visibility = visibility;
         // 승인 목록을 등록 차량과 같은 기준으로 정규화해서 조회 시 동일한 번호판으로 비교한다.
         this.approvedBookingModels = lookupProperties.approvedVehicles().stream()
                 .collect(Collectors.toUnmodifiableMap(vehicle -> normalizePlate(vehicle.plateNumber()),
@@ -67,7 +70,7 @@ public class VehicleService {
         return vehicleModelRepository.findById(modelId).orElseThrow(VehicleService::invalidInput);
     }
 
-    // 회원은 본인 등록 차량을 먼저 조회하고, 회원과 인증된 비회원은 승인 목록을 사용할 수 있다.
+    // 본인 차량, 기관 공용 화이트리스트, 별도 승인 목록 순으로 모델을 조회한다.
     public VehicleDtos.LookupResult lookupForBooking(SessionPrincipal actor, VehicleDtos.Lookup request) {
         String plate = normalizePlate(request.plateNumber());
         boolean member = actor != null && actor.role() == Role.USER && actor.memberId() != null;
@@ -85,7 +88,14 @@ public class VehicleService {
             }
         }
 
-        // 비회원과 승인 목록 조회에서는 다른 회원 차량이나 내부 번호판 인식 기록을 검색하지 않는다.
+        // 기관 공용 차량만 공개하며 다른 회원의 등록 차량은 검색하지 않는다.
+        var whitelistModels = vehicleRepository.findPublicWhitelistModelIds(plate);
+        if (whitelistModels.size() > 1) return VehicleDtos.LookupResult.unmatched();
+        if (whitelistModels.size() == 1) {
+            return vehicleModelRepository.findById(whitelistModels.getFirst()).filter(this::hasFareClass)
+                    .map(this::toLookupResult).orElseGet(VehicleDtos.LookupResult::unmatched);
+        }
+        // 별도 승인 목록도 기존 계약을 위해 유지한다. 공간 자격은 예약 시 다시 검증한다.
         Long approvedModelId = approvedBookingModels.get(plate);
         if (approvedModelId == null) {
             return VehicleDtos.LookupResult.unmatched();

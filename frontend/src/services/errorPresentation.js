@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · errorPresentation
 import { shallowRef } from 'vue'
 
 // 열린 팝업이 있을 때 같은 요청의 반복 실패로 팝업이 쌓이지 않게 한다.

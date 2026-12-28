@@ -1,3 +1,4 @@
+// 1. 화면 · operationalRamp
 // Only the selected active stop may show its ramp open.
 export function isOperationalRampOpen(progress, selectedStopId) {
   if (!progress?.currentStop || selectedStopId == null) return false

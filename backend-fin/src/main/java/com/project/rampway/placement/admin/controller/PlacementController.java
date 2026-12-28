@@ -2,8 +2,10 @@ package com.project.rampway.placement.admin.controller;
 
 import com.project.rampway.common.dto.AdminPage;
 import com.project.rampway.placement.admin.dto.PlacementJobResponse;
+import com.project.rampway.placement.admin.dto.PlacementGenerationProgress;
 import com.project.rampway.placement.admin.dto.UnplacedVehicleResponse;
 import com.project.rampway.placement.admin.service.PlacementService;
+import com.project.rampway.placement.admin.service.PlacementJobService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -29,9 +31,11 @@ import java.util.List;
 @RestController
 public class PlacementController {
     private final PlacementService placement;
+    private final PlacementJobService jobs;
 
-    public PlacementController(PlacementService placement) {
+    public PlacementController(PlacementService placement, PlacementJobService jobs) {
         this.placement = placement;
+        this.jobs = jobs;
     }
 
     // 담당 선박의 제원·활성 갑판·예약 차량을 배치 입력으로 조회한다.
@@ -178,6 +182,40 @@ public class PlacementController {
     public ResponseEntity<PlacementJobResponse> job(
             @PathVariable @Positive long id, Principal actor) {
         return ResponseEntity.ok(placement.jobStatus(actorId(actor), id));
+    }
+
+    // 3D 화면에서 입력 스냅샷 전체 없이 작업 상태와 차량 수를 조회한다.
+    @GetMapping("/api/placement-jobs/{id}/progress")
+    public ResponseEntity<PlacementGenerationProgress> generationProgress(
+            @PathVariable @Positive long id, Principal actor) {
+        return ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(PlacementGenerationProgress.from(placement.jobStatus(actorId(actor), id), jobs.failureDetails(id)));
+    }
+
+    @GetMapping("/api/voyage-stops/{id}/placement-generation")
+    public ResponseEntity<PlacementGenerationProgress> activeGeneration(
+            @PathVariable @Positive long id, Principal actor) {
+        var progress = placement.activeGeneration(actorId(actor), id);
+        return progress.map(value -> ResponseEntity.ok()
+                        .cacheControl(org.springframework.http.CacheControl.noStore()).body(value))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PostMapping("/api/voyage-stops/{id}/placement-generation")
+    public ResponseEntity<PlacementGenerationProgress> startGeneration(
+            @PathVariable @Positive long id,
+            @RequestParam(defaultValue = "FINAL") PlacementService.Mode mode,
+            Principal actor) {
+        long actorId = actorId(actor);
+        if (mode == PlacementService.Mode.VIRTUAL) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Choose FINAL or REARRANGEMENT.");
+        }
+        var job = placement.enqueue(actorId, id, mode);
+        return ResponseEntity.accepted()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(PlacementGenerationProgress.from(placement.jobStatus(actorId, job.path("id").asLong())));
     }
 
     // 담당 범위의 AI 작업 결과와 추천 후보를 조회한다.

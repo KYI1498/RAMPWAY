@@ -1,8 +1,10 @@
+// 1. 서버 요청 및 응답 · adminPlateLogs
 import { useAdminAuthStore } from '../stores/adminAuth'
 import { http } from './http'
+import { requireAiApiBase } from './aiEndpoints'
 
 const headers = () => ({ Authorization: 'Bearer ' + useAdminAuthStore().adminAccessToken() })
-const cameraBase = () => (import.meta.env.VITE_AI_API_BASE_URL || 'http://localhost:8001').replace(/\/+$/, '')
+const cameraBase = () => requireAiApiBase()
 export const getIncheonRecognitionContext = () => http.get('/admin/plate-logs/incheon-context', { headers: headers() }).then(r => r.data)
 export const getIncheonRecognitionVoyages = (date, signal) => http.get('/admin/plate-logs/incheon-voyages', {
   headers: headers(), params: { date }, signal,

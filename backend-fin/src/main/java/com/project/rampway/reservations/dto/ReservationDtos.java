@@ -24,7 +24,7 @@ public final class ReservationDtos {
     // 프런트 예매 견적 바디의 trips, passengerTypes, vehicles 배열이다.
     public record QuoteRequest(@NotNull @Size(min = 1, max = 2) List<@NotNull @Valid QuoteTrip> trips,
                                @NotNull @Size(max = 100) List<@NotNull @Min(0) @Max(7) Integer> passengerTypes,
-                               @NotNull List<@NotNull @Valid QuoteVehicle> vehicles) {}
+                               @NotNull @Size(max = 10) List<@NotNull @Valid QuoteVehicle> vehicles) {}
 
     // UI 표시 정보와 운영 DB 식별자를 분리해 받아 서버에서 운항을 검증한다.
     public record QuoteTrip(@Size(max = 100) String id, String from, String to, LocalDate date, String departure,
@@ -63,11 +63,11 @@ public final class ReservationDtos {
     public record VehicleInput(@NotBlank @Size(max = 30) String plateNumber, @Positive Long vehicleModelId,
                                @Positive Long savedVehicleId, @NotNull @Min(0) Integer driverPassengerIndex,
                                @Min(0) @Max(3) Integer rate) {}
-    // vehicles=[]는 여객 전용, 차량 동반은 고정 대수 상한 없이 선박 잔여 용량 기준다. previewId는 해당 편의 차량 판정을 그대로 전달한다.
+    // vehicles=[]는 여객 전용, 차량 동반은 최대 10대다. previewId는 해당 편의 차량 판정을 그대로 전달한다.
     // 서버는 입력 금액을 받지 않고 최신 운임을 재계산한다. 예약 생성 성공과 결제 완료는 별도 단계다.
     public record Create(@NotNull @Valid LegSelection leg, @NotNull @Valid Booker booker,
                          @NotNull @Size(min = 1, max = 100) List<@NotNull @Valid PassengerInput> passengers,
-                         @NotNull List<@NotNull @Valid VehicleInput> vehicles,
+                         @NotNull @Size(max = 10) List<@NotNull @Valid VehicleInput> vehicles,
                          @Size(max = 128) @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]+")
                          String previewId) {}
 

@@ -17,8 +17,7 @@ import java.util.List;
 public final class OnsiteBooking {
     private OnsiteBooking() {}
 
-    // 현장·관리자 공통 접수 DTO다. 고정 차량 대수 상한 없이 선박 잔여 용량과 차량별 운전자로 제한한다.
-    // 온라인 마감 이후라도 승선 마감 전에는 관리자 접수 정책에 따라 별도 검사를 거친다.
+    // 현장 신규 예약도 예약 1건당 최대 10대다. 온라인 마감 이후라도 승선 마감 전에는 별도 현장 검사를 거친다.
     // expectedTotalAmount는 availability 응답 금액이며, 생성 시 금액이 바뀌면 재조회해야 한다.
     // 생성 시 expectedTotalAmount는 필수다. availability 조회에서는 생략할 수 있어 필드 자체는 nullable이다.
     // 온라인의 alightingStopId와 달리 관리자 접수는 disembarkingStopId를 사용한다.
@@ -30,7 +29,7 @@ public final class OnsiteBooking {
             @NotBlank @Size(max = 20) String bookerPhone,
             @NotBlank @Email @Size(max = 255) String bookerEmail,
             @NotEmpty @Size(max = 100) List<@NotNull @Valid PassengerInput> passengers,
-            @NotNull List<@NotNull @Valid VehicleInput> vehicles,
+            @NotNull @Size(max = 10) List<@NotNull @Valid VehicleInput> vehicles,
             @PositiveOrZero Long expectedTotalAmount) {}
 
     public record PassengerInput(

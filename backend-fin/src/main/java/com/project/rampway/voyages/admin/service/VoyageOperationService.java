@@ -30,6 +30,7 @@ public class VoyageOperationService {
     private final VesselDeckRepository decks;
     private final AdminScopeService scopes;
     private final VehicleEventRepository vehicleEvents;
+    private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
 
     public VoyageOperationService(
             VoyageRepository voyages,
@@ -39,7 +40,8 @@ public class VoyageOperationService {
             PassengerRepository passengers,
             VesselDeckRepository decks,
             AdminScopeService scopes,
-            VehicleEventRepository vehicleEvents) {
+            VehicleEventRepository vehicleEvents,
+            com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard) {
         this.voyages = voyages;
         this.stops = stops;
         this.reservations = reservations;
@@ -48,6 +50,7 @@ public class VoyageOperationService {
         this.decks = decks;
         this.scopes = scopes;
         this.vehicleEvents = vehicleEvents;
+        this.modeGuard = modeGuard;
     }
 
     public enum Action {
@@ -71,6 +74,7 @@ public class VoyageOperationService {
     public VoyageProgress transition(long actor, long id, long stopId, Action action) {
         var voyage = voyages.findByIdForUpdate(id).orElseThrow(this::missing);
         scopes.requireVessel(actor, voyage.getVesselId(), false);
+        modeGuard.requireOperational(actor, id);
         var itinerary = stops.findByVoyageIdOrderByStopOrder(id);
         if (itinerary.size() < 2) throw conflict();
         var target =

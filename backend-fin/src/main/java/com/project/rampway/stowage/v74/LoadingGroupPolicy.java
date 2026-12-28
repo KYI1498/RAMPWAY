@@ -8,7 +8,7 @@ public record LoadingGroupPolicy(int mediumLimit, int mixedHeavyLimit, int mixer
         if (mediumLimit < 0 || mixedHeavyLimit < 0 || mixerLimit < 0 || tankerLimit < 0)
             throw new IllegalArgumentException("Negative group limit");
     }
-    public static final LoadingGroupPolicy DEFAULT = new LoadingGroupPolicy(Integer.MAX_VALUE,Integer.MAX_VALUE,Integer.MAX_VALUE,Integer.MAX_VALUE);
+    public static final LoadingGroupPolicy DEFAULT = new LoadingGroupPolicy(12,2,4,3);
     public boolean allows(Collection<StowageEngine.Vehicle> vehicles) {
         var counts = new EnumMap<VehicleGroup,Integer>(VehicleGroup.class);
         for (var v : vehicles) counts.merge(VehicleGroup.of(v.type()),1,Integer::sum);

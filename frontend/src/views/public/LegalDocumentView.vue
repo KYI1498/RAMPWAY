@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · LegalDocumentView
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LegalDocumentContent from '../../components/legal/LegalDocumentContent.vue'

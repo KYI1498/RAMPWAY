@@ -1,3 +1,4 @@
+// 1. 승선 호출과 현장 처리 API 연결
 import { useAdminAuthStore } from '../stores/adminAuth'
 import { http } from './http'
 

@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · InquiriesView
 import { useButtonText } from '../../composables/useButtonText'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

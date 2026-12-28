@@ -1,3 +1,4 @@
+// 1. Vue 앱, 상태 저장소, 번역과 테마 초기화
 import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'

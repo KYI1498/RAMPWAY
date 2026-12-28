@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { Box3 } from 'three';
-import { DB_VEHICLE_CATALOG_SNAPSHOT } from '../src/views/admin/vehicleDbCatalog.js';
+import { DB_VEHICLE_CATALOG_SNAPSHOT } from './fixtures/vehicleDbCatalog.js';
 import { VEHICLE_MODEL_COUNT, VEHICLE_MODEL_LIST, normalizeVehicleSpec } from '../src/views/admin/vehicleModelDefinitions.js';
 import { createVehicleModel, getVehicleModelSize, disposeVehicleModel } from '../src/views/admin/vehicleFactory.js';
 import { createFerry, disposeFerry, FERRY_CONFIG, LOADING_AREA_M2 } from '../src/views/admin/vesselDeckModels.js';
 import { createEqualLoadingZones, calculatePreviewLoads, validatePreviewPlacement } from '../src/views/admin/vesselPlacement.js';
-import { previewVehicles, previewLoadZones } from '../src/views/admin/vesselLoadingPreviewData.js';
+import { previewVehicles, previewLoadZones } from './fixtures/vesselLoadingPreviewData.js';
 
 const near = (a, b, tolerance = 1e-6) => assert.ok(Math.abs(a - b) <= tolerance, `${a} != ${b}`);
 assert.equal(VEHICLE_MODEL_COUNT, 29);
@@ -74,4 +74,3 @@ near(rotatedLoads.reduce((sum, zone) => sum + zone.occupiedAreaMm2, 0), rotated.
 assert.ok(rotatedLoads.filter(zone => zone.occupiedVehicleIds.includes(rotated.id)).length > 1);
 
 console.log('PASS: 29 외형 생성, 13 DB 제원, 90% 표시 배율, 선수 길이, 균등 5구역, 면적 점유 보존, 9대 초기 배치 및 금지구역 검증');
-

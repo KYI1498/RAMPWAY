@@ -14,6 +14,7 @@ import com.project.rampway.security.JwtTokens;
 import com.project.rampway.security.Role;
 import com.project.rampway.security.SessionPrincipal;
 import com.project.rampway.voyages.dto.VoyageDtos;
+import com.project.rampway.voyages.service.CustomerVoyageVisibility;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -31,6 +32,7 @@ import org.springframework.stereotype.Service;
 // 확정된 항차 정책과 현재 점유량에서 고객이 사용할 수 있는 공간 유형을 산정한다.
 @Service
 public class ReservationSpacePolicy {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ReservationSpacePolicy.class);
     private static final String GENERAL = "GENERAL";
     private static final String RESIDENT = "ISLAND_RESIDENT";
     private static final String WHITELIST = "WHITELIST";
@@ -44,10 +46,12 @@ public class ReservationSpacePolicy {
     private final JwtTokens tokens;
     private final ObjectMapper json;
     private final ReservationLoadProperties loads;
+    private final CustomerVoyageVisibility visibility;
 
     public ReservationSpacePolicy(VoyageRepository voyages, VoyageSegmentRepository segments,
             VehicleModelRepository models, VehicleRepository registeredVehicles, MemberRepository members,
-            ReservationRepository reservations, JwtTokens tokens, ObjectMapper json, ReservationLoadProperties loads) {
+            ReservationRepository reservations, JwtTokens tokens, ObjectMapper json, ReservationLoadProperties loads,
+            CustomerVoyageVisibility visibility) {
         this.voyages = voyages;
         this.segments = segments;
         this.models = models;
@@ -57,6 +61,7 @@ public class ReservationSpacePolicy {
         this.tokens = tokens;
         this.json = json;
         this.loads = loads;
+        this.visibility = visibility;
     }
 
     // 배치 검증이나 왕복 견적 처리 중 마감 시각을 넘겼는지 저장 직전에 다시 확인한다.
@@ -128,7 +133,8 @@ public class ReservationSpacePolicy {
             }
         }
         // 항차 생성 시 확정된 정책 스냅샷을 사용한다. 호출자는 스냅샷 없는 차량 판정을 성공으로 간주하면 안 된다.
-        if (policy.snapshot() == null) return null;
+        // 차량 예약은 항차 공간 정책이 없으면 보호 구역 검사를 건너뛸 수 없다.
+        if (policy.snapshot() == null) throw unavailable();
         var configuration = json.readTree(policy.snapshot());
         long area = 0;
         for (var deck : configuration.path("decks")) {
@@ -151,7 +157,14 @@ public class ReservationSpacePolicy {
                     segment.remainingCombinedVehicleWeightKg().subtract(pendingWeight), segment.remainingTotalLoadKg().subtract(pendingWeight));
             final var capacitySegment = segment;
             var occupied = occupancy.get(i);
-            if (occupied.vehicles().stream().anyMatch(vehicle -> vehicle.pool() == null)) throw unavailable();
+            // 누락된 차량 ID만 제한적으로 기록해 운영자가 구역 배정 데이터를 찾을 수 있게 한다.
+            var missing = occupied.vehicles().stream().filter(vehicle -> vehicle.pool() == null).toList();
+            if (!missing.isEmpty()) {
+                log.warn("예약 공간 구역 누락: voyageId={}, segmentId={}, nullPoolCount={}, reservationVehicleIds={}",
+                        request.voyageId(), segment.segmentId(), missing.size(),
+                        missing.stream().map(VehicleInput::id).sorted().limit(5).toList());
+                throw unavailable();
+            }
             revisions.add(new SegmentRevision(segment.segmentId(), occupied.revision()));
             inputs.add(occupied.toString());
             final long usableArea = area;
@@ -242,6 +255,7 @@ public class ReservationSpacePolicy {
             plate = saved.get().getPlateNumber();
         }
         if (plate == null) return null;
+        // 활성 화이트리스트의 소유권, 유효기간 및 차량 제원을 확인한다.
         return registeredVehicles.findQualifiedWhitelistIds(request.vehicleModelId(), plate, date, memberId).stream()
                 .findFirst().map(Whitelist::new).orElse(null);
     }

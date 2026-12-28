@@ -6,7 +6,7 @@ import { watchPlacementScene } from '../src/views/admin/placementSceneLoader.js'
 const flush = async () => { await nextTick(); await new Promise(resolve => setImmediate(resolve)); await nextTick() }
 test('배치 조회는 진입과 명시적 새로고침 및 선택 변경 때만 실행한다', async () => {
   const state = Object.fromEntries(Object.entries({
-    isLoadingPage: true, signedIn: true, stopId: 1, selectedPlanId: 99, selectedPlanStopId: 1,
+    isLoadingPage: true, signedIn: true, stopId: 1, selectedPlanId: 99, selectedPlanStopId: 1, plansLoadedStopId: 1,
     reloadScene: 0, liveScene: null, livePlanDetail: null, loadedSceneStopId: null, loadingScene: false,
   }).map(([key, value]) => [key, ref(value)]))
   let count = 0, loader
@@ -34,7 +34,7 @@ test('배치 조회는 진입과 명시적 새로고침 및 선택 변경 때만
 
 test('저장 버전 반영은 장면을 재조회하지 않고 명시적 조회는 유지한다', async () => {
   const state = Object.fromEntries(Object.entries({
-    isLoadingPage: true, signedIn: true, stopId: 1, selectedPlanId: 99, selectedPlanStopId: 1,
+    isLoadingPage: true, signedIn: true, stopId: 1, selectedPlanId: 99, selectedPlanStopId: 1, plansLoadedStopId: 1,
     reloadScene: 0, liveScene: null, livePlanDetail: null, loadedSceneStopId: null, loadingScene: false,
   }).map(([key, value]) => [key, ref(value)]))
   let count = 0, loader
@@ -61,7 +61,7 @@ test('저장 버전 반영은 장면을 재조회하지 않고 명시적 조회�
 
 test('같은 기항지에서 배치안 버전 변경 시 장면을 비우지 않고 유지한다', async () => {
   const state = Object.fromEntries(Object.entries({
-    isLoadingPage: true, signedIn: true, stopId: 1, selectedPlanId: 99, selectedPlanStopId: 1,
+    isLoadingPage: true, signedIn: true, stopId: 1, selectedPlanId: 99, selectedPlanStopId: 1, plansLoadedStopId: 1,
     reloadScene: 0, liveScene: null, livePlanDetail: null, loadedSceneStopId: null, loadingScene: false,
   }).map(([key, value]) => [key, ref(value)]))
   let releaseNext

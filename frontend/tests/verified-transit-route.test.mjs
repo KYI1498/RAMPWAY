@@ -52,3 +52,16 @@ test('missing event, plan input changes, and coordinate contract failures stay d
   assert.equal(verifiedTransitRoute({ ...base, vehicleId: 12077, dimensions: {} }).reason,
     'COORDINATE_CONTRACT_UNAVAILABLE')
 })
+
+test('virtual preview uses current verified events without granting physical eligibility', () => {
+  const args = {
+    proof: { ...proof, physicalRampStatus: 'UNVERIFIED', animationEligible: false },
+    plan: { ...plan, animationEligible: false, virtualPlaybackEligible: true },
+    vehicleId: 12077, action: 'UNLOAD', stopOrder: 2,
+    dimensions: { deckLengthMm: 50200, deckWidthMm: 12800 }, virtualPlayback: true,
+  }
+  assert.equal(verifiedTransitRoute(args).ok, true)
+  assert.equal(verifiedTransitRoute({ ...args, virtualPlayback: false }).ok, false)
+  assert.equal(verifiedTransitRoute({ ...args, plan: { ...args.plan, routeProofCurrent: false } }).ok, false)
+  assert.equal(verifiedTransitRoute({ ...args, vehicleId: 999 }).ok, false)
+})

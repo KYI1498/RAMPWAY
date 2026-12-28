@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · SupportPageHeading
 import { useI18n } from 'vue-i18n'
 
 defineProps({

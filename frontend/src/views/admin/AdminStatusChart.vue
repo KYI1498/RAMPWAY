@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · AdminStatusChart
 import { computed } from 'vue'
 import { scaleLinear } from 'd3-scale'
 const props = defineProps({ title: { type: String, required: true }, items: { type: Array, required: true } })

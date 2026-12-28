@@ -161,7 +161,8 @@ class TenVehicleBookingIntegrationTest {
     @Test void commonAdminHttpEndpointsConnectLookupBookingAndPayment() throws Exception {
         jdbc.update("insert into vehicles(member_id,vehicle_model_id,plate_number,vehicle_type,length_mm,width_mm,height_mm,curb_weight_kg) values (?,?,'HTTPADMIN','PASSENGER_CAR',4000,1800,1500,1000)",user,model);
         var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
-            new com.project.rampway.reservations.admin.controller.AdminReservationController(adminQueries,bookingVehicles),
+            new com.project.rampway.reservations.admin.controller.AdminReservationController(adminQueries, bookingVehicles,
+                    org.mockito.Mockito.mock(com.project.rampway.reservations.admin.service.FieldReservationQueries.class)),
             new com.project.rampway.reservations.admin.controller.OnsiteReservationController(onsite),
             new com.project.rampway.payments.admin.controller.OnsitePaymentController(onsitePayments)).build();
         java.security.Principal principal=()->Long.toString(admin);

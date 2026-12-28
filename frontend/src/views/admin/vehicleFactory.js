@@ -1,3 +1,4 @@
+// 1. 차종별 Three.js 차량 모델 생성과 정리
 
 import {
   Box3,

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReservationSpacePolicyTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final ReservationSpacePolicy policy = new ReservationSpacePolicy(null, null, null, null, null, null, null, json,
-            new ReservationLoadProperties(BigDecimal.valueOf(75), null));
+            new ReservationLoadProperties(BigDecimal.valueOf(75), null), null);
     private final Instant now = Instant.parse("2026-12-15T00:00:00Z");
 
     @Test

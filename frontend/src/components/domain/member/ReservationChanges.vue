@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · ReservationChanges
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -49,7 +50,7 @@ const error = ref(null)
 let attempt
 const trips = usePagination(({ page }, signal) => searchBookingTrips({
   date: appliedDate.value, from: props.leg.boarding.portCode, to: props.leg.alighting.portCode,
-}, false, page, signal))
+}, page, signal))
 const models = usePagination(({ page }, signal) => listVehicleModels(page, signal))
 const passengers = usePagination(async ({ page }, signal) =>
   listReservationPassengers(await props.getToken(), props.leg.id, page, signal))

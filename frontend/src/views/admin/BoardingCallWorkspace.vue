@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · BoardingCallWorkspace
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { listBoardingAlerts } from '../../services/boardingCalls'

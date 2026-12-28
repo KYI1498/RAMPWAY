@@ -34,7 +34,7 @@ public class OnsiteReservationController {
 
     // 담당 기항지·구간별 정원·중량·운임과 가상 배치 가능 여부를 확인한다.
     // 이 단계에서는 예약을 저장하지 않는다.
-    // 프런트 연동: 고정 대수 상한 없이 선박 잔여 용량 기준의 전체 명단으로 조회한 totalAmount를 생성 요청 expectedTotalAmount에 넣는다.
+    // 프런트 연동: 최대 10대의 전체 명단으로 조회한 totalAmount를 생성 요청 expectedTotalAmount에 넣는다.
     // 조회 성공만으로 자리를 확보하지 않으며 생성 시 용량·운임·배치 입력을 다시 검증한다.
     @PostMapping("/availability")
     public ResponseEntity<Quote> availability(@Valid @RequestBody Booking input, Principal actor) {

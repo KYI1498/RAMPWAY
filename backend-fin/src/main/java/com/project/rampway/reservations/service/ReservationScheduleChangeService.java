@@ -309,7 +309,7 @@ public class ReservationScheduleChangeService {
             com.project.rampway.reservations.entity.Reservation reservation, ReservationDtos.LegSelection choice) {
         Long id = reservation.getId();
         var rows = vehicles.findByReservationIdOrderByIdAsc(id);
-        if (!"CONFIRMED".equals(reservation.getStatus()) || (rows.isEmpty())
+        if (!"CONFIRMED".equals(reservation.getStatus()) || (rows.isEmpty() || rows.size() > 10)
                 || choice.voyageId().equals(reservation.getVoyageId())) throw unavailable();
         var from = requireStop(choice.voyageId(), choice.boardingStopId());
         var to = requireStop(choice.voyageId(), choice.alightingStopId());
@@ -457,7 +457,7 @@ public class ReservationScheduleChangeService {
                                      ReservationDtos.LegSelection destination, SessionPrincipal actor, String previewId) {
         Long id = reservation.getId();
         var vehicleRows = vehicles.findByReservationIdOrderByIdAsc(id);
-        if ((vehicleRows.isEmpty() != (previewId == null))) throw unavailable();
+        if (vehicleRows.size() > 10 || (vehicleRows.isEmpty() != (previewId == null))) throw unavailable();
         if (!"CONFIRMED".equals(reservation.getStatus())
                 || ReservationChangeService.holdsCapacity(reservation, ReservationChangeService.activeChange(reservation),
                     payments, Instant.now())) throw unavailable();

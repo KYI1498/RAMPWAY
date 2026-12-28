@@ -1,15 +1,17 @@
 <script setup>
+// 1. 화면 · FieldBoardingPanel
 import { computed, ref, watch } from 'vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import {
+  checkInFieldVehicle,
   getFieldBoardingStops,
   getFieldBoardingVehicles,
   markFieldVehicleLoaded,
   markFieldVehicleNoShow,
 } from '../../services/fieldBoarding'
 
-const props = defineProps({ preferredStop: [String, Number] })
+const props = defineProps({ preferredStop: [String, Number], vehicleCheck: Boolean })
 const date = ref(today())
 const stops = ref([])
 const departure = ref('')
@@ -67,6 +69,7 @@ const visibleVehicles = computed(() => {
 const selectedVoyage = computed(() => voyageOptions.value.find(item => item.value === String(voyageId.value)))
 const selectedStop = computed(() => currentStops.value.find(item => String(item.voyageStopId) === String(stopId.value)))
 
+// 2. 오류 요청
 function requestError(failure, fallback) {
   if (failure.response?.data?.code === 'INVALID_PARAMETERS') {
     return '차량 조회 조건을 백엔드가 처리하지 못했습니다. 백엔드를 최신 코드로 재시작한 뒤 다시 조회해 주세요.'
@@ -98,6 +101,7 @@ async function loadStops() {
   }
 }
 
+// 3. 차량 불러오기
 async function loadVehicles(targetPage = 0) {
   const ticket = ++vehicleRequest
   if (!voyageId.value || !stopId.value) {
@@ -126,13 +130,17 @@ function requestKey() {
   return globalThis.crypto?.randomUUID?.() ?? `field-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
+// 4. 차량 갱신
 async function updateVehicle(vehicle, action) {
   if (busyVehicleId.value != null) return
   busyVehicleId.value = vehicle.reservationVehicleId
   error.value = ''
   notice.value = ''
   try {
-    if (action === 'load') {
+    if (action === 'check-in') {
+      await checkInFieldVehicle(vehicle.reservationVehicleId, Number(stopId.value), requestKey())
+      notice.value = `${vehicle.plateNumber} 차량을 접수했습니다.`
+    } else if (action === 'load') {
       await markFieldVehicleLoaded(vehicle.reservationVehicleId, Number(stopId.value), requestKey())
       notice.value = `${vehicle.plateNumber} 차량을 승선 처리했습니다.`
     } else {
@@ -167,7 +175,7 @@ void loadStops()
   <section class="admin-panel field-boarding-panel">
     <div class="admin-panel-heading">
       <div>
-        <h2>승선 차량 현황</h2>
+        <h2>{{ vehicleCheck ? '차량 접수 현황' : '승선 차량 현황' }}</h2>
         <p>차량 상태를 직접 처리하면 적재 관리 현황에도 서버 기준으로 반영됩니다.</p>
       </div>
       <button type="button" class="admin-outline" :disabled="loadingStops || loadingVehicles" @click="loadVehicles(page)">
@@ -217,9 +225,12 @@ void loadStops()
             <td>{{ ({ RESERVED: '접수 대기', CHECKED_IN: '승선 대기', LOADED: '승선 완료', NO_SHOW: '미탑승', UNLOADED: '하선 완료' })[vehicle.status] ?? vehicle.status }}</td>
             <td>
               <div class="field-boarding-actions">
-                <button type="button" class="admin-action" :disabled="vehicle.status !== 'CHECKED_IN' || busyVehicleId != null || loadingVehicles"
+                <button v-if="vehicleCheck" type="button" class="admin-action"
+                  :disabled="vehicle.status !== 'RESERVED' || busyVehicleId != null || loadingVehicles"
+                  @click="updateVehicle(vehicle, 'check-in')">접수 확인</button>
+                <button v-if="!vehicleCheck" type="button" class="admin-action" :disabled="vehicle.status !== 'CHECKED_IN' || busyVehicleId != null || loadingVehicles"
                   @click="updateVehicle(vehicle, 'load')">{{ busyVehicleId === vehicle.reservationVehicleId ? '처리 중' : '탑승 처리' }}</button>
-                <button type="button" class="admin-outline" :disabled="vehicle.status !== 'CHECKED_IN' || busyVehicleId != null || loadingVehicles"
+                <button v-if="!vehicleCheck" type="button" class="admin-outline" :disabled="vehicle.status !== 'CHECKED_IN' || busyVehicleId != null || loadingVehicles"
                   @click="updateVehicle(vehicle, 'no-show')">미탑승 처리</button>
               </div>
             </td>
@@ -233,16 +244,4 @@ void loadStops()
   </section>
 </template>
 
-<style scoped>
-.field-boarding-panel { display: grid; gap: 16px; }
-.field-boarding-panel p { margin: 4px 0 0; }
-.field-boarding-filters { align-items: end; }
-.field-boarding-filters label { min-width: 150px; }
-.field-boarding-table-scroll { max-height: none; overflow-x: auto; overflow-y: hidden; }
-.field-boarding-count { color: var(--text-secondary, #53657c); }
-.field-boarding-message { padding: 10px 12px; border-radius: 8px; background: #e8f5ee; color: #17623d; }
-.field-boarding-message.is-error { background: #fff0ef; color: #a52a20; }
-.field-boarding-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
-.field-boarding-actions :is(.admin-action, .admin-outline) { min-height: 40px; padding: 6px 10px; }
-@media (max-width: 760px) { .field-boarding-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-</style>
+<style scoped src="../../styles/pages/admin/field-boarding-panel.css"></style>

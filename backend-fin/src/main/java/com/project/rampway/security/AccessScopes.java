@@ -27,6 +27,15 @@ public class AccessScopes {
         this.refunds = refunds;
     }
 
+    // 익명은 생성 미리보기만 허용하며 관리자 권한으로 고객 API를 호출할 수 없다.
+    boolean bookingPreview(Authentication authentication) {
+        if (authentication == null || authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) return true;
+        if (authentication.getPrincipal() instanceof SessionPrincipal actor
+                && (actor.role() == Role.USER || (actor.role() == Role.GUEST
+                && ("CREATE".equals(actor.guestPurpose()) || "MANAGE".equals(actor.guestPurpose()))))) return true;
+        return false;
+    }
+
     // 회원은 서비스의 소유권 검사를 거치고 비회원은 URL에서 예약 범위를 먼저 검사한다.
     boolean customer(Authentication authentication, HttpServletRequest request) {
         if (authentication == null || !(authentication.getPrincipal() instanceof SessionPrincipal actor)) {
@@ -43,10 +52,6 @@ public class AccessScopes {
         if ("POST".equals(request.getMethod()) && "reservations".equals(path[2])
                 && (path.length == 3 || (path.length == 4 && "round-trip".equals(path[3])))) {
             return "CREATE".equals(actor.guestPurpose());
-        }
-        if ("POST".equals(request.getMethod()) && "reservations".equals(path[2])
-                && path.length >= 4 && "placement-preview".equals(path[3])) {
-            return "CREATE".equals(actor.guestPurpose()) || "MANAGE".equals(actor.guestPurpose());
         }
         if (path.length < 4 || !"MANAGE".equals(actor.guestPurpose())) {
             return false;

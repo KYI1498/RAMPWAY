@@ -11,6 +11,16 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 // vehicles 영속 데이터에 접근한다.
 public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
+    // 고객에게 공개 가능한 기관 공용 화이트리스트의 모델만 조회한다.
+    @Query(value = """
+        select distinct w.vehicle_model_id from vehicles w
+        where upper(w.plate_number) = :plate and w.member_id is null
+          and w.whitelist_enabled and w.deleted_at is null and w.vehicle_model_id is not null
+          and w.whitelist_valid_until >= (current_timestamp at time zone 'Asia/Seoul')::date
+        limit 2
+        """, nativeQuery = true)
+    List<Long> findPublicWhitelistModelIds(@Param("plate") String plate);
+
     @Query(value = """
         select w.id from vehicles w join vehicle_models m on m.id = :modelId
         where upper(w.plate_number) = :plate and w.whitelist_enabled and w.deleted_at is null
@@ -19,7 +29,8 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
             and w.vehicle_type = m.vehicle_type and w.length_mm = m.length_mm
             and w.width_mm = m.width_mm and w.height_mm = m.height_mm))
         """, nativeQuery = true)
-    List<Long> findQualifiedWhitelistIds(Long modelId, String plate, java.time.LocalDate operationDate, Long memberId);
+    List<Long> findQualifiedWhitelistIds(Long modelId, String plate, java.time.LocalDate operationDate,
+            Long memberId);
 
 
     // 본인 소유이며 삭제되지 않은 차량으로 범위를 제한한다.

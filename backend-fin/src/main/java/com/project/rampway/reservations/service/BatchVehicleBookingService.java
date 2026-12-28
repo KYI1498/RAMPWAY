@@ -82,7 +82,7 @@ public class BatchVehicleBookingService {
             List<ReservationDtos.VehicleInput> inputs, boolean onsite) {
         if (actor == null || leg == null || leg.voyageId() == null || leg.boardingStopId() == null
                 || leg.alightingStopId() == null || passengers < 1 || passengers > 100
-                || inputs == null || inputs.isEmpty()) throw invalid();
+                || inputs == null || inputs.isEmpty() || inputs.size() > 10) throw invalid();
         var resolved = new ArrayList<Vehicle>();
         var plates = new HashSet<String>();
         var drivers = new HashSet<Integer>();
@@ -176,7 +176,8 @@ public class BatchVehicleBookingService {
     @Transactional
     public ReservationDtos.PlacementPreview preview(SessionPrincipal actor, ReservationDtos.BatchPlacementPreviewRequest request) {
         if (request == null || actor == null || !(actor.role() == Role.USER
-                || (actor.role() == Role.GUEST && "CREATE".equals(actor.guestPurpose())))) throw ApiException.forbidden();
+                || (actor.role() == Role.GUEST && ("CREATE".equals(actor.guestPurpose())
+                || "PREVIEW".equals(actor.guestPurpose()))))) throw ApiException.forbidden();
         if (request.leg() == null || request.leg().voyageId() == null) throw invalid();
         policy.requireOnlineOpen(request.leg().voyageId());
         var prepared = prepare(actor, request.leg(), request.passengers(), request.vehicles());

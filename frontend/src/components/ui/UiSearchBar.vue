@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 구성 요소 · UiSearchBar
 defineProps({
   modelValue: { type: String, default: '' },
   placeholder: { type: String, default: '검색어 입력' },

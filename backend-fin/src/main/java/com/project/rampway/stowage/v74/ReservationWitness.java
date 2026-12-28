@@ -131,6 +131,9 @@ public final class ReservationWitness {
             counts.merge(VehicleGroup.of(v.type()),1,Integer::sum);
             w+=v.kg();mx+=v.kg()*p.x()/1000;mz+=v.kg()*(p.z()-28100)/1000;
         }
+        int h=counts.getOrDefault(VehicleGroup.HEAVY_SPECIAL,0),t=counts.getOrDefault(VehicleGroup.TANKER,0);
+        check(counts.getOrDefault(VehicleGroup.MEDIUM_TRUCK,0)<=12 && counts.getOrDefault(VehicleGroup.MIXER,0)<=4
+              && (h==0?t<=3:h+t<=2),"GROUP");
         var b=s.balance(order);
         double e=w==0?0:Math.hypot(mx/6.4,mz/22.1)/w;
         check(w<=175277 && Math.abs(w-b.weightKg())<1e-6 && Math.abs(mx-b.mxKgM())<1e-6

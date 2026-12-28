@@ -1,3 +1,4 @@
+// 1. 화면 · resourceAttachments
 const databaseName = 'rampway-admin-resource-preview'
 const storeName = 'attachments'
 

@@ -45,12 +45,31 @@ public class AdminReservationQueries {
             Long memberId,
             int page,
             int size) {
+        return reservations(keyword, type, status, date, memberId, page, size, null);
+    }
+
+    // 현장 조회는 활성 배정 기항지 집합으로 제한한다. 빈 집합은 결과가 없다.
+    public AdminPage<Map<String, Object>> reservations(
+            String keyword, String type, String status, LocalDate date, Long memberId,
+            int page, int size, Set<Long> boardingStops) {
+        return reservations(keyword, type, status, date, memberId, page, size, boardingStops, null);
+    }
+
+    // 현장 등록 목록은 접수 채널도 서버에서 필터링한다.
+    public AdminPage<Map<String, Object>> reservations(
+            String keyword, String type, String status, LocalDate date, Long memberId,
+            int page, int size, Set<Long> boardingStops, String channel) {
         return AdminPage.from(
                 reservations
                         .findAll(
                                 (r, q, cb) -> {
                                     var filters =
                                             new ArrayList<jakarta.persistence.criteria.Predicate>();
+                                    if (boardingStops != null) {
+                                        filters.add(boardingStops.isEmpty() ? cb.disjunction()
+                                                : r.get("boardingStopId").in(boardingStops));
+                                    }
+                                    if (channel != null) filters.add(cb.equal(r.get("bookingChannel"), channel));
                                     if (keyword != null && !keyword.isBlank()) {
                                         String pattern =
                                                 "%"
@@ -115,6 +134,7 @@ public class AdminReservationQueries {
         m.put("id", r.getId());
         m.put("reservationNumber", r.getReservationNumber());
         m.put("bookerType", r.getBookerType());
+        m.put("bookingChannel", r.getBookingChannel());
         m.put("memberId", r.getMemberId());
         m.put("bookerName", r.getBookerName());
         m.put("voyageId", r.getVoyageId());

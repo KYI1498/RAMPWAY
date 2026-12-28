@@ -1,3 +1,4 @@
+// 1. 화면 · sceneVisualModel
 import { hasVehicleModel } from './vehicleModelDefinitions.js'
 
 export function resolveSceneVisualModel(key) {

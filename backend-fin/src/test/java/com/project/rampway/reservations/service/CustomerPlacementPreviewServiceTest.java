@@ -1,6 +1,5 @@
 package com.project.rampway.reservations.service;
 
-import com.project.rampway.reservations.dto.ReservationDtos;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.project.rampway.placement.admin.service.*;
@@ -34,7 +33,7 @@ class CustomerPlacementPreviewServiceTest {
         var service = new CustomerPlacementPreviewService(availability, policy, reservations, vehicles,
                 passengers, models, stops, placement, engine, plans, json);
         var actor = new SessionPrincipal(7L, null, com.project.rampway.security.Role.USER, null, null, null);
-        var request = new ReservationDtos.PlacementPreviewRequest(1L, 2L, 3L, 4L, 1, "12가3456", null,
+        var request = new com.project.rampway.reservations.dto.ReservationDtos.PlacementPreviewRequest(1L, 2L, 3L, 4L, 1, "12가3456", null,
                 "BOOKING", null, null, "fingerprint");
         var capacity = new VoyageDtos.Availability(1L, 2L, 3L, true, 10, 1, BigDecimal.TEN, null, List.of(), null, null);
         when(availability.getAvailability(any(), isNull())).thenReturn(capacity);

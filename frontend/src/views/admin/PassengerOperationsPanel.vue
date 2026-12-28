@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · PassengerOperationsPanel
 import { ref, watch } from 'vue'
 import { listVoyagePassengers } from '../../services/passengerOperations'
 import PaginationBar from '../../components/ui/PaginationBar.vue'

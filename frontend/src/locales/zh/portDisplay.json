@@ -1,0 +1,27 @@
+{
+  "portDisplay": {
+    "title": "航运信息",
+    "arrival": "预计到达",
+    "next": "下一计划停靠港",
+    "nextArrival": "下一港预计到达",
+    "calls": "车辆登船通知",
+    "openCallBoard": "打开登船显示屏",
+    "currentCall": "当前叫号",
+    "nextCall": "下一叫号",
+    "noNextCall": "等待下一次叫号",
+    "boardNow": "请现在登船",
+    "voiceOn": "开启语音",
+    "voiceOff": "关闭语音",
+    "notLinked": "登船通知尚未连接",
+    "fullscreen": "全屏",
+    "fullscreenError": "无法使用全屏。",
+    "status": {
+      "SCHEDULED": "计划出港",
+      "BOARDING": "登船中",
+      "SAILING": "航行中",
+      "CANCELLED": "取消",
+      "COMPLETED": "航程结束",
+      "UNKNOWN": "状态未知"
+    }
+  }
+}

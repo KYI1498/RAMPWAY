@@ -1,7 +1,9 @@
 <script setup>
+// 1. 화면 · AdminMembers
 import { computed, onMounted, ref, watch } from 'vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
+import MemberHistoryPanel from './MemberHistoryPanel.vue'
 import { adminError, adminRequest, dateLabel } from '../../services/adminData'
 
 const roleOptions = [
@@ -37,6 +39,7 @@ let requestId = 0
 
 const selected = computed(() => rows.value.find(row => String(row.id) === selectedId.value) ?? rows.value[0] ?? null)
 
+// 2. 페이지 불러오기
 async function loadPage(target = 0) {
   const currentRequest = ++requestId
   loading.value = true
@@ -78,6 +81,7 @@ function search() {
   appliedKeyword.value = keyword.value
 }
 
+// 3. 상태 변경
 async function changeStatus(member) {
   if (savingId.value || member.role === 'SUPER_ADMIN' || member.status === 'WITHDRAWN') return
   const nextStatus = member.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'
@@ -186,6 +190,7 @@ async function changeStatus(member) {
           {{ savingId === String(selected.id) ? '저장 중…' : selected.status === 'ACTIVE' ? '회원 정지' : '회원 활성화' }}
         </button>
         <p v-else class="admin-members-protected">탈퇴 또는 최고 관리자 계정은 여기서 상태를 변경할 수 없습니다.</p>
+        <MemberHistoryPanel :key="selected.id" :member-id="selected.id" />
       </section>
     </div>
   </section>

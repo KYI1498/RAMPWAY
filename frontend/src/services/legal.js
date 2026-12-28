@@ -1,3 +1,4 @@
+// 1. 서버 요청 및 응답 · legal
 import { legalDocuments } from '../content/legalDocuments'
 
 export const legalVersions = {

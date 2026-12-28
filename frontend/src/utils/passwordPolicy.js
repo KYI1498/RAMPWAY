@@ -1,3 +1,4 @@
+// 1. 공통 도우미 · passwordPolicy
 const utf8Encoder = new TextEncoder()
 
 export function isValidPassword(value) {

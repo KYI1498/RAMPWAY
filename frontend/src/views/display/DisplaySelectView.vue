@@ -1,4 +1,5 @@
 <script setup>
+// 1. 화면 · DisplaySelectView
 import VoyageTimeline from '../../components/guidance/VoyageTimeline.vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -12,6 +13,8 @@ import {
   useGuidanceStore,
   formatGuidanceTime,
 } from '../../stores/guidance'
+import { voyageStatusKey } from '../../utils/voyageProgress.js'
+import { getOperationDate } from '../../services/guidance'
 
 const guidance = useGuidanceStore()
 const { t } = useI18n()
@@ -20,9 +23,9 @@ const selectedPortId = ref('')
 const selectedVesselId = ref('')
 const pageError = ref('')
 const refreshing = ref(false)
-
 let refreshTimer = null
 let disposed = false
+let previousToday = getOperationDate()
 
 const portOrder = [
   'IC',
@@ -79,10 +82,19 @@ const filteredVoyages = computed(() =>
 
 
 
-function getStatusClass(status) {
-  return String(status ?? 'UNKNOWN').toLowerCase()
+function boardingStop(voyage) {
+  const stops = (voyage.stops ?? []).filter(stop => stop.boardingAllowed !== false)
+  if (selectedPortId.value) {
+    return stops.find(stop => String(stop.portId) === String(selectedPortId.value))
+  }
+  return stops.find(stop => stop.status === 'BOARDING') ?? stops[0]
 }
 
+function getStatusClass(status) {
+  return voyageStatusKey(status).toLowerCase()
+}
+
+// 2. 날짜 변경
 async function changeDate(event) {
   const date = event.target.value
 
@@ -116,7 +128,13 @@ async function refresh() {
   pageError.value = ''
 
   try {
-    await guidance.refresh()
+    const today = getOperationDate()
+    if (today !== previousToday && guidance.operationDate === previousToday) {
+      await guidance.selectDate(today)
+    } else {
+      await guidance.refresh()
+    }
+    previousToday = today
   } catch (error) {
     pageError.value =
       error?.message || t('guidance.errorRefresh')
@@ -134,11 +152,7 @@ async function initialize() {
   pageError.value = ''
 
   try {
-    if (guidance.mode !== 'live') {
-      await guidance.setMode('live')
-    } else {
-      await guidance.initialize()
-    }
+    await guidance.initialize()
   } catch (error) {
     pageError.value =
       error?.message || t('guidance.errorInit')
@@ -314,7 +328,9 @@ onUnmounted(() => {
             {{
               guidance.connected
                 ? t('guidance.connected')
-                : t('guidance.connecting')
+                : guidance.loading || refreshing
+                  ? t('guidance.connecting')
+                  : t('guidance.unavailable')
             }}
           </span>
 
@@ -334,7 +350,7 @@ onUnmounted(() => {
       </header>
 
       <section
-        v-if="!guidance.connected"
+        v-if="!guidance.connected && !guidance.voyages.length"
         class="empty-state"
       >
         <v-icon
@@ -352,7 +368,7 @@ onUnmounted(() => {
       </section>
 
       <section
-        v-else-if="!filteredVoyages.length"
+        v-else-if="guidance.connected && !filteredVoyages.length"
         class="empty-state"
       >
         <v-icon
@@ -373,6 +389,10 @@ onUnmounted(() => {
         v-else
         class="voyage-list"
       >
+        <p v-if="!guidance.connected" class="error-notice" role="status">
+          {{ t('guidance.stale', { time: guidance.lastUpdatedAt ? formatGuidanceTime(guidance.lastUpdatedAt) : '--:--' }) }}
+        </p>
+        <p v-if="!filteredVoyages.length" class="empty-state">{{ t('guidance.empty') }}</p>
         <article
           v-for="voyage in filteredVoyages"
           :key="voyage.voyageId"
@@ -397,7 +417,7 @@ onUnmounted(() => {
               class="guidance-status"
               :class="getStatusClass(voyage.status)"
             >
-              {{ t('homeVoyageBoard.statuses.' + (['scheduled', 'boarding', 'sailing', 'delayed', 'completed', 'cancelled'].includes(getStatusClass(voyage.status)) ? getStatusClass(voyage.status) : 'unknown')) }}
+              {{ t('portDisplay.status.' + voyageStatusKey(voyage.status)) }}
             </span>
           </header>
 
@@ -416,6 +436,7 @@ onUnmounted(() => {
 
             <VoyageTimeline
               :stops="voyage.stops ?? []"
+              :segments="voyage.segments ?? []"
               :status="voyage.status"
             />
 
@@ -431,6 +452,22 @@ onUnmounted(() => {
               <b>{{ voyage.arrivalPortName }}</b>
             </section>
           </section>
+          <nav class="voyage-board-links" :aria-label="t('guidance.boardLinks')">
+            <RouterLink :to="{ name: 'booking-lookup', query: { guide: 'deck' } }">
+              {{ t('personalBoarding.locationLink') }}
+            </RouterLink>
+            <RouterLink
+              :to="{ name: 'voyage-tracking', params: { voyageId: voyage.voyageId }, query: { date: voyage.operationDate } }"
+            >{{ t('guidance.detail') }}</RouterLink>
+            <RouterLink
+              v-if="voyage.vesselId"
+              :to="{ name: 'display-vessel', params: { vesselId: voyage.vesselId }, query: { date: voyage.operationDate } }"
+            >{{ t('guidance.vesselBoard') }}</RouterLink>
+            <RouterLink
+              v-if="boardingStop(voyage)?.id"
+              :to="{ name: 'display-boarding', params: { stopId: boardingStop(voyage).id } }"
+            >{{ t('portDisplay.calls') }}</RouterLink>
+          </nav>
         </article>
       </section>
 
@@ -457,402 +494,4 @@ onUnmounted(() => {
   </section>
 </template>
 
-<style scoped>
-.live-guidance {
-  --guidance-ink: rgb(var(--v-theme-ink));
-  --guidance-muted: rgb(var(--v-theme-muted));
-  --guidance-line: rgb(var(--v-theme-border));
-  --guidance-surface: rgb(var(--v-theme-surface));
-  --guidance-bg: rgb(var(--v-theme-background));
-  --guidance-blue: rgb(var(--v-theme-secondary));
-
-  width: 100%;
-  max-width: 1240px;
-  min-height: 65vh;
-
-  margin: 0 auto;
-  padding: 36px 24px 64px;
-
-  color: var(--guidance-ink);
-}
-
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-
-  margin-bottom: 24px;
-
-  color: var(--guidance-muted);
-  font-size: 13px;
-}
-
-.breadcrumb a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.breadcrumb a:hover {
-  text-decoration: underline;
-}
-
-.breadcrumb strong {
-  color: var(--guidance-ink);
-  font-weight: 600;
-}
-
-.page-heading {
-  margin-bottom: 28px;
-}
-
-.page-heading h1 {
-  margin: 0 0 10px;
-
-  font-size: 32px;
-  font-weight: 700;
-}
-
-.page-heading p {
-  margin: 0;
-
-  color: var(--guidance-muted);
-  font-size: 15px;
-}
-
-.search-panel {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr auto;
-  align-items: end;
-  gap: 20px;
-
-  margin-bottom: 36px;
-  padding: 24px;
-
-  border: 1px solid var(--guidance-line);
-  border-radius: 8px;
-
-  background: var(--guidance-surface);
-}
-
-.search-field {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-
-  min-width: 0;
-
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.search-field input,
-.search-field select {
-  width: 100%;
-  height: 46px;
-  padding: 0 14px;
-
-  border: 1px solid var(--guidance-line);
-  border-radius: 6px;
-
-  background: var(--guidance-surface);
-  color: var(--guidance-ink);
-
-  font: inherit;
-  font-weight: 400;
-}
-
-.reset-button,
-.refresh-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-
-  height: 46px;
-  padding: 0 16px;
-
-  border: 1px solid var(--guidance-line);
-  border-radius: 6px;
-
-  background: var(--guidance-surface);
-  color: var(--guidance-ink);
-
-  font: inherit;
-  font-size: 14px;
-
-  cursor: pointer;
-}
-
-.reset-button:hover,
-.refresh-button:hover {
-  border-color: var(--guidance-blue);
-  color: var(--guidance-blue);
-}
-
-.refresh-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.results-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-
-  margin-bottom: 16px;
-}
-
-.results-heading h2 {
-  margin: 0;
-
-  font-size: 23px;
-  font-weight: 700;
-}
-
-.results-heading h2 span {
-  margin-left: 8px;
-
-  color: var(--guidance-blue);
-  font-size: 16px;
-}
-
-.refresh-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.connection-state {
-  color: var(--guidance-muted);
-  font-size: 13px;
-}
-
-.connection-state.connected {
-  color: var(--guidance-blue);
-}
-
-.refresh-button {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-}
-
-.voyage-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.voyage-card {
-  padding: 20px;
-
-  border: 1px solid var(--guidance-line);
-  border-radius: 8px;
-
-  background: var(--guidance-surface);
-}
-
-.voyage-header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-
-  padding-bottom: 14px;
-
-  border-bottom: 1px solid var(--guidance-line);
-}
-
-.ship-icon {
-  color: var(--guidance-blue);
-}
-
-.vessel-info {
-  flex: 1;
-}
-
-.vessel-info h3 {
-  margin: 0 0 5px;
-
-  font-size: 21px;
-  font-weight: 700;
-}
-
-.vessel-info span {
-  color: var(--guidance-muted);
-  font-size: 13px;
-}
-
-.voyage-card .guidance-status {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 14px;
-  border: none;
-  border-radius: 5px;
-  box-shadow: none;
-  background: rgba(var(--v-theme-secondary), 0.09);
-  color: rgb(var(--v-theme-secondary));
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.voyage-card .guidance-status.sailing,
-.voyage-card .guidance-status.boarding {
-  background: rgba(var(--v-theme-success), 0.1);
-  color: rgb(var(--v-theme-success));
-}
-
-.voyage-card .guidance-status.delayed {
-  background: rgba(var(--v-theme-accent), 0.15);
-  color: var(--guidance-ink);
-}
-
-.voyage-card .guidance-status.cancelled {
-  background: rgba(var(--v-theme-error), 0.1);
-  color: rgb(var(--v-theme-error));
-}
-
-.voyage-card .guidance-status.completed {
-  background: rgba(var(--v-theme-muted), 0.1);
-  color: var(--guidance-muted);
-}
-
-.voyage-card .guidance-status::before,
-.voyage-card .guidance-status::after {
-  content: none;
-}
-
-.voyage-route {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) 150px;
-  align-items: center;
-  gap: 24px;
-
-  padding-top: 16px;
-}
-
-.route-time {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.route-time span {
-  color: var(--guidance-muted);
-  font-size: 13px;
-}
-
-.route-time strong {
-  color: var(--guidance-blue);
-
-  font-size: 36px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.route-time b {
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.arrival-time {
-  text-align: right;
-}
-
-.arrival-time strong {
-  color: var(--guidance-ink);
-}
-
-.results-footer {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-
-  margin-top: 20px;
-
-  color: var(--guidance-muted);
-  font-size: 13px;
-}
-
-.results-footer span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-
-  min-height: 240px;
-  padding: 24px;
-
-  border: 1px solid var(--guidance-line);
-  border-radius: 8px;
-
-  background: var(--guidance-surface);
-  color: var(--guidance-muted);
-
-  text-align: center;
-}
-
-.empty-state strong {
-  color: var(--guidance-ink);
-  font-size: 18px;
-}
-
-.empty-state p {
-  margin: 0;
-}
-
-.error-notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-
-  margin-bottom: 24px;
-  padding: 16px;
-
-  border-left: 3px solid rgb(var(--v-theme-error));
-
-  background: var(--guidance-surface);
-}
-
-.error-notice button {
-  color: var(--guidance-blue);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.search-field input:focus-visible,
-.search-field select:focus-visible,
-button:focus-visible {
-  outline: 2px solid var(--guidance-blue);
-  outline-offset: 3px;
-}
-
-:global(.v-theme--rampwayDark) .search-field input,
-:global(.v-theme--rampwayDark) .search-field select {
-  color-scheme: dark;
-}
-
-@media (max-width: 900px) {
-  .search-panel { grid-template-columns: 1fr 1fr; }
-  .voyage-route { grid-template-columns: 1fr 1fr; }
-  .voyage-route :deep(.guidance-timeline) { grid-column: 1 / -1; grid-row: 2; }
-}
-@media (max-width: 600px) {
-  .search-panel { grid-template-columns: 1fr; }
-  .live-guidance { padding: 24px 16px; }
-  .voyage-card { padding: 16px; }
-  .route-time strong { font-size: 28px; }
-}
-</style>
+<style scoped src="../../styles/pages/display/display-select-view.css"></style>

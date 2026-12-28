@@ -1,0 +1,34 @@
+/* 차량 호출 전광판은 주변 운항 화면과 구분되는 고대비 색상을 사용한다. */
+.boarding-led {
+  padding: clamp(16px, 2vw, 32px);
+  border: 2px solid #394859;
+  border-radius: 12px;
+  background-color: #0b1420;
+  background-image: radial-gradient(#283341 0.8px, transparent 0.8px);
+  background-size: 6px 6px;
+  color: #ffbf45;
+  box-shadow: inset 0 0 0 3px #070d15, 0 3px 10px #0003;
+}
+.led-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.led-heading h2 { margin: 0; color: #ffbf45; font-size: clamp(20px, 2vw, 30px); }
+.led-heading a { color: #ffd17a; border: 1px solid #735a31; padding: 8px 14px; border-radius: 6px; text-decoration: none; }
+.led-heading a:hover, .led-heading a:focus-visible { background: #ffbf45; color: #0b1420; }
+.led-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); margin-top: 20px; }
+.led-current, .led-next { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; padding: 16px; }
+.led-next { border-left: 1px solid #48505a; color: #d8ad62; }
+.led-grid span, .led-grid small { font-size: clamp(15px, 1.4vw, 24px); }
+.led-current strong, .led-next strong {
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0 8px #ffad3026;
+  font-variant-numeric: tabular-nums;
+}
+.led-current strong { font-size: clamp(32px, 5.5vw, 100px); }
+.led-next strong { font-size: clamp(26px, 3.2vw, 60px); }
+.led-grid p, .led-message { margin: 0; font-size: clamp(16px, 1.7vw, 28px); }
+.led-message { padding: 24px 0; }
+@media (max-width: 700px) {
+  .led-grid { grid-template-columns: 1fr; }
+  .led-next { border-left: 0; border-top: 1px solid #48505a; }
+}
