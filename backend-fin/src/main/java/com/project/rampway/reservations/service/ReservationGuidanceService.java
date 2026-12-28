@@ -60,7 +60,12 @@ public class ReservationGuidanceService {
     public record CallStatus(long reservationVehicleId, String phase, Instant calledAt, Instant nextAt) {}
 
     public Deck deck(SessionPrincipal actor, long reservationId, long vehicleId) {
-        var booking = find(actor, reservationId, vehicleId);
+        return deckForBooking(find(actor, reservationId, vehicleId));
+    }
+
+    // 공개 조회에도 동일한 확정 배치 기준을 적용한다.
+    private Deck deckForBooking(BookingVehicle booking) {
+        long vehicleId = booking.vehicle().getId();
         if (!Set.of("CONFIRMED", "PARTIALLY_CANCELLED").contains(booking.reservation().getStatus())
                 || "CANCELLED".equals(booking.vehicle().getStatus())
                 || "NO_SHOW".equals(booking.vehicle().getStatus())) {
@@ -92,6 +97,30 @@ public class ReservationGuidanceService {
                 p.getXMm() == null || p.getYMm() == null ? null : new Position(p.getXMm(), p.getYMm(), p.getRotationDeg()),
                 p.getUpdatedAt(), deck == null ? null : map(deck, p.getLengthMm(), p.getWidthMm()),
                 previousDeck(booking.reservation().getVoyageId(), plan.get(), vehicleId));
+    }
+
+    public record PublicDeck(java.time.LocalDate operationDate, String vesselName, String status,
+            String deckName, Integer loadingOrder, Integer unloadingOrder, Position position, DeckMap map) {}
+
+    // 번호판 완전 일치 결과에서 고객 및 예약 식별자는 반환하지 않는다.
+    public List<PublicDeck> publicDeck(String plate) {
+        String normalized = plate == null ? "" : plate.replaceAll("\\s+", "").toUpperCase(java.util.Locale.ROOT);
+        if (!normalized.matches("[0-9가-힣A-Z]{5,12}")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "차량번호를 확인해 주세요.");
+        }
+        var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        return vehicles.findPublicDeckCandidates(normalized, today,
+                        org.springframework.data.domain.PageRequest.of(0, 20)).stream()
+                .map(v -> {
+                    var reservation = v.getReservationIdReference();
+                    var voyage = reservation.getVoyageIdReference();
+                    var deck = deckForBooking(new BookingVehicle(reservation, v));
+                    return new PublicDeck(voyage.getOperationDate(),
+                            voyage.getVesselIdReference() == null ? null : voyage.getVesselIdReference().getName(),
+                            deck.status(), deck.deckName(), deck.loadingOrder(), deck.unloadingOrder(),
+                            deck.position(), deck.map());
+                }).toList();
     }
 
     private PreviousDeck previousDeck(long voyage, com.project.rampway.placement.entity.PlacementPlan current, long vehicle) {

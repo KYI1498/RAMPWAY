@@ -215,12 +215,12 @@ export default createRouter({
     {
       path: '/voyages/timetable',
       name: 'voyage-timetable',
-      component: () => import('../views/public/VoyageTimetableView.vue'),
+      component: () => import('../views/public/OperationalVoyagesView.vue'),
     },
     {
       path: '/voyages/guide',
       name: 'voyage-guide',
-      component: () => import('../views/public/VoyageGuideView.vue'),
+      component: () => import('../views/public/OperationalVoyagesView.vue'),
     },
     {
       path: '/voyages/fares',

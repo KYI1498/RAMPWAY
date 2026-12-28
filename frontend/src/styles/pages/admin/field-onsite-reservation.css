@@ -1,4 +1,109 @@
-.onsite-form form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin: 20px 0; }
-.onsite-form label { display: grid; gap: 6px; font-weight: 600; }
-.onsite-form input, .onsite-form select { min-height: 44px; padding: 8px 12px; border: 1px solid rgb(var(--v-theme-border)); border-radius: 6px; background: rgb(var(--v-theme-surface)); color: inherit; font: inherit; }
-.onsite-form form button { align-self: end; min-height: 44px; }
+/* 현장 등록 화면만 적용하며 작은 화면에서는 입력 열을 줄인다. */
+.onsite-form {
+  min-width: 0;
+}
+
+.onsite-form h2 {
+  margin: 0 0 8px;
+}
+
+.onsite-form > p {
+  line-height: 1.6;
+}
+
+.onsite-registration-form {
+  display: grid;
+  gap: 20px;
+  margin-top: 24px;
+}
+
+/* 입력 영역을 나누어 운항 정보부터 순서대로 작성할 수 있게 한다. */
+.onsite-form-group {
+  min-width: 0;
+  margin: 0;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--admin-border, #cbd5e1);
+  border-radius: 12px;
+}
+
+.onsite-form-group legend {
+  padding: 0 8px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.onsite-form-group legend span {
+  display: inline-grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.75rem;
+}
+
+.onsite-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+.onsite-fields label {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.onsite-fields :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--admin-border, #aabbd0);
+  border-radius: 8px;
+  background: rgb(var(--v-theme-surface));
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.onsite-fields :is(input, select):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.onsite-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.onsite-form-actions button {
+  min-height: 44px;
+  min-width: 180px;
+}
+
+@media (max-width: 960px) {
+  .onsite-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .onsite-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .onsite-form-group {
+    padding: 12px;
+  }
+
+  .onsite-form-actions button {
+    width: 100%;
+  }
+}

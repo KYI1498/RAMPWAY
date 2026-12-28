@@ -8,11 +8,13 @@ final class ManualPlacementValidation {
     private ManualPlacementValidation() {}
 
     static String validate(long deckId, double maxKg, List<StowageEngine.Vehicle> manifest, JsonNode rows) {
-        return validate(deckId, maxKg, manifest, rows, null);
+        return validate(deckId, maxKg, manifest, rows, new ArrayList<>());
     }
 
     static String validate(long deckId, double maxKg, List<StowageEngine.Vehicle> manifest, JsonNode rows,
-                           List<FreeSpaceAccess.Proof> trace) {
+                           List<FreeSpaceAccess.Proof> verifiedPaths) {
+        // 경로 전체가 검증된 경우에만 호출자에게 증명을 전달한다.
+        var paths = new ArrayList<FreeSpaceAccess.Proof>();
         try {
             var expected = new HashMap<Long, StowageEngine.Vehicle>();
             for (var v : manifest) if (v.board() == 0) expected.put(v.id(), v);
@@ -54,7 +56,7 @@ final class ManualPlacementValidation {
                 var proof = FreeSpaceAccess.plan(0, sequence, true, car, gate, active, 5000, 30000).proof();
                 if (proof == null) return "BOARDING_PATH_UNVERIFIED:" + car.v().id();
                 FreeSpaceVerifier.verify(proof, 0, sequence++, true, car, gate, active);
-                if (trace != null) trace.add(proof);
+                paths.add(proof);
                 active.add(car);
             }
             var unloading = new ArrayList<>(active);
@@ -67,9 +69,10 @@ final class ManualPlacementValidation {
                         active, 5000, 30000).proof();
                 if (proof == null) return "UNLOADING_PATH_UNVERIFIED:" + car.v().id();
                 FreeSpaceVerifier.verify(proof, car.v().exit(), sequence++, false, car, gate, active);
-                if (trace != null) trace.add(proof);
+                paths.add(proof);
                 active.remove(car);
             }
+            verifiedPaths.addAll(paths);
             return null;
         } catch (IllegalArgumentException | IllegalStateException ex) {
             return "MANUAL_VALIDATION_FAILED";

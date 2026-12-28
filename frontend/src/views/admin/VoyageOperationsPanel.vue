@@ -17,13 +17,12 @@ import {
   voyageActions,
 } from './voyageOperationActions.js'
 import { runConfirmedVehicleOperation } from './operationalRamp.js'
-import { operationSteps, operationPlaceholder } from './operationSteps.js'
+import { operationSteps } from './operationSteps.js'
 import { stepNavigation } from './operationStepNavigation.js'
 import BoardingCallPanel from './BoardingCallPanel.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import { runOperationBatch } from '../../services/passengerOperations'
 import { hasStoredPlacementCoordinates } from './placementReadiness.js'
-import PassengerOperationsPanel from './PassengerOperationsPanel.vue'
 
 // ---------------------------------------------------------------------------
 // Props & Emits
@@ -35,8 +34,6 @@ const props = defineProps({
   vehicles: { type: Array, default: () => [] },
   plan: { type: Object, default: null },
   sceneReady: { type: Boolean, default: false },
-  demoVoyage: { type: Boolean, default: false },
-  demoApprovalEligible: { type: Boolean, default: false },
   planReady: { type: Boolean, default: false },
   placementBusy: { type: Boolean, default: false },
   placementDirty: { type: Boolean, default: false },
@@ -49,6 +46,7 @@ const props = defineProps({
   onReplan: { type: Function, default: null },
   onRevise: { type: Function, default: null },
   prepareBoarding: { type: Function, default: null },
+  isAnimationSkipped: { type: Function, default: null },
   prepareUnload: { type: Function, default: null },
   closeForDeparture: { type: Function, default: null },
   resumeAfterDepartureFailure: { type: Function, default: null },
@@ -58,7 +56,6 @@ const emit = defineEmits(['progress', 'generate-placement', 'approve-plan'])
 
 // 승하선 숫자는 처리 전에도 0일 수 있으므로 저장된 좌표를 기준으로 확정 가능 여부를 판단한다.
 const hasPlacementCoordinates = computed(() => hasStoredPlacementCoordinates(props.plan))
-
 // ---------------------------------------------------------------------------
 // 상태 및 상수
 // ---------------------------------------------------------------------------
@@ -318,10 +315,6 @@ const selectedHistoryAction = computed(() => (
   )
 ))
 
-const nextProcessingVehicle = computed(() => (
-  orderedVehicleRows.value.find(row => row.action === displayedWorkflow.value?.action && canProcessVehicle(row))
-))
-
 function canResolveNoShow(vehicle) {
   return currentAtStop.value
     && progress.value?.currentStop?.status === 'BOARDING'
@@ -332,11 +325,7 @@ function canResolveNoShow(vehicle) {
 // 단계 내비게이션 & 표시 제어
 // ---------------------------------------------------------------------------
 const workflow = computed(() => {
-  const placeholder = hint => operationPlaceholder(selectedStop.value, hint)
-  if (!props.voyageId || !props.stopId) return placeholder('날짜와 항차, 기항지를 선택해 검색하세요.')
-  if (error.value && !progress.value) return placeholder('운항 상태 조회에 실패했습니다. 다시 검색해 주세요.')
-  if (!props.sceneReady || !progress.value) return placeholder('선택한 기항지의 운항 상태를 조회하고 있습니다.')
-  if (!props.planReady) return placeholder('선택한 기항지의 배치안을 조회하고 있습니다.')
+  if (!props.sceneReady) return null
   const flow = operationSteps({
     progress: progress.value,
     stopId: props.stopId,
@@ -364,16 +353,11 @@ const workflow = computed(() => {
       hint: '배치 좌표가 없는 신규 차량을 위해 재배치하세요.',
     }
   }
-  if (props.demoVoyage && flow && flow.action !== 'approve') {
-    return { ...flow, hint: '시연 항차는 실제 운항을 변경할 수 없습니다. 3D 뷰어의 시연 제어를 확인하세요.' }
-  }
-  return flow ?? placeholder('선택한 기항지의 운항 상태를 확인하세요. 현재 또는 다음 기항지를 선택할 수 있습니다.')
+  return flow
 })
 
 const canRestartPlacement = computed(() => (
-  !props.demoVoyage
-  && props.sceneReady
-  && !busy.value
+  !busy.value
   && !props.placementBusy
   && props.planReady
   && !props.rampFinalized
@@ -465,12 +449,6 @@ function generateFromControl() {
 
 const nextAction = action => (!busy.value && displayedWorkflow.value?.action === action ? 'next-operation' : '')
 
-const nextVehicle = item => {
-  if (busy.value || displayedWorkflow.value?.action !== item.action || !canProcessVehicle(item)) return ''
-  const first = orderedVehicleRows.value.find(row => row.action === item.action && canProcessVehicle(row))
-  return String(first?.id) === String(item.id) ? 'next-operation' : ''
-}
-
 const stopName = id => props.stops.find(s => String(s.id) === String(id))?.portName ?? `기항지 ${id}`
 
 function actionEnabled(item) {
@@ -498,7 +476,7 @@ function actionEnabled(item) {
 // ---------------------------------------------------------------------------
 async function changeRamp(action) {
   const requiredStep = action === 'open' ? 'ramp-open' : 'ramp-close'
-  if (props.demoVoyage || busy.value || displayedWorkflow.value?.action !== requiredStep) return
+  if (busy.value || displayedWorkflow.value?.action !== requiredStep) return
   if (action === 'close' && !canCloseRamp.value) return
   busy.value = true
   error.value = ''
@@ -516,7 +494,7 @@ async function changeRamp(action) {
 
 // 2. 운항 실행
 async function runVoyage(item) {
-  if (props.demoVoyage || !actionEnabled(item)) return
+  if (!actionEnabled(item)) return
   const id = props.voyageId
   busy.value = true
   error.value = ''
@@ -524,7 +502,7 @@ async function runVoyage(item) {
   try {
     if (item.action === 'DEPART') await props.closeForDeparture?.()
     progress.value = await transitionVoyage(id, item.stopId, item.action)
-    notice.value = `${item.label} 처리 완료`
+    notice.value = item.action === 'FINISH' ? '운항이 종료되었습니다.' : `${item.label} 처리 완료`
     await finishUpdate(
       id,
       item.action === 'DEPART'
@@ -570,7 +548,7 @@ async function advanceHistory(processedId, ids) {
 
 // 3. 차량 실행
 async function runVehicle(item, playback = null) {
-  if (props.demoVoyage || busy.value || !canProcessVehicle(item) || !props.sceneReady) return
+  if (busy.value || !canProcessVehicle(item) || !props.sceneReady) return
   const id = props.voyageId
   const stop = props.stopId
   const nextIds = nextHistoryIds(item.id, item.action)
@@ -615,11 +593,27 @@ async function runVehicle(item, playback = null) {
   }
 }
 
+// 호출 전광판에 표시된 차량만 기존 승선 API로 처리한다.
+async function processCalledVehicle(vehicleId) {
+  const item = orderedVehicleRows.value.find(row => String(row.id) === String(vehicleId) && row.action === 'load')
+  if (!item || !canProcessVehicle(item) || !props.sceneReady)
+    throw new Error('현재 승선 처리할 수 없는 차량입니다. 배치 순서와 램프 상태를 확인해 주세요.')
+  if (!await runVehicle(item)) throw new Error('승선 처리에 실패했습니다. 운항 제어의 오류를 확인해 주세요.')
+}
+
 async function runVehicleBatch(action) {
   const items = orderedVehicleRows.value.filter(row => row.action === action && (row.enabled ?? canProcessVehicle(row)))
   if (busy.value || !props.rampOpen || !items.length) return
   if (action === 'load' && unloadingPending.value) return
   if (!window.confirm(`${items.length}대 차량을 ${action === 'load' ? '승선' : '하선'} 처리할까요?`)) return
+
+  // 생략이 꺼져 있으면 서버 확인과 차량별 재생을 순서대로 완료한다.
+  if (props.isAnimationSkipped && !props.isAnimationSkipped()) {
+    for (const item of items) {
+      if (!await runVehicle(item)) break
+    }
+    return
+  }
 
   busy.value = true
   error.value = ''
@@ -697,16 +691,6 @@ function closeVehicleHistory() {
   historyError.value = ''
 }
 
-// 시연도 실제 운영과 동일한 API 및 순서 검사를 사용한다.
-async function processDemoVehicle(vehicleId, flow, playback) {
-  const action = flow === 'BOARDING' ? 'load' : 'unload'
-  const row = orderedVehicleRows.value.find(item => String(item.id) === String(vehicleId) && item.action === action)
-  if (!row) return false
-  return runVehicle(row, playback)
-}
-
-defineExpose({ processDemoVehicle })
-
 // ---------------------------------------------------------------------------
 // 하선 번호판 인식 폴링
 // ---------------------------------------------------------------------------
@@ -774,13 +758,13 @@ onBeforeUnmount(() => {
 
 <template>
   <section
+    v-if="voyageId"
     class="admin-panel vessel-detail-section operations-layout"
-    aria-label="운항 상태 및 배치 순서"
+    aria-label="실제 운항 처리"
   >
-    <h2>운항 상태 및 배치 순서</h2>
-    <p v-if="progress && sceneReady" role="status">항차 상태 · {{ progress.status }}
-      <template v-if="progress.currentStop"> · 현재 기항지 {{ stopName(progress.currentStop.id) }}</template>
-      <template v-if="selectedStop"> · 선택 기항지 {{ selectedStop.portName }} ({{ selectedStop.status }})</template>
+    <h2>실제 운항 처리</h2>
+    <p v-if="progress?.status === 'COMPLETED'" class="workflow-note" role="status">
+      운항이 종료되었습니다.
     </p>
 
     <nav v-if="workflow" class="operation-steps" aria-label="현재 기항지 운항 단계">
@@ -809,20 +793,7 @@ onBeforeUnmount(() => {
       <p role="status"><strong>다음 작업</strong> · {{ displayedWorkflow.hint }}</p>
     </nav>
 
-    <div v-if="demoVoyage" class="workflow-note">
-      <p>시연 항차 · 실제 운항과 승하선 상태는 변경할 수 없습니다. 램프와 경로는 아래 시연 제어에서 확인하세요.</p>
-      <div class="admin-row-actions" aria-label="시연 항차 배치 및 운항 제어">
-        <button type="button" class="admin-action" disabled title="시연 배치 생성은 전용 시연 화면에서 실행합니다.">배치 생성</button>
-        <button type="button" class="admin-action"
-          :disabled="!sceneReady || !planReady || !demoApprovalEligible || placementBusy || placementDirty
-            || !hasPlacementCoordinates || displayedWorkflow?.action !== 'approve' || plan?.status !== 'DRAFT'"
-          @click="emit('approve-plan')">시연 배치 확정</button>
-        <button type="button" class="admin-outline" disabled title="시연 항차의 실제 운항은 시작할 수 없습니다.">운항 시작</button>
-        <button type="button" class="admin-outline" disabled title="아래 시연 램프 제어를 이용하세요.">램프 개방</button>
-        <button type="button" class="admin-outline" disabled title="아래 시연 램프 제어를 이용하세요.">램프 폐쇄</button>
-      </div>
-    </div>
-    <div v-else class="operations-columns">
+    <div class="operations-columns">
       <div class="operations-overview">
         <div class="panel-heading">운항 제어</div>
 
@@ -831,6 +802,9 @@ onBeforeUnmount(() => {
         </p>
         <p v-if="plan && String(plan.voyageStopId) === String(stopId)" role="status">
           현재 배치 상태 · {{ plan.status }}
+        </p>
+        <p v-if="plan?.status === 'APPROVED' && !rampOpen && !rampFinalized" class="workflow-note" role="status">
+          램프 개방 시 서버가 배치 좌표와 이동 경로를 자동 검증합니다.
         </p>
         <p v-if="plan?.status === 'DRAFT' && planReady && !hasPlacementCoordinates" role="status" class="workflow-note">
           저장된 차량 좌표가 없습니다. 현장 체크인과 계근을 확인하고 배치를 다시 생성해 주세요.
@@ -917,6 +891,7 @@ onBeforeUnmount(() => {
           ref="boardingCallPanel"
           v-if="currentAtStop && rampOpen && progress?.currentStop?.status === 'BOARDING' && plan?.status === 'APPROVED'"
           :stop-id="stopId"
+          :process-vehicle="processCalledVehicle"
           @boarded="refresh"
         />
 
@@ -951,16 +926,6 @@ onBeforeUnmount(() => {
             @click="runVoyage(item)"
           >
             {{ item.label }} · {{ stopName(item.stopId) }}
-          </button>
-          <button
-            v-if="nextProcessingVehicle"
-            type="button"
-            class="admin-outline"
-            :disabled="busy"
-            :class="nextVehicle(nextProcessingVehicle)"
-            @click="showVehicleHistory(vehicles.find(v => String(v.id) === String(nextProcessingVehicle.id)))"
-          >
-            다음 차량 {{ nextProcessingVehicle.action === 'load' ? '승선' : '하선' }} 처리
           </button>
         </div>
 
@@ -1065,7 +1030,6 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </section>
-  <PassengerOperationsPanel v-if="currentAtStop && voyageId && stopId" :voyage-id="Number(voyageId)" :stop-id="Number(stopId)" />
 </template>
 
 <style scoped src="../../styles/pages/admin/voyage-operations-panel.css"></style>

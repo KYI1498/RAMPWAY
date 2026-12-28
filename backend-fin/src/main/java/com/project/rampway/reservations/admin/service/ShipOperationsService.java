@@ -41,7 +41,7 @@ public class ShipOperationsService {
     private final AdminScopeService scopes;
     private final JpaJson json;
     private final ObjectMapper mapper;
-    private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
+    private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
 
     public ShipOperationsService(
             PassengerRepository passengers,
@@ -55,7 +55,7 @@ public class ShipOperationsService {
             VesselDeckRepository decks,
             AdminScopeService scopes,
             JpaJson json,
-            ObjectMapper mapper, com.project.rampway.voyages.service.DemoVoyageGuard modeGuard) {
+            ObjectMapper mapper, com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard) {
         this.passengers = passengers;
         this.passengerEvents = passengerEvents;
         this.reservations = reservations;

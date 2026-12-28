@@ -9,10 +9,9 @@ import { useBoardingVoice } from '../../composables/useBoardingVoice'
 const route = useRoute()
 const { t } = useI18n()
 const stopId = computed(() => route.params.stopId)
-const demo = computed(() => route.query.demo === '1')
 const root = ref(null)
 const fullscreenError = ref(false)
-const { voiceEnabled, voiceError, voiceState, updateCall, toggleVoice } = useBoardingVoice(() => [stopId.value, demo.value])
+const { voiceEnabled, voiceError, voiceState, updateCall, toggleVoice } = useBoardingVoice(() => stopId.value)
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
 
 async function fullscreen() {
@@ -31,12 +30,10 @@ async function fullscreen() {
     <header class="boarding-display-header">
       <img :src="logo" alt="RAMPWAY">
       <h1>{{ t('portDisplay.calls') }}</h1>
-      <span v-if="demo">시연용</span>
     </header>
     <PublicVehicleGuidance
       :stop-id="stopId"
       kind="boarding"
-      :demo="demo"
       :show-board-link="false"
       @boarding-update="updateCall"
     />

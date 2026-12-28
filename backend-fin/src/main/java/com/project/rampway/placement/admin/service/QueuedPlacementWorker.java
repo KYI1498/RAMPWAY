@@ -41,6 +41,14 @@ class QueuedPlacementWorker {
     private void execute(QueuedJob job) {
         try {
             // 작업 확보를 먼저 커밋하고 AI 호출은 DB 잠금 없이 진행한다. 결과를 저장할 때 작업 상태를 다시 확인한다.
+            if ("SYSTEM".equals(job.source())) {
+                var input = placement.prepareSystem(job);
+                var candidates = engine.request("recommend", input).path("candidates");
+                placement.finishSystem(job, input, candidates);
+                return;
+            }
+            if (!"STAFF".equals(job.source()) || job.actor() == null)
+                throw new IllegalStateException("배치 요청 출처 또는 관리자 정보가 올바르지 않습니다.");
             var candidates = engine.request("recommend", job.input()).path("candidates");
             placement.finishQueued(
                     job.actor(),

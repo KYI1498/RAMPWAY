@@ -23,7 +23,7 @@ class VesselManagerLoadTest {
     private final VehicleOperationQueries operations = mock(VehicleOperationQueries.class);
     private final VehicleOperationService service =
             new VehicleOperationService(members, operations, mock(AdminScopeService.class),
-                    mock(com.project.rampway.voyages.service.DemoVoyageGuard.class));
+                    mock(com.project.rampway.voyages.service.OperationalVoyageGuard.class));
 
     @BeforeEach
     void assignedVesselManagerAndCheckedInVehicle() {

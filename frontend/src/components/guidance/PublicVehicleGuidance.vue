@@ -8,14 +8,13 @@ const props = defineProps({
   stopId: { type: [Number, String], required: true },
   kind: { type: String, required: true },
   showBoardLink: { type: Boolean, default: true },
-  demo: { type: Boolean, default: false },
 })
 const emit = defineEmits(['boarding-update'])
 const { t } = useI18n()
 const data = ref(null)
 const failed = ref(false)
 const entryPhase = computed(() => ['CALLED', 'REMINDER_1', 'REMINDER_2', 'REMINDER_3'].includes(data.value?.phase))
-watch(() => [props.stopId, props.kind, props.demo], ([stop, kind, demo], _, cleanup) => {
+watch(() => [props.stopId, props.kind], ([stop, kind], _, cleanup) => {
   const controller = new AbortController()
   let timer
   cleanup(() => {
@@ -27,7 +26,7 @@ watch(() => [props.stopId, props.kind, props.demo], ([stop, kind, demo], _, clea
   failed.value = false
   async function refresh() {
     try {
-      const path = kind === 'boarding' ? (demo ? 'demo-boarding-call' : 'boarding-call') : 'alighting-plan'
+      const path = kind === 'boarding' ? 'boarding-call' : 'alighting-plan'
       const response = await http.get(`/guidance/voyage-stops/${encodeURIComponent(stop)}/${path}`,
         { signal: controller.signal })
       if (controller.signal.aborted) return
@@ -40,7 +39,7 @@ watch(() => [props.stopId, props.kind, props.demo], ([stop, kind, demo], _, clea
       failed.value = true
       if (kind === 'boarding') emit('boarding-update', { stop, phase: 'UNAVAILABLE' })
     }
-    if (!controller.signal.aborted) timer = setTimeout(refresh, demo ? 1000 : 5000)
+    if (!controller.signal.aborted) timer = setTimeout(refresh, 5000)
   }
   if (stop) void refresh()
 }, { immediate: true })

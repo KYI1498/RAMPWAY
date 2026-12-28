@@ -38,7 +38,7 @@ class BoardingCallServiceTest {
     private final BoardingCallService calls =
             new BoardingCallService(scope, stops, plans, placements, mock(StopAssignmentRepository.class),
                     mock(com.project.rampway.plates.repository.PlateLogRepository.class),
-                    mock(com.project.rampway.voyages.service.DemoVoyageGuard.class));
+                    mock(com.project.rampway.voyages.service.OperationalVoyageGuard.class));
 
     @BeforeEach
     void openStop() {

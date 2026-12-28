@@ -66,6 +66,14 @@ public class PlacementInputService {
         this.segments = segments;
     }
 
+    // 지정된 12월 30일 시연 항차만 가정 램프 제원 대상을 판별한다.
+    public boolean isDecember30Demo(long voyageId) {
+        return voyages.findById(voyageId)
+                .filter(v -> "RW-DEMO24-20261230-0750".equals(v.getVoyageNumber())
+                        && java.time.LocalDate.of(2026, 12, 30).equals(v.getOperationDate()))
+                .isPresent();
+    }
+
     // 배치 입력 계약은 유지하고 장면 응답에만 차량 마스터의 외형 키를 추가한다.
     public void attachVisualModelKeys(JsonNode vehicles) {
         var ids = new java.util.HashSet<Long>();
@@ -75,8 +83,18 @@ public class PlacementInputService {
         }
         var keys = new java.util.HashMap<Long, String>();
         if (!ids.isEmpty()) {
-            for (var model : vehicleModels.findAllById(ids))
-                keys.put(model.getId(), model.getVisualModelKey());
+            for (var model : vehicleModels.findAllById(ids)) {
+                String key = model.getVisualModelKey();
+                // 시연 시드의 정확한 모델명만 화면용 외형에 연결한다. DB 제원은 변경하지 않는다.
+                if (key == null || key.isBlank()) {
+                    String name = model.getModelName();
+                    if ("S40-TEST-20261228-SMALL".equals(name) || "S40-DEMO-20261230-SMALL".equals(name)
+                            || "S40-DEMO-20261224-SMALL".equals(name)) key = "compact_car";
+                    if ("S40-TEST-20261228-MEDIUM".equals(name) || "S40-DEMO-20261230-MEDIUM".equals(name)
+                            || "S40-DEMO-20261224-MEDIUM".equals(name)) key = "sedan";
+                }
+                keys.put(model.getId(), key);
+            }
         }
         for (var node : vehicles) {
             if (!(node instanceof ObjectNode vehicle)) continue;
@@ -187,6 +205,28 @@ public class PlacementInputService {
                                                                                                 .getStatus()))));
     }
 
+    public long voyageForStop(long stop) {
+        return stops.findById(stop).orElseThrow().getVoyageId();
+    }
+
+    // 내부 자동 작업에 한해 기항지와 항차의 현재 상태를 잠금으로 확인한다.
+    public Optional<StopScope> findSystemStop(long stop, long voyage) {
+        return stops.findByIdForUpdate(stop)
+                .filter(s -> s.getVoyageId() == voyage)
+                .filter(s -> stops.findByVoyageIdOrderByStopOrder(voyage).stream()
+                        .filter(first -> first.getScheduledDepartureAt() != null)
+                        .findFirst().map(first -> first.getId().equals(stop)).orElse(false))
+                .flatMap(s -> voyages.findByIdForUpdate(voyage)
+                        .filter(v -> java.util.List.of("SCHEDULED", "BOARDING", "DELAYED").contains(v.getStatus()))
+                        .filter(v -> v.getOnlineBookingClosesAt() != null
+                                && !v.getOnlineBookingClosesAt().isAfter(java.time.Instant.now())
+                                && v.getScheduledDepartureAt().isAfter(java.time.Instant.now())
+                                && v.getVehicleSpacePolicySnapshot() != null)
+                        .map(v -> new StopScope(s.getId(), v.getId(), v.getVesselId(), s.getStopOrder(),
+                                s.getRampClosedAt() == null && !java.util.List.of("DEPARTED", "COMPLETED", "CANCELLED")
+                                        .contains(s.getStatus()))));
+    }
+
     public String rampState(long stop) {
         return stops.findById(stop).orElseThrow().getRampState();
     }
@@ -250,21 +290,35 @@ public class PlacementInputService {
     // 기존 가상 갑판에 계약이 없을 때만 DB 제원에서 V7.4 입력 계약을 구성한다.
     // 실제 geometry는 이후 어댑터가 별도로 검사하며 DB에는 저장하지 않는다.
     public void attachVirtualContract(JsonNode decks, JsonNode vehicles) {
+        attachVirtualContract(decks, vehicles, null);
+    }
+
+    // 운영 대상과 전체 예약 목록을 함께 사용해 작업 입력의 모델 계약을 구성한다.
+    public void attachVirtualContract(JsonNode decks, JsonNode vehicles, JsonNode fullManifest) {
         if (!decks.isArray() || decks.size() != 1) return;
         var deck = (tools.jackson.databind.node.ObjectNode) decks.get(0);
         var layout = deck.path("layoutData");
+        var boundary = layout.path("boundary");
+        boolean centered = boundary.isArray() && boundary.size() > 0
+                && boundary.get(0).isArray() && boundary.get(0).size() == 2
+                && boundary.get(0).get(0).asInt() == -6400
+                && boundary.get(0).get(1).asInt() == 0;
+        // 중심 원점 갑판도 DB 차량 계약을 사용한다. 형상 검증은 어댑터에서 별도로 수행한다.
         if (!(layout instanceof tools.jackson.databind.node.ObjectNode object)
-                || !layout.path("virtual_deck").asBoolean(false)
+                || (!layout.path("virtual_deck").asBoolean(false) && !centered)
                 || !"STERN_40".equals(layout.path("profile").asString())
-                || (!layout.path("v74").isMissingNode()
+                || (!centered && !layout.path("v74").isMissingNode()
                     && !"RAMPWAY_SIGNED_VIRTUAL_V1".equals(layout.path("v74").path("sourceContract").asString()))) return;
         var capacity = deck.path("maxWeightKg");
         if (!capacity.isNumber() || capacity.decimalValue().signum() <= 0
                 || capacity.decimalValue().compareTo(java.math.BigDecimal.valueOf(175277)) > 0) return;
         var ids = new java.util.HashSet<Long>();
-        for (var vehicle : vehicles) {
-            var id = vehicle.path("vehicleModelId");
-            if (id.isIntegralNumber()) ids.add(id.asLong());
+        for (var rows : new JsonNode[]{vehicles, fullManifest}) {
+            if (rows == null || !rows.isArray()) continue;
+            for (var vehicle : rows) {
+                var id = vehicle.path("vehicleModelId");
+                if (id.isIntegralNumber() && id.asLong() > 0) ids.add(id.asLong());
+            }
         }
         var contract = object.putObject("v74");
         contract.put("sourceContract", "RAMPWAY_SIGNED_VIRTUAL_V1");

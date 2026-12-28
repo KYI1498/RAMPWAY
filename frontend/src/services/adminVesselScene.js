@@ -14,9 +14,9 @@ async function get(path, signal) {
 async function mutate(path, method, data) {
   return (await http.request({ url: path, method, data, headers: headers() })).data
 }
-// 화면에서 요청한 모드는 서버가 담당 항차 범위 안에서 다시 필터링한다.
-export const getVesselAdminSummary = (date, page, signal, mode = 'OPERATIONAL') =>
-  get('/admin/dashboard/summary?' + new URLSearchParams({ date, page, size: 100, mode }), signal)
+// 서버에서 관리자의 담당 항차 범위를 확인한다.
+export const getVesselAdminSummary = (date, page, signal) =>
+  get('/admin/dashboard/summary?' + new URLSearchParams({ date, page, size: 100 }), signal)
 export const getVesselVoyageDetail = (id, signal) => get(`/admin/dashboard/assigned-voyages/${id}`, signal)
 export const getVesselPlacementPlans = (id, signal) => get(`/voyage-stops/${id}/placement-plans?page=0&size=100`, signal)
 export const getVesselPlacementScene = (id, signal, planId = null) => get(
@@ -24,10 +24,6 @@ export const getVesselPlacementScene = (id, signal, planId = null) => get(
 export const getVesselPlacementPlanDetail = (id, signal) => get(`/placement-plans/${id}`, signal)
 export const getPlacementPlan = getVesselPlacementPlanDetail
 export const getVesselPlacementInput = (id, signal) => get(`/voyage-stops/${id}/placement-input`, signal)
-// 시연 가상 배치는 실제 배치안으로 저장하지 않는다.
-export const getVesselDemoPlacement = id => http.post(`/voyage-stops/${id}/placement-demo`, null, {
-  headers: headers(), timeout: 180000,
-}).then(response => response.data)
 export const getVesselWhitelistSpace = (id, signal) => get(`/voyage-stops/${id}/whitelist-space`, signal)
 export const getVehicleOperationEvents = (id, page = 0, signal) =>
   get(`/reservation-vehicles/${id}/events?page=${page}&size=20`, signal)
@@ -55,9 +51,6 @@ export const validatePlacementPlan = (id, revision) => mutate(`/placement-plans/
 export const approvePlacementPlan = (id, revision) => mutate(`/placement-plans/${id}/approve`, 'POST', { revision })
 
 export const operateVesselRamp = (stop, action) => mutate(`/admin/voyage-stops/${stop}/ramp/${action}`, 'POST')
-// 시연 전용 요청은 실제 램프 상태를 변경하지 않는다.
-export const simulateVesselRamp = (stop, action) => mutate(`/admin/voyage-stops/${stop}/ramp/demo/${action}`, 'POST')
-
 export const getVoyageOperations = (id, signal) => get('/admin/voyages/' + id + '/operations', signal)
 export const transitionVoyage = (id, voyageStopId, action) =>
   mutate('/admin/voyages/' + id + '/operations', 'PATCH', { voyageStopId, action })

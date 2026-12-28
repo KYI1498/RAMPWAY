@@ -152,11 +152,7 @@ async function initialize() {
   pageError.value = ''
 
   try {
-    if (guidance.mode !== 'live') {
-      await guidance.setMode('live')
-    } else {
-      await guidance.initialize()
-    }
+    await guidance.initialize()
   } catch (error) {
     pageError.value =
       error?.message || t('guidance.errorInit')

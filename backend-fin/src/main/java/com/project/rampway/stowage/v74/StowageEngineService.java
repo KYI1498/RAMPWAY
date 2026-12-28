@@ -342,14 +342,24 @@ public final class StowageEngineService {
             candidate.set("routeProof", unverifiedRampProof("RETAINED_GEOMETRIC_PATH"));
             return response;
         }
-        var trace = new ArrayList<FreeSpaceAccess.Proof>();
-        String failure = planner.validate(input.path("plan").path("placements"), trace);
+        JsonNode savedRows = input.path("plan").path("placements");
+        String failure = planner.validate(savedRows);
+        List<FreeSpaceAccess.Proof> proofs = List.of();
+        if (failure == null) {
+            try {
+                proofs = planner.savedPathProofs(savedRows);
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                failure = "RETAINED_PATH_EXPORT_UNVERIFIED";
+            }
+        }
         var verdict = json.createObjectNode().put("valid", failure == null).put("safe", failure == null)
-                .put("algorithmVersion", "V7.4").put("validationScope", "RETAINED_AND_ORDERED_PATHS")
-                .put("virtualPathStatus", failure == null ? "VERIFIED" : "UNVERIFIED");
+                .put("algorithmVersion", "V7.4").put("validationScope", "RETAINED_AND_ORDERED_PATHS");
         if (failure != null) verdict.put("reason", failure);
+        var visits = new ArrayList<JsonNode>();
+        input.path("route").forEach(visits::add);
+        visits.sort(Comparator.comparingInt(row -> number(row, "stopOrder")));
         verdict.set("routeProof", failure == null
-                ? validatedRouteProof(input, trace, "RETAINED_GEOMETRIC_PATH")
+                ? routeProof(visits.stream().map(row -> String.valueOf(integer(row, "id"))).toList(), proofs)
                 : unverifiedRampProof("RETAINED_GEOMETRIC_PATH"));
         verdict.put("physicalRampStatus", "UNVERIFIED").put("animationEligible", false);
         if (failure == null) verdict.put("physicalValidationReason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
@@ -421,10 +431,10 @@ public final class StowageEngineService {
         // Validate the saved coordinates for both automatic and manual plans.
         if (operation.equals("validate") || operation.equals("validate-manual")) {
             Context context = prepare(input);
-            var trace = new ArrayList<FreeSpaceAccess.Proof>();
+            var proofs = new ArrayList<FreeSpaceAccess.Proof>();
             String failure = ManualPlacementValidation.validate(context.deckId(),
                     input.path("decks").get(0).path("maxWeightKg").asDouble(), context.vehicles(),
-                    input.path("plan").path("placements"), trace);
+                    input.path("plan").path("placements"), proofs);
             ObjectNode verdict = json.createObjectNode();
             int expected = (int) context.vehicles().stream().filter(v -> v.board() == 0).count();
             boolean complete = input.path("plan").path("placements").size() == expected;
@@ -433,10 +443,8 @@ public final class StowageEngineService {
                     .put("validationScope", "SAVED_GEOMETRY_AND_ORDERED_PATHS");
             if (failure != null) verdict.put("reason", failure);
             else if (!complete) verdict.put("reason", "INCOMPLETE_VEHICLE_SET");
-            verdict.put("virtualPathStatus", failure == null && complete ? "VERIFIED" : "UNVERIFIED");
             verdict.set("routeProof", failure == null && complete
-                    ? validatedRouteProof(input, trace, "VIRTUAL_DECK_GATE_ONLY")
-                    : unverifiedRampProof("VIRTUAL_DECK_GATE_ONLY"));
+                    ? routeProof(context, proofs) : unverifiedRampProof("VIRTUAL_DECK_GATE_ONLY"));
             verdict.put("physicalRampStatus", "UNVERIFIED").put("animationEligible", false);
             verdict.put("safe", false);
             if (failure == null && complete) verdict.put("physicalValidationReason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
@@ -526,46 +534,30 @@ public final class StowageEngineService {
     }
 
     private ObjectNode routeProof(Context context, List<FreeSpaceAccess.Proof> events) {
-        return routeProof(events, "VIRTUAL_DECK_GATE_ONLY", i -> i >= 0 && i < context.fixture().visits().size()
-                ? Long.parseLong(context.fixture().visits().get(i).port()) : -1L, i -> i + 1);
+        return routeProof(context.fixture().visits().stream().map(visit -> visit.port()).toList(), events);
     }
 
-    private ObjectNode validatedRouteProof(JsonNode input, List<FreeSpaceAccess.Proof> events, String scope) {
-        var stops = new ArrayList<JsonNode>();
-        input.path("route").forEach(stops::add);
-        stops.sort(Comparator.comparingInt(s -> s.path("stopOrder").asInt()));
-        var proof = routeProof(events, scope,
-                i -> i >= 0 && i < stops.size() ? stops.get(i).path("id").asLong(-1) : -1L,
-                i -> i >= 0 && i < stops.size() ? stops.get(i).path("stopOrder").asInt(-1) : -1);
-        proof.put("virtualPathStatus", "VERIFIED");
-        proof.put("virtualPlaybackEligible", !events.isEmpty() && proof.path("events").size() == events.size());
-        return proof;
-    }
-
-    private ObjectNode routeProof(List<FreeSpaceAccess.Proof> events, String scope,
-                                  java.util.function.IntToLongFunction stopId,
-                                  java.util.function.IntUnaryOperator stopOrder) {
+    private ObjectNode routeProof(List<String> visitIds, List<FreeSpaceAccess.Proof> events) {
         var root = json.createObjectNode();
         root.put("schemaVersion", 1)
                 .put("algorithmVersion", "V7.4")
                 .put("coordinateSystem", "DECK_LOCAL_X_PORT_TO_STARBOARD_Y_BOW_TO_STERN_MM")
-                .put("proofScope", scope)
+                .put("proofScope", "VIRTUAL_DECK_GATE_ONLY")
                 .put("gateSource", "VIRTUAL_FULL_DECK_WIDTH")
                 .put("physicalRampStatus", "UNVERIFIED")
                 .put("animationEligible", false);
         var rows = root.putArray("events");
         Map<String, Integer> actionOrders = new HashMap<>();
-        int eventSequence = 0;
         for (var event : events) {
-            long visitId = stopId.applyAsLong(event.stop());
-            if (visitId <= 0) continue;
+            if (event.stop() < 0 || event.stop() >= visitIds.size()) continue;
+            var visitId = visitIds.get(event.stop());
             String action = event.entering() ? "BOARD" : "UNLOAD";
             String key = visitId + ":" + action;
             int actionOrder = actionOrders.merge(key, 1, Integer::sum);
             var row = rows.addObject();
-            row.put("stopId", visitId)
-                    .put("stopOrder", stopOrder.applyAsInt(event.stop()))
-                    .put("eventSequence", ++eventSequence)
+            row.put("stopId", Long.parseLong(visitId))
+                    .put("stopOrder", event.stop() + 1)
+                    .put("eventSequence", event.sequence() + 1)
                     .put("action", action)
                     .put("actionOrder", actionOrder)
                     .put("reservationVehicleId", event.vehicle().v().id())

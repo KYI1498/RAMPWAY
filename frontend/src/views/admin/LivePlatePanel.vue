@@ -94,7 +94,15 @@ const liveItems = computed(() => {
   const history = results.value
     .filter(isVisibleForCamera)
     .map(item => ({ ...item, live: false }))
-  return [...current, ...history]
+  // 동일 번호판의 반복 판독은 최신 결과 한 건만 표시한다.
+  const seen = new Set()
+  return [...current, ...history].filter(item => {
+    const plate = normalizePlate(item.plate)
+    if (!plate) return true
+    if (seen.has(plate)) return false
+    seen.add(plate)
+    return true
+  })
 })
 
 const livePages = computed(() => Math.ceil(liveItems.value.length / LIVE_PAGE_SIZE))

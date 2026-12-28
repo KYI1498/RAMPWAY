@@ -17,7 +17,6 @@ import { formatDisplayDate } from '../../utils/displayDate'
 const route = useRoute()
 const { t, locale } = useI18n()
 const banner = `${import.meta.env.BASE_URL}home/ferry.png`
-const demo = ref(false)
 const id = computed(() => route.params.id)
 const categories = [
   '',
@@ -54,7 +53,7 @@ const {
   changePage,
   resetAndLoad,
 } = usePagination(
-  (query, signal) => getNotices(query, { demo: demo.value, signal }),
+  (query, signal) => getNotices(query, { signal }),
 )
 
 const listStatus = computed(() => {
@@ -104,8 +103,8 @@ function formatViews(count) {
     : '—'
 }
 
-watch(demo, () => resetAndLoad(params.value), { immediate: true })
-watch([id, demo], async ([noticeId, usingDemo], _previous, onCleanup) => {
+void resetAndLoad(params.value)
+watch(id, async (noticeId, _previous, onCleanup) => {
   detail.value = null
   if (!noticeId) return
 
@@ -114,7 +113,7 @@ watch([id, demo], async ([noticeId, usingDemo], _previous, onCleanup) => {
   detailStatus.value = 'loading'
   detailError.value = null
   try {
-    const result = await getNotice(noticeId, { demo: usingDemo, signal: controller.signal })
+    const result = await getNotice(noticeId, { signal: controller.signal })
     if (controller.signal.aborted) return
     detail.value = result
     detailStatus.value = result ? '' : 'missing'
@@ -146,7 +145,6 @@ const buttonText = useButtonText()
     </header>
 
     <div class="shell notices-content">
-      <p v-if="demo" class="notices-muted">{{ t('notices.demo') }}</p>
       <section v-if="!id" class="support-list-card">
         <div
           class="notices-categories"

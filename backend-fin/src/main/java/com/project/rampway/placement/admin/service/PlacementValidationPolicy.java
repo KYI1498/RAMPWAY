@@ -59,6 +59,17 @@ final class PlacementValidationPolicy {
         }
     }
 
+    // 운영 계획도 엔진이 재검증한 가상 경로가 있을 때만 계획으로 확정한다.
+    // 실제 램프 개방 권한은 이 판정으로 부여하지 않는다.
+    static boolean canApproveVirtualPlan(JsonNode result) {
+        JsonNode events = result.path("routeProof").path("events");
+        if (!result.path("valid").asBoolean(false) || !events.isArray() || events.isEmpty()) return false;
+        for (JsonNode event : events) {
+            if (!event.path("verified").asBoolean(false)) return false;
+        }
+        return true;
+    }
+
     // 예외 승인도 엔진의 좌표·경로 검증을 통과한 경우에만 허용한다.
     static boolean canApprove(boolean engineValid, boolean physicalVerified, boolean allowUnverified) {
         return engineValid && (physicalVerified || allowUnverified);

@@ -2,7 +2,6 @@
   "supportPages": {
     "openKakaoMap": "Kakaoマップで見る",
     "faqIntro": "よくある質問の回答を確認できます。",
-    "demoFaq": "開発用FAQデータ",
     "questions": "すべての質問",
     "TITLE_CONTENT": "質問と回答",
     "TITLE": "質問",
@@ -15,13 +14,11 @@
     "loginRequired": "お問い合わせにはログインが必要です。",
     "write": "お問い合わせを書く",
     "inquiryPending": "お問い合わせ機能を準備中です。",
-    "demoInquiry": "開発用デモです。テスト内容のみ入力してください。",
     "submit": "送信",
     "history": "お問い合わせ履歴",
     "noInquiries": "お問い合わせはありません。",
     "received": "受付済み",
     "required": "件名と本文を入力してください。",
-    "demoReceived": "デモのお問い合わせを受け付けました。",
     "answered": "回答済み"
   }
 }

@@ -17,24 +17,20 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
         where upper(w.plate_number) = :plate and w.member_id is null
           and w.whitelist_enabled and w.deleted_at is null and w.vehicle_model_id is not null
           and w.whitelist_valid_until >= (current_timestamp at time zone 'Asia/Seoul')::date
-          and (coalesce(w.whitelist_organization, '') <> 'RAMPWAY S40 DEMO 20261230' or :allowDemo = true)
         limit 2
         """, nativeQuery = true)
-    List<Long> findPublicWhitelistModelIds(@Param("plate") String plate, @Param("allowDemo") boolean allowDemo);
+    List<Long> findPublicWhitelistModelIds(@Param("plate") String plate);
 
     @Query(value = """
         select w.id from vehicles w join vehicle_models m on m.id = :modelId
         where upper(w.plate_number) = :plate and w.whitelist_enabled and w.deleted_at is null
           and w.whitelist_valid_until >= :operationDate and (w.member_id is null or w.member_id = :memberId)
-          and (coalesce(w.whitelist_organization, '') <> 'RAMPWAY S40 DEMO 20261230'
-            or (:allowDemo = true and exists (select 1 from voyages v where v.id = :voyageId
-              and v.voyage_number = '에스트래픽호-20261230-0750' and v.status_reason = 'STERN_40_DEMO')))
           and (w.vehicle_model_id = m.id or (w.vehicle_model_id is null
             and w.vehicle_type = m.vehicle_type and w.length_mm = m.length_mm
             and w.width_mm = m.width_mm and w.height_mm = m.height_mm))
         """, nativeQuery = true)
     List<Long> findQualifiedWhitelistIds(Long modelId, String plate, java.time.LocalDate operationDate,
-            Long memberId, boolean allowDemo, Long voyageId);
+            Long memberId);
 
 
     // 본인 소유이며 삭제되지 않은 차량으로 범위를 제한한다.

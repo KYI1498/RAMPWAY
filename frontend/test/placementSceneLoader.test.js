@@ -3,6 +3,34 @@ import assert from 'node:assert/strict'
 import { nextTick, ref } from 'vue'
 import { watchPlacementScene } from '../src/views/admin/placementSceneLoader.js'
 
+test('uses embedded plan detail and shares concurrent scene refreshes', async () => {
+  const stopId = ref(622)
+  const selectedPlanId = ref(4)
+  let sceneCalls = 0
+  let detailCalls = 0
+  let finish
+  const livePlanDetail = ref(null)
+  const loader = watchPlacementScene({
+    isLoadingPage: ref(true), signedIn: ref(true), stopId, selectedPlanId,
+    selectedPlanStopId: ref(622), plansLoadedStopId: ref(622), reloadScene: ref(0),
+    liveScene: ref(null), livePlanDetail, loadedSceneStopId: ref(null), loadingScene: ref(false),
+    getScene: () => {
+      sceneCalls++
+      return new Promise(resolve => { finish = resolve })
+    },
+    getPlan: async () => { detailCalls++; return null },
+    onReset() {}, onSuccess() {}, onError(error) { throw error },
+  })
+  const first = loader.refresh()
+  const second = loader.refresh()
+  finish({ plan: { id: 4 }, planDetail: { id: 4, placements: [] } })
+  assert.equal(await first, true)
+  assert.equal(await second, true)
+  assert.equal(sceneCalls, 1)
+  assert.equal(detailCalls, 0)
+  assert.equal(livePlanDetail.value.id, 4)
+})
+
 test('date-only selection waits for the final stop and plan before loading one scene', async () => {
   const isLoadingPage = ref(true)
   const signedIn = ref(true)
@@ -105,4 +133,35 @@ test('cancels an in-flight scene when the stop changes and only loads the final 
   assert.equal(calls.length, 2)
   assert.equal(calls[1].id, 6224)
   assert.equal(calls[1].signal.aborted, false)
+})
+
+test('reuses a selected plan scene and reloads after explicit refresh or save', async () => {
+  const selectedPlanId = ref(1)
+  const calls = []
+  const liveScene = ref(null)
+  const loader = watchPlacementScene({
+    isLoadingPage: ref(true), signedIn: ref(true), stopId: ref(10), selectedPlanId,
+    selectedPlanStopId: ref(10), plansLoadedStopId: ref(10), reloadScene: ref(0),
+    liveScene, livePlanDetail: ref(null), loadedSceneStopId: ref(null), loadingScene: ref(false),
+    getScene: async (stop, signal, id) => {
+      calls.push(id)
+      return { plan: { id }, planDetail: { id, placements: [] } }
+    },
+    getPlan: async () => { throw new Error('unexpected detail request') },
+    onReset() {}, onSuccess() {}, onError(error) { throw error },
+  })
+  const settle = async () => { await nextTick(); await new Promise(resolve => setImmediate(resolve)) }
+  await settle()
+  selectedPlanId.value = 2
+  await settle()
+  selectedPlanId.value = 1
+  await settle()
+  assert.deepEqual(calls, [1, 2])
+  assert.equal(liveScene.value.plan.id, 1)
+  await loader.refresh()
+  assert.deepEqual(calls, [1, 2, 1])
+  loader.invalidate()
+  selectedPlanId.value = 2
+  await settle()
+  assert.deepEqual(calls, [1, 2, 1, 2])
 })

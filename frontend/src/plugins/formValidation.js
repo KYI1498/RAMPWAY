@@ -5,6 +5,20 @@ const notices = new WeakMap()
 let nextId = 0
 let pendingFocus
 
+// 입력 이름을 사용해 화면마다 같은 형식으로 안내한다.
+function fieldLabel(field) {
+  const label = field.labels?.[0]
+  if (!label) return ''
+  const copy = label.cloneNode(true)
+  copy.querySelectorAll('input, select, textarea, .ui-field-error, button').forEach(node => node.remove())
+  return copy.textContent.trim().replace(/\s+/g, ' ')
+}
+
+function objectParticle(label) {
+  const code = label.charCodeAt(label.length - 1) - 0xac00
+  return code >= 0 && code <= 11171 && code % 28 !== 0 ? '을' : '를'
+}
+
 function messageFor(field) {
   const validity = field.validity
   const locale = field.closest('.site-admin') ? 'ko' : i18n.global.locale.value
@@ -13,7 +27,11 @@ function messageFor(field) {
   if (validity.customError) return field.validationMessage
   if (validity.valueMissing) {
     if (field.type === 'checkbox') return translate('check')
-    if (['radio', 'select-one', 'select-multiple', 'file', 'date'].includes(field.type)) return translate('choose')
+    const label = fieldLabel(field)
+    if (['radio', 'select-one', 'select-multiple', 'file', 'date'].includes(field.type)) {
+      return label ? translate('chooseField', { field: label, particle: objectParticle(label) }) : translate('choose')
+    }
+    if (label) return translate('requiredField', { field: label, particle: objectParticle(label) })
     return translate('required')
   }
   if (validity.typeMismatch && field.type === 'email') return translate('email')

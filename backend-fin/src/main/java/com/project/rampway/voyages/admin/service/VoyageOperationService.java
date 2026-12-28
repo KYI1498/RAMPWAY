@@ -30,7 +30,7 @@ public class VoyageOperationService {
     private final VesselDeckRepository decks;
     private final AdminScopeService scopes;
     private final VehicleEventRepository vehicleEvents;
-    private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
+    private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
 
     public VoyageOperationService(
             VoyageRepository voyages,
@@ -41,7 +41,7 @@ public class VoyageOperationService {
             VesselDeckRepository decks,
             AdminScopeService scopes,
             VehicleEventRepository vehicleEvents,
-            com.project.rampway.voyages.service.DemoVoyageGuard modeGuard) {
+            com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard) {
         this.voyages = voyages;
         this.stops = stops;
         this.reservations = reservations;

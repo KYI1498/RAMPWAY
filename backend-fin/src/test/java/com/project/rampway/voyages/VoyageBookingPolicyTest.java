@@ -15,16 +15,13 @@ class VoyageBookingPolicyTest {
         assertEquals(explicit, voyage.onlineBookingDeadline());
     }
 
-    @Test void hidesDemoFromCustomersWithoutChangingOrdinaryVoyages() {
+    @Test void customerVisibilityDoesNotDependOnLegacyMarkers() {
+        var visibility = new com.project.rampway.voyages.service.CustomerVoyageVisibility();
         var voyage = new Voyage();
         voyage.setVoyageNumber("에스트래픽호-20261230-0750");
         voyage.setStatusReason("STERN_40_DEMO");
-        assertTrue(voyage.isCustomerHidden());
-        voyage.setStatusReason(null);
-        assertTrue(voyage.isCustomerHidden());
-        voyage.setVoyageNumber("RW-20261230");
-        assertFalse(voyage.isCustomerHidden());
+        assertFalse(visibility.isHidden(voyage));
         voyage.setVoyageNumber("TEST-V74-DAILY-001");
-        assertTrue(voyage.isCustomerHidden());
+        assertFalse(visibility.isHidden(voyage));
     }
 }

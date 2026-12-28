@@ -16,6 +16,22 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 // reservation_vehicles 영속 데이터에 접근한다.
 public interface ReservationVehicleRepository extends JpaRepository<ReservationVehicle, Long>, JpaSpecificationExecutor<ReservationVehicle> {
+    // 공개 조회는 당일 이후 확정 예약의 정확히 일치하는 번호판만 대상으로 한다.
+    @Query("""
+        select v from ReservationVehicle v
+        join fetch v.reservationIdReference r
+        join fetch r.voyageIdReference voyage
+        left join fetch voyage.vesselIdReference
+        where upper(replace(v.plateNumber, ' ', '')) = :plate
+          and r.status in ('CONFIRMED', 'PARTIALLY_CANCELLED')
+          and v.status in ('RESERVED', 'CHECKED_IN', 'LOADED')
+          and voyage.operationDate >= :today
+          and voyage.status <> 'CANCELLED'
+        order by voyage.operationDate desc, v.id desc
+        """)
+    List<ReservationVehicle> findPublicDeckCandidates(@Param("plate") String plate,
+            @Param("today") java.time.LocalDate today, Pageable pageable);
+
     @Query(value = """
         select exists(select 1 from vehicle_events where reservation_vehicle_id = :vehicleId)
             or exists(select 1 from vehicle_placements where reservation_vehicle_id = :vehicleId)

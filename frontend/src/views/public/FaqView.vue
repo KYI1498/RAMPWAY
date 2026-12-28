@@ -15,7 +15,6 @@ import { getFaqAnswer, getFaqs } from '../../services/support'
 
 const { t } = useI18n()
 const route = useRoute()
-const demo = ref(false)
 const categoryOptions = ['', ...NOTICE_CATEGORIES.filter(item => item !== 'GENERAL'), 'GENERAL']
 const filters = ref({ category: '', keyword: '', searchField: 'TITLE_CONTENT' })
 const keyword = ref('')
@@ -39,7 +38,7 @@ const {
   resetAndLoad,
   changePage,
 } = usePagination(
-  (params, signal) => getFaqs(params, { demo: demo.value, signal }),
+  (params, signal) => getFaqs(params, { signal }),
 )
 
 const listStatus = computed(() => {
@@ -63,7 +62,7 @@ function movePage(nextPage) {
   return changePage(nextPage, filters.value)
 }
 
-watch(demo, () => filter(), { immediate: true })
+void filter()
 watch(openId, async (id, _previous, onCleanup) => {
   answer.value = ''
   answerError.value = null
@@ -102,7 +101,6 @@ const buttonText = useButtonText()
       :description="t('supportPages.faqIntro')"
     />
     <div class="shell notices-content">
-      <p v-if="demo" class="notices-muted">{{ t('supportPages.demoFaq') }}</p>
       <section class="support-list-card">
         <div
           class="notices-categories"

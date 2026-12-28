@@ -34,13 +34,13 @@ export class BookingSubmissionError extends Error {
   }
 }
 
-export async function searchBookingTrips(request, demo, page = 0, signal) {
+export async function searchBookingTrips(request, page = 0, signal) {
   const params = await resolveBookingPorts(request, signal)
   const { data } = await http.get('/voyages', { params: { ...params, page, size: 10 }, signal })
   return data
 }
 
-export async function lookupBookingVehicle(plateNumber, demo, accessToken) {
+export async function lookupBookingVehicle(plateNumber, accessToken) {
   // 이 요청에만 회원 토큰이나 비회원 CREATE 토큰을 보낸다.
   const { data } = await http.post('/booking/vehicle-lookup', { plateNumber }, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -66,7 +66,7 @@ export async function verifyBookingEmailCode(challengeId, code) {
   return data
 }
 
-export async function quoteBooking(request, demo) {
+export async function quoteBooking(request) {
   // 운항 목록의 항차 ID는 견적 계약에서 voyageId라는 이름을 사용한다.
   const trips = request.trips.map(trip => ({
     voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId,
@@ -103,10 +103,14 @@ export async function requestPlacementPreview(leg, vehicleModelId, previewContex
 }
 
 // 결제 확인 화면으로 이동하기 전에 각 항차의 차량 배치 가능 여부를 확인한다.
-export async function checkBookingPlacement(legs, vehicles, passengers, accessToken) {
-  if (!vehicles.length) return
+export async function checkBookingPlacement(legs, vehicles, passengers, accessToken, onProgress = () => {}) {
+  if (!vehicles.length) return []
   const vehicle = vehicles[0]
-  for (const leg of legs) {
+  let capacityPassed = 0
+  let previewPassed = 0
+  let policyPassed = 0
+  onProgress('capacity', 'active')
+  const previews = await Promise.all(legs.map(async leg => {
     let capacity
     try {
       const { data } = await http.post('/reservations/availability', {
@@ -119,15 +123,25 @@ export async function checkBookingPlacement(legs, vehicles, passengers, accessTo
     if (capacity?.available !== true) {
       throw new BookingSubmissionError(capacity?.available === false ? 'capacityUnavailable' : 'previewUnavailable')
     }
-    await requestPlacementPreview(leg, vehicle.vehicleModelId, capacity.previewContext, {
+    if (++capacityPassed === legs.length) onProgress('capacity', 'passed')
+    // 수용량 응답의 허용 공간과 입력 지문을 확인한 뒤 AI 판정을 시작한다.
+    if (!capacity.previewContext?.allowedSpacePools?.length || !capacity.previewContext?.inputFingerprint)
+      throw new BookingSubmissionError('previewUnavailable')
+    if (++policyPassed === legs.length) onProgress('policy', 'passed')
+    onProgress('preview', 'active')
+    const previewId = await requestPlacementPreview(leg, vehicle.vehicleModelId, capacity.previewContext, {
       token: accessToken, passengers, plateNumber: vehicle.plateNumber,
     })
-  }
+    if (++previewPassed === legs.length) onProgress('preview', 'passed')
+    return { ...leg, previewId }
+  }))
+  return previews
 }
 
 async function prepareReservation(request, accessToken) {
-  let previewId
-  if (request.vehicles.length) {
+  // 미리 확인한 판정은 서버가 예약 저장 시 잠금 상태에서 다시 검증한다.
+  let previewId = request.previewId
+  if (request.vehicles.length && !previewId) {
     const { vehicleModelId, plateNumber, savedVehicleId } = request.vehicles[0]
     const { data: capacity } = await http.post('/reservations/availability', {
       ...request.leg,

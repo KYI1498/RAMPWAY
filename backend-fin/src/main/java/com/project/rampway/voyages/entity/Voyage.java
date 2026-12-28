@@ -26,16 +26,6 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Setter
 @EntityListeners(AuditingEntityListener.class)
 public class Voyage {
-    public boolean isAdminTestVoyage() {
-        return voyageNumber != null && voyageNumber.startsWith("TEST-V74-DAILY-");
-    }
-
-    // 시연 운항은 관리자에게만 노출하고 고객 검색·예약에서는 제외한다.
-    public boolean isCustomerHidden() {
-        return isAdminTestVoyage() || "STERN_40_DEMO".equals(statusReason)
-                || "에스트래픽호-20261230-0750".equals(voyageNumber);
-    }
-
     // id 컬럼에 매핑한다.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

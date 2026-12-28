@@ -118,7 +118,7 @@ public class PlacementJobService {
                                     job.getRequestedBy(),
                                     job.getVoyageStopId(),
                                     job.getExecutionMode(),
-                                    json.view(job.getInputSnapshot()));
+                                    json.view(job.getInputSnapshot()), job.getRequestSource(), job.getRequestKey());
                         });
     }
 
@@ -148,5 +148,27 @@ public class PlacementJobService {
         return json.view(jobs.findById(id).orElseThrow());
     }
 
-    public record QueuedJob(long id, long actor, long stop, String mode, JsonNode input) {}
+    public record QueuedJob(long id, Long actor, long stop, String mode, JsonNode input,
+                            String source, String key) {
+        public QueuedJob(long id, Long actor, long stop, String mode, JsonNode input) {
+            this(id, actor, stop, mode, input, "STAFF", null);
+        }
+    }
+
+    // 시스템 작업은 저장된 요청 출처와 키를 잠금 상태에서 다시 확인한다.
+    public boolean isRunningSystemJob(long id, long stop, long voyage) {
+        var job = jobs.findByIdForUpdate(id).orElseThrow();
+        return "RUNNING".equals(job.getStatus())
+                && "SYSTEM".equals(job.getRequestSource())
+                && job.getRequestedBy() == null
+                && "FINAL".equals(job.getExecutionMode())
+                && job.getVoyageStopId() == stop && job.getVoyageId() == voyage
+                && ("online-close:" + voyage + ":" + stop).equals(job.getRequestKey());
+    }
+
+    // 최초 시스템 요청의 정책 스냅샷을 실제 엔진 입력으로 확장해 보관한다.
+    public void saveSystemInput(long id, JsonNode input) {
+        var job = jobs.findByIdForUpdate(id).orElseThrow();
+        if ("RUNNING".equals(job.getStatus())) job.setInputSnapshot(json.persist(input));
+    }
 }

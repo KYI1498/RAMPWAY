@@ -1,11 +1,9 @@
 // 1. 화면 · verifiedTransitRoute
-export function verifiedTransitRoute({ proof, plan, vehicleId, action, stopOrder, dimensions, virtualInspection = false }) {
-  const virtualReady = virtualInspection && plan?.status === 'APPROVED'
-    && proof?.virtualPathStatus === 'VERIFIED' && proof?.virtualPlaybackEligible === true
-  const physicalReady = plan?.animationEligible && proof?.animationEligible
-    && proof?.physicalRampStatus === 'VERIFIED'
-  if (!plan || !plan.routeProofCurrent || !(virtualInspection ? virtualReady : physicalReady)
-    || proof?.planId !== plan.id || proof?.planRevision !== plan.revision) {
+export function verifiedTransitRoute({ proof, plan, vehicleId, action, stopOrder, dimensions, virtualPlayback = false }) {
+  const eligible = virtualPlayback ? plan?.virtualPlaybackEligible === true
+    : plan?.animationEligible && proof?.animationEligible
+  if (!plan || !plan.routeProofCurrent || !eligible || !proof || proof.planId !== plan.id
+    || proof.planRevision !== plan.revision) {
     return {
       ok: false,
       reason: proof?.physicalRampStatus === 'UNVERIFIED'
@@ -15,8 +13,7 @@ export function verifiedTransitRoute({ proof, plan, vehicleId, action, stopOrder
   }
   const event = proof.events?.find(row => Number(row.reservationVehicleId) === Number(vehicleId)
     && row.action === action && Number(row.stopOrder) === Number(stopOrder))
-  if (!event?.verified || !Array.isArray(event.waypoints) || event.waypoints.length < 2
-    || event.waypoints.some(p => !Number.isFinite(Number(p.xMm)) || !Number.isFinite(Number(p.yMm)))) {
+  if (!event?.verified || !Array.isArray(event.waypoints) || event.waypoints.length < 2) {
     return { ok: false, reason: 'ROUTE_PROOF_EVENT_MISSING' }
   }
   const deckLengthMm = Number(dimensions?.deckLengthMm)

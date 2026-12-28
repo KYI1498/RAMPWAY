@@ -369,7 +369,6 @@ const buttonText = useButtonText()
                             {{ t('bookingLookup.paymentStatus') }}: {{ liveDetail.paymentStatus ?? '—' }} ·
                             {{ t('bookingLookup.refundStatus') }}: {{ liveDetail.refundStatus ?? '—' }}
                           </span>
-                          <span v-else-if="!live">{{ t('mypage.demoDetail') }} · {{ entry.id }} · {{ entry.date }}</span>
                           <span v-else-if="!actionError">{{ t('supportPages.loading') }}</span>
                           <RouterLink v-if="liveDetail" class="auth-outline"
                             :to="{ name: 'booking-lookup', query: { reservationId: liveDetail.id } }">

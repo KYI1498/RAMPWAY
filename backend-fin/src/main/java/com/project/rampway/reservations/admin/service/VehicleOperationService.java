@@ -26,11 +26,11 @@ public class VehicleOperationService {
     private final MemberRepository members;
     private final VehicleOperationQueries operations;
     private final com.project.rampway.members.admin.service.AdminScopeService scope;
-    private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
+    private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
 
     public VehicleOperationService(MemberRepository members, VehicleOperationQueries operations,
             com.project.rampway.members.admin.service.AdminScopeService scope,
-            com.project.rampway.voyages.service.DemoVoyageGuard modeGuard) {
+            com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard) {
         this.members = members;
         this.operations = operations;
         this.scope = scope;
