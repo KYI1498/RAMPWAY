@@ -89,6 +89,16 @@ public class RampOperationController {
             boolean unloadingArrival = "ARRIVED".equals(target.getStatus())
                     && Boolean.TRUE.equals(target.getAlightingAllowed());
             if (!approved && !unloadingArrival) throw conflict("승인된 실제 배치안이 필요합니다.");
+            // 가상 계획 확정만으로 실제 램프를 열 수 없다. 현재 기항지의 물리 검증을 별도로 확인한다.
+            boolean physicalVerified = plans.findByVoyageStopId(stop).stream().anyMatch(p -> {
+                var validation = p.getValidationResult();
+                return "APPROVED".equals(p.getStatus()) && !"VIRTUAL".equals(p.getExecutionMode())
+                        && validation != null && validation.path("valid").asBoolean(false)
+                        && "VERIFIED".equals(validation.path("physicalRampStatus").asText())
+                        && validation.path("animationEligible").asBoolean(false);
+            });
+            if (!physicalVerified) throw new AdminRequestException(HttpStatus.CONFLICT,
+                    "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE", "가상 배치가 확정되었습니다. 실제 램프 물리 검증 후 개방해 주세요.");
             target.setRampClosedAt(null);
             target.setRampClosedBy(null);
             target.setRampState("OPEN");

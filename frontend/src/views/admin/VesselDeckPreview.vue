@@ -23,6 +23,7 @@ import { sceneGeometryKey } from './sceneGeometryKey.js'
 import { calculateDeckMoments } from './deckMoments.js'
 import { isBoardingPlaybackCandidate, isUnloadingPlaybackCandidate } from './vehiclePlaybackState.js'
 import { verifiedTransitRoute } from './verifiedTransitRoute.js'
+import { placementValidationReason } from './placementFeedback.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
 import { TtsService } from '../../services/ttsService'
@@ -1204,6 +1205,16 @@ function buildVerifiedTransitRoute(vehicle, direction) {
   return result.route
 }
 
+// 운영 경로는 저장된 계획의 검증 결과만 확인한다. 차량 상태는 변경하지 않는다.
+function checkSelectedTransit(direction) {
+  if (!current.value) return
+  transitFailure = ''
+  const route = buildVerifiedTransitRoute(current.value, direction)
+  setFeedback(route?.length
+    ? '현재 배치안의 승하선 경로가 확인되었습니다.'
+    : transitFailure || '현재 배치안에서 경로를 확인할 수 없습니다.')
+}
+
 function paintAnimatedVehicle(id, item) {
   const override = animationOverrides.get(id)
   if (!override) return
@@ -2106,7 +2117,7 @@ defineExpose({ advanceSimulatedStage, playConfirmedBoarding, holdForBoarding, ca
       <span v-if="Array.isArray(validationResult.errors) && validationResult.errors.length">
         {{ validationResult.errors.map(item => item.message ?? item.code ?? item).join(' · ') }}
       </span>
-      <span v-else-if="validationResult.valid !== true">{{ validationResult.reason || '검증 결과의 오류 항목을 확인한 뒤 다시 저장해 주세요.' }}</span>
+      <span v-else-if="validationResult.valid !== true">{{ placementValidationReason(validationResult.reason) }}</span>
     </div>
 
     <div class="rw-legend-toggle-row">
@@ -2192,6 +2203,13 @@ defineExpose({ advanceSimulatedStage, playConfirmedBoarding, holdForBoarding, ca
             </div>
           </div>
         </div>
+      </div>
+
+      <div v-if="!demoMode && !sample && !readOnly && current" class="rw-selected-actions">
+        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy"
+          @click="checkSelectedTransit('BOARDING')">승선 경로 확인</button>
+        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy || unloadingStopOrder == null"
+          @click="checkSelectedTransit('UNLOADING')">하선 경로 확인</button>
       </div>
 
       <div v-if="editing" class="rw-selected-actions">

@@ -1,0 +1,51 @@
+.vehicle-deck-lookup {
+  max-width: 1080px;
+  min-height: 65vh;
+  margin: 0 auto;
+  padding: 40px 24px 64px;
+  color: rgb(var(--v-theme-ink));
+}
+.vehicle-deck-lookup h1 { margin: 0 0 8px; font-size: 32px; }
+.intro { color: rgb(var(--v-theme-muted)); margin-bottom: 24px; }
+.lookup-card {
+  padding: 28px;
+  border: 1px solid rgb(var(--v-theme-border));
+  border-radius: 12px;
+  background: rgb(var(--v-theme-surface));
+}
+/* 버튼의 공통 전체 너비 스타일로 입력란이 눌리지 않도록 열을 분리한다. */
+.plate-lookup-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+.plate-lookup-form label {
+  min-width: 0;
+  gap: 8px;
+  white-space: nowrap;
+}
+.plate-lookup-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+}
+.plate-lookup-form .auth-primary {
+  width: auto;
+  min-width: 120px;
+  min-height: 46px;
+  white-space: nowrap;
+}
+.plate-lookup-form input:focus-visible,
+.plate-lookup-form button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+.lookup-result { margin-top: 24px; padding-top: 20px; border-top: 1px solid rgb(var(--v-theme-border)); }
+@media (max-width: 600px) {
+  .vehicle-deck-lookup { padding: 24px 16px 48px; }
+  .lookup-card { padding: 18px; }
+  .plate-lookup-form { grid-template-columns: minmax(0, 1fr); }
+  .plate-lookup-form .auth-primary { width: 100%; }
+}

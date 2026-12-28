@@ -250,6 +250,11 @@ public class PlacementInputService {
     // 기존 가상 갑판에 계약이 없을 때만 DB 제원에서 V7.4 입력 계약을 구성한다.
     // 실제 geometry는 이후 어댑터가 별도로 검사하며 DB에는 저장하지 않는다.
     public void attachVirtualContract(JsonNode decks, JsonNode vehicles) {
+        attachVirtualContract(decks, vehicles, null);
+    }
+
+    // 운영 대상과 전체 예약 목록을 함께 사용해 작업 입력의 모델 계약을 구성한다.
+    public void attachVirtualContract(JsonNode decks, JsonNode vehicles, JsonNode fullManifest) {
         if (!decks.isArray() || decks.size() != 1) return;
         var deck = (tools.jackson.databind.node.ObjectNode) decks.get(0);
         var layout = deck.path("layoutData");
@@ -262,9 +267,12 @@ public class PlacementInputService {
         if (!capacity.isNumber() || capacity.decimalValue().signum() <= 0
                 || capacity.decimalValue().compareTo(java.math.BigDecimal.valueOf(175277)) > 0) return;
         var ids = new java.util.HashSet<Long>();
-        for (var vehicle : vehicles) {
-            var id = vehicle.path("vehicleModelId");
-            if (id.isIntegralNumber()) ids.add(id.asLong());
+        for (var rows : new JsonNode[]{vehicles, fullManifest}) {
+            if (rows == null || !rows.isArray()) continue;
+            for (var vehicle : rows) {
+                var id = vehicle.path("vehicleModelId");
+                if (id.isIntegralNumber() && id.asLong() > 0) ids.add(id.asLong());
+            }
         }
         var contract = object.putObject("v74");
         contract.put("sourceContract", "RAMPWAY_SIGNED_VIRTUAL_V1");

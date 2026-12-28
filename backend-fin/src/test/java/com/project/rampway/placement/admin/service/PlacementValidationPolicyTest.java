@@ -9,6 +9,24 @@ class PlacementValidationPolicyTest {
     private final ObjectMapper json = new ObjectMapper();
 
     @Test
+    void virtualApprovalRequiresSuccessfulEngineAndVerifiedVirtualEvents() {
+        // 가상 이벤트가 없거나 엔진이 거절한 계획은 승인하지 않는다.
+        assertFalse(PlacementValidationPolicy.canApproveVirtualPlan(json.readTree("""
+                {"valid":true,"routeProof":{"events":[]}}
+                """)));
+        assertFalse(PlacementValidationPolicy.canApproveVirtualPlan(json.readTree("""
+                {"valid":false,"routeProof":{"events":[{"verified":true}]}}
+                """)));
+        assertFalse(PlacementValidationPolicy.canApproveVirtualPlan(json.readTree("""
+                {"valid":true,"routeProof":{"events":[{"verified":false}]}}
+                """)));
+        assertTrue(PlacementValidationPolicy.canApproveVirtualPlan(json.readTree("""
+                {"valid":true,"physicalRampStatus":"UNVERIFIED",
+                 "routeProof":{"events":[{"verified":true}]}}
+                """)));
+    }
+
+    @Test
     void approvalRequiresEngineSuccessAndPhysicalProofOrExplicitOverride() {
         assertFalse(PlacementValidationPolicy.canApprove(true, false, false));
         assertTrue(PlacementValidationPolicy.canApprove(true, false, true));

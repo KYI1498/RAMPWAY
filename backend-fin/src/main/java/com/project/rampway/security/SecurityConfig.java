@@ -326,6 +326,7 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/reservations/quote",
                                 "/api/booking/vehicle-lookup",
+                                "/api/guidance/vehicle-deck",
                                 "/api/auth/refresh",
                                 "/api/auth/logout",
                                 "/api/auth/guest/challenges",

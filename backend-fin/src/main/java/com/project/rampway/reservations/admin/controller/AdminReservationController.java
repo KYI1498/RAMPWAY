@@ -54,7 +54,7 @@ public class AdminReservationController {
     // 관리자가 회원·예약자 구분·상태·생성일로 운영 예약을 조회한다.
     @GetMapping("/reservations")
     public ResponseEntity<AdminPage<Map<String, Object>>> reservations(
-            @AuthenticationPrincipal SessionPrincipal actor,
+            org.springframework.security.core.Authentication authentication,
             @RequestParam(defaultValue = "") @Size(max = 255) String keyword,
             @RequestParam(required = false) String bookerType,
             @RequestParam(required = false) String status,
@@ -63,6 +63,7 @@ public class AdminReservationController {
             @RequestParam(required = false) @Positive Long memberId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        SessionPrincipal actor = com.project.rampway.security.AdminSessionPrincipal.from(authentication);
         // 기존 화면의 공통 경로도 현장 관리자에게는 담당 기항지만 반환한다.
         if (actor != null && actor.role() == Role.FIELD_MANAGER) {
             return noStore(fieldReservations.list(actor, keyword, status, createdDate, page, size));
@@ -75,8 +76,9 @@ public class AdminReservationController {
 
     // 관리자가 예약과 연결 승객·차량·결제 정보를 함께 조회한다.
     @GetMapping("/reservations/{id}")
-    public ResponseEntity<Map<String, Object>> reservation(@AuthenticationPrincipal SessionPrincipal actor,
+    public ResponseEntity<Map<String, Object>> reservation(org.springframework.security.core.Authentication authentication,
             @PathVariable @Positive long id) {
+        SessionPrincipal actor = com.project.rampway.security.AdminSessionPrincipal.from(authentication);
         if (actor != null && actor.role() == Role.FIELD_MANAGER) {
             return noStore(fieldReservations.detail(actor, id));
         }

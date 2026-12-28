@@ -52,7 +52,6 @@ public class PlacementService {
     private final com.project.rampway.voyages.service.DemoVoyageGuard modeGuard;
     private final Validator validator;
     private final boolean queueEnabled;
-    private static final boolean allowUnverifiedRampApproval = false;
     private final TransactionTemplate transaction;
 
     PlacementService(
@@ -131,6 +130,7 @@ public class PlacementService {
         inputs.findVehicles(voyage, 0).forEach(manifest::add);
         result.set("vehicles", manifest);
         result.set("fullManifest", manifest.deepCopy());
+        inputs.attachVirtualContract(result.path("decks"), result.path("vehicles"), result.path("fullManifest"));
         return result;
     }
 
@@ -144,7 +144,7 @@ public class PlacementService {
     }
 
     public void attachPreviewContract(ObjectNode snapshot) {
-        inputs.attachVirtualContract(snapshot.path("decks"), snapshot.path("vehicles"));
+        inputs.attachVirtualContract(snapshot.path("decks"), snapshot.path("vehicles"), snapshot.path("fullManifest"));
     }
 
     public JsonNode input(long actor, long stopId) {
@@ -162,7 +162,7 @@ public class PlacementService {
         inputs.findVehicles(stop.voyage(), 0).forEach(manifest::add);
         input.set("vehicles", manifest);
         input.set("fullManifest", manifest.deepCopy());
-        inputs.attachVirtualContract(input.path("decks"), manifest);
+        inputs.attachVirtualContract(input.path("decks"), manifest, input.path("fullManifest"));
         if (input.path("vehicles").isEmpty()) {
             throw conflict("NO_READY_VEHICLES", "이 항차에 시연할 유효 차량이 없습니다.");
         }
@@ -638,21 +638,13 @@ public class PlacementService {
             if (proof.isObject()) {
                 ObjectNode envelope = json.createObjectNode();
                 // 추천 후보에 검증 결과가 없으면 통과로 추정하지 않는다.
-                if (allowUnverifiedRampApproval) {
-                    envelope.put("valid", result.get(index).path("valid").asBoolean(false));
-                    PlacementValidationPolicy.applyVirtualResult(envelope);
-                    envelope.put("algorithmVersion", "V7.4");
-                    if (!result.get(index).path("valid").isBoolean())
-                        envelope.put("reason", "VALIDATION_REQUIRED");
-                    else if (!result.get(index).path("valid").asBoolean())
-                        envelope.put("reason", result.get(index).path("reason").asString("VALIDATION_FAILED"));
-                } else {
-                    envelope.put("valid", false).put("safe", false)
-                            .put("algorithmVersion", "V7.4")
-                            .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE")
-                            .put("physicalRampStatus", "UNVERIFIED")
-                            .put("animationEligible", false);
-                }
+                envelope.put("valid", result.get(index).path("valid").asBoolean(false));
+                PlacementValidationPolicy.applyVirtualResult(envelope);
+                envelope.put("algorithmVersion", "V7.4");
+                if (!result.get(index).path("valid").isBoolean())
+                    envelope.put("reason", "VALIDATION_REQUIRED");
+                else if (!result.get(index).path("valid").asBoolean())
+                    envelope.put("reason", result.get(index).path("reason").asString("VALIDATION_FAILED"));
                 envelope.set("routeProof", bindRouteProof(proof, planId, plan(planId).revision(), input));
                 placementPlans.saveValidation(planId, envelope);
             }
@@ -791,8 +783,8 @@ public class PlacementService {
         result.set("decks", camelRows(inputs.findActiveDecks(stop.vessel)));
         var vehicles = result.putArray("vehicles");
         inputs.findVehicles(stop.voyage, stop.order).forEach(vehicles::add);
-        inputs.attachVirtualContract(result.path("decks"), vehicles);
         result.set("fullManifest", vehicles.deepCopy());
+        inputs.attachVirtualContract(result.path("decks"), vehicles, result.path("fullManifest"));
         return result;
     }
 
@@ -844,15 +836,9 @@ public class PlacementService {
             current.set("routeProof", bindRouteProof(current.path("routeProof"), planId,
                     currentPlan.revision(), stored.path("inputSnapshot")));
         }
-        if (allowUnverifiedRampApproval
-                || PlacementValidationPolicy.isVirtualPreview(currentPlan.mode().name(), stored.path("inputSnapshot"))) {
+        // 저장된 계획 조회도 가상 검증과 물리 검증을 구분한다.
+        if (!"VERIFIED".equals(current.path("physicalRampStatus").asString()))
             PlacementValidationPolicy.applyVirtualResult(current);
-            return current;
-        }
-        current.put("valid", false).put("safe", false)
-                .put("physicalRampStatus", "UNVERIFIED")
-                .put("animationEligible", false)
-                .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
         return current;
     }
 
@@ -953,23 +939,10 @@ public class PlacementService {
                 object.set("routeProof", bindRouteProof(validation.path("routeProof"), id, revision,
                         input.path("plan").path("inputSnapshot")));
             }
-            // 플래그가 켜져도 엔진이 거절한 배치와 물리 애니메이션 차단은 유지한다.
+            // 가상 계획의 유효성과 실제 램프 물리 검증은 별도로 기록한다.
             boolean verified = "VERIFIED".equals(validation.path("physicalRampStatus").asString())
                     && validation.path("animationEligible").asBoolean(false);
-            boolean virtual = PlacementValidationPolicy.isVirtualPreview(input.path("executionMode").asString(), input);
-            if (allowUnverifiedRampApproval) {
-                if (!verified || virtual) PlacementValidationPolicy.applyVirtualResult(object);
-            } else if (validation.path("routeProof").isObject()) {
-                if (virtual) {
-                    PlacementValidationPolicy.applyVirtualResult(object);
-                } else {
-                    object.put("physicalRampStatus", "UNVERIFIED").put("animationEligible", false);
-                    if (validation.path("valid").asBoolean(false)) {
-                        object.put("valid", false).put("safe", false)
-                                .put("reason", "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE");
-                    }
-                }
-            }
+            if (!verified) PlacementValidationPolicy.applyVirtualResult(object);
         }
         return transaction.execute(
                 status -> {
@@ -977,18 +950,17 @@ public class PlacementService {
                     boolean physicalRouteVerified = "VERIFIED".equals(
                                     validation.path("physicalRampStatus").asString())
                             && validation.path("animationEligible").asBoolean(false);
-                    if (approve && !PlacementValidationPolicy.canApprove(validation.path("valid").asBoolean(),
-                            physicalRouteVerified, allowUnverifiedRampApproval)) {
+                    boolean virtualPlanValid = PlacementValidationPolicy.canApproveVirtualPlan(validation);
+                    if (approve && (!validation.path("valid").asBoolean(false)
+                            || (!physicalRouteVerified && !virtualPlanValid))) {
                         throw conflict("PLACEMENT_INVALID", "배치안 검증 실패 · "
                                 + validation.path("reason").asString(
                                         physicalRouteVerified ? "검증 결과를 확인해 주세요."
                                                 : "PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE"));
                     }
-                    if (approve && !physicalRouteVerified && allowUnverifiedRampApproval) {
-                        // 운영상 예외 승인을 추적하되 물리 검증 완료로 표시하지 않는다.
-                        LOGGER.warn("물리 램프 미검증 예외 승인: planId={}, voyageStopId={}, reason={}",
-                                id, plan(id).stop, validation.path("physicalValidationReason")
-                                        .asString("PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE"));
+                    if (approve && !physicalRouteVerified) {
+                        // 계획만 확정하며 실제 램프 개방은 별도 물리 검증을 요구한다.
+                        LOGGER.warn("가상 경로 배치 계획 확정: planId={}, voyageStopId={}", id, plan(id).stop);
                     }
                     placementPlans.saveValidation(id, currentValidation);
                     if (!approve) return currentValidation;

@@ -153,7 +153,11 @@ async function submit() {
   <section class="admin-panel onsite-form">
     <h2>현장 등록 차량</h2>
     <p>담당 인천 기항지에서 미예약 차량의 신규 예약을 접수합니다. 번호판과 운임을 확인해 주세요.</p>
-    <form @submit.prevent="check">
+    <form class="onsite-registration-form" @submit.prevent="check">
+      <!-- 운항 정보를 먼저 선택하면 하선 기항지와 운임이 연결된다. -->
+      <fieldset class="onsite-form-group">
+        <legend><span>01</span> 운항 정보</legend>
+        <div class="onsite-fields">
       <label>운항일 <input v-model="date" type="date" required :disabled="busy"></label>
       <label>담당 항차
         <select v-model="voyageId" required :disabled="busy">
@@ -167,6 +171,12 @@ async function submit() {
           <option v-for="stop in destinations" :key="stop.id" :value="String(stop.id)">{{ stop.portName }}</option>
         </select>
       </label>
+        </div>
+      </fieldset>
+      <!-- 차량 정보와 신고 중량을 한 영역에서 확인한다. -->
+      <fieldset class="onsite-form-group">
+        <legend><span>02</span> 차량 정보</legend>
+        <div class="onsite-fields">
       <label>차량번호 <input v-model.trim="plate" required maxlength="30" :disabled="busy"></label>
       <label>차량 모델
         <select v-model="modelId" required :disabled="busy">
@@ -175,6 +185,12 @@ async function submit() {
         </select>
       </label>
       <label>신고 중량 (kg) <input v-model="weight" type="number" min="0.001" step="0.001" required :disabled="busy"></label>
+        </div>
+      </fieldset>
+      <!-- 예약자와 운임 정보를 함께 확인한 뒤 견적을 요청한다. -->
+      <fieldset class="onsite-form-group">
+        <legend><span>03</span> 예약자·운임</legend>
+        <div class="onsite-fields">
       <label>예약자·운전자 이름 <input v-model.trim="name" required maxlength="50" :disabled="busy"></label>
       <label>연락처 <input v-model.trim="phone" type="tel" required maxlength="20" :disabled="busy"></label>
       <label>이메일 <input v-model.trim="email" type="email" required maxlength="255" :disabled="busy"></label>
@@ -197,7 +213,11 @@ async function submit() {
           <option v-for="fare in vehicleFares" :key="fare.id" :value="String(fare.id)">{{ fare.amount.toLocaleString('ko-KR') }}원</option>
         </select>
       </label>
-      <button class="admin-action" :disabled="busy || !boarding || !!result">수용량·운임 확인</button>
+        </div>
+      </fieldset>
+      <div class="onsite-form-actions">
+        <button type="submit" class="admin-action" :disabled="busy || !boarding || !!result">{{ busy ? '확인 중' : '수용량·운임 확인' }}</button>
+      </div>
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="quote" class="admin-row-actions">

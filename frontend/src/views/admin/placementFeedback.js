@@ -1,5 +1,13 @@
 // 1. 배치 API 오류를 사용자 안내로 변환
 // 1. 배치 생성 API가 반환한 오류를 화면 안내 문구로 변환한다.
+// 물리 램프 검증 차단 원인을 운영자에게 안내한다.
+export function placementValidationReason(reason) {
+  if (reason === 'PHYSICAL_RAMP_GEOMETRY_UNAVAILABLE') {
+    return '물리 램프 제원이 확인되지 않아 운영 배치를 확정할 수 없습니다. 램프 실측값과 경로 검증 상태를 확인해 주세요.'
+  }
+  return reason || '검증 결과의 오류 항목을 확인한 뒤 다시 저장해 주세요.'
+}
+
 export function placementGenerationError(error) {
   const response = error.response
   const code = response?.data?.code

@@ -1,5 +1,9 @@
 {
   "personalBoarding": {
+    "deckTitle": "Find vehicle location",
+    "deckSearchHelp": "Enter a plate number to see the approved deck position and loading order.",
+    "deckSearchEmpty": "No vehicle placement information is available.",
+    "deckVoyage": "Select sailing",
     "plateSearch": "Vehicle plate number",
     "search": "Find location",
     "plateNotFound": "No matching vehicle in your verified reservation.",
