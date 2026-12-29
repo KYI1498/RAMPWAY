@@ -60,6 +60,17 @@ public class ReservationCancellationService {
         return queryService.toDetail(reservation);
     }
 
+    // 현장 접수 예약만 담당 범위를 확인하고 기존 취소·환불 절차로 처리한다.
+    @Transactional
+    public ReservationDtos.Detail cancelOnsite(SessionPrincipal actor, Long id, ReservationDtos.Cancel request) {
+        Reservation reservation = queryService.findForPayment(actor, id, true);
+        queryService.requireSingleLegModification(reservation);
+        if (!"CANCELLED".equals(reservation.getStatus())) {
+            cancelLeg(actor, reservation, request == null ? null : request.reason(), Instant.now());
+        }
+        return queryService.toDetail(reservation);
+    }
+
     @Transactional
     public ReservationDtos.OrderCancellation cancelOrder(SessionPrincipal actor, String orderNumber,
             ReservationDtos.Cancel request, String key) {

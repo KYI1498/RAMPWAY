@@ -1,12 +1,40 @@
 <script setup>
 // 1. 화면 구성 요소 · CustomerDeckMap
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const props = defineProps({ deck: { type: Object, required: true } })
 const { t } = useI18n()
 const gridId = `deck-grid-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 const selectedIndex = ref(-1)
+const mapViewport = ref(null)
+const zoom = ref(1)
+const fit = ref(false)
+
+async function centerSelection() {
+  await nextTick()
+  const viewport = mapViewport.value
+  const active = viewport?.querySelector('.map-vehicle.active, .map-position-marker')
+  if (!viewport || !active) return
+  const bounds = active.getBoundingClientRect()
+  const frame = viewport.getBoundingClientRect()
+  viewport.scrollLeft += bounds.left + bounds.width / 2 - frame.left - frame.width / 2
+  viewport.scrollTop += bounds.top + bounds.height / 2 - frame.top - frame.height / 2
+}
+
+function changeZoom(delta) {
+  if (fit.value) { fit.value = false; zoom.value = 1 }
+  else zoom.value = Math.min(3, Math.max(1, zoom.value + delta))
+  void centerSelection()
+}
+
+function fitMap() {
+  fit.value = true
+  zoom.value = 1
+  void centerSelection()
+}
+
+onMounted(() => { void centerSelection() })
 watch(() => props.deck, deck => {
   selectedIndex.value = (deck.vehicles ?? []).findIndex(vehicle => vehicle.selected)
 }, { immediate: true })
@@ -55,6 +83,12 @@ function vehicleLabel(vehicle) {
 
 <template>
   <div v-if="geometry" class="deck-map-frame">
+    <div class="map-tools" :aria-label="t('personalBoarding.mapZoom')">
+      <button type="button" :disabled="!fit && zoom <= 1" @click="changeZoom(-0.5)" :aria-label="t('personalBoarding.mapZoomOut')">−</button>
+      <button type="button" :disabled="!fit && zoom >= 3" @click="changeZoom(0.5)" :aria-label="t('personalBoarding.mapZoomIn')">+</button>
+      <button type="button" @click="fitMap">{{ t('personalBoarding.mapFit') }}</button>
+    </div>
+    <div ref="mapViewport" class="map-viewport" :class="{ 'map-fit': fit }" :style="{ '--map-zoom': zoom }" tabindex="0" :aria-label="t('personalBoarding.deck')">
     <svg class="customer-deck-map" :viewBox="geometry.viewBox" :role="mapVehicles.length ? 'group' : 'img'"
       :aria-label="t('personalBoarding.deck')">
       <defs>
@@ -69,7 +103,7 @@ function vehicleLabel(vehicle) {
       <polygon :points="geometry.polygon" :fill="`url(#${gridId})`" stroke="#6987a8"
         stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
       <!-- 원은 위치 강조용이며 차량의 실제 점유 면적은 아래 차량 도형이다. -->
-      <circle v-if="!mapVehicles.length" :cx="geometry.center[0]" :cy="geometry.center[1]" :r="geometry.markerRadius"
+      <circle v-if="!mapVehicles.length" class="map-position-marker" :cx="geometry.center[0]" :cy="geometry.center[1]" :r="geometry.markerRadius"
         fill="#2563eb" fill-opacity=".09" stroke="#2563eb" stroke-opacity=".65"
         stroke-dasharray="4 4" stroke-width="1.5" vector-effect="non-scaling-stroke" />
       <g v-if="!mapVehicles.length" :transform="geometry.vehicleTransform">
@@ -90,6 +124,7 @@ function vehicleLabel(vehicle) {
         <rect x="15" y="9" width="43" height="32" rx="5" fill="#fff" fill-opacity=".23" pointer-events="none" />
       </g>
     </svg>
+    </div>
     <p v-if="mapVehicles.length" class="map-instruction">{{ t('personalBoarding.mapSelect') }}</p>
     <div v-if="selectedVehicle" class="map-selection" aria-live="polite">
       <strong>{{ selectedVehicle.maskedPlate }}</strong>

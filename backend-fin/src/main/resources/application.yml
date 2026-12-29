@@ -59,6 +59,8 @@ spring:
       mail.smtp.starttls.required: ${MAIL_SMTP_STARTTLS:true}
 rampway:
   demo:
+    # 초기화 버튼은 명시한 시연 항차 번호에서만 활성화한다.
+    reset-voyages: ${RAMPWAY_DEMO_RESET_VOYAGES:}
     # 로컬 시연용 합성 계근값. 운영에서는 비활성화한다.
     vehicle-weight-enabled: ${RAMPWAY_DEMO_VEHICLE_WEIGHT_ENABLED:false}
   booking:

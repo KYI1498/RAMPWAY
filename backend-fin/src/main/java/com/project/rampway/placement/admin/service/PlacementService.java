@@ -158,6 +158,9 @@ public class PlacementService {
     public JsonNode scene(long actor, long stopId, Long planId) {
         var stop = scope(actor, stopId);
         var scene = snapshot(stop);
+        Integer lastBookedOrder = inputs.lastBookedStopOrder(stop.voyage);
+        if (lastBookedOrder == null) scene.putNull("lastBookedStopOrder");
+        else scene.put("lastBookedStopOrder", lastBookedOrder);
         inputs.attachVisualModelKeys(scene.path("vehicles"));
         inputs.attachServiceDisplayModels(scene.path("vehicles"));
         scene.put("rampState", inputs.rampState(stopId));

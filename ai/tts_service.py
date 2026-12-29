@@ -142,7 +142,7 @@ async def placement_notice(body: PlacementNotice):
         raise HTTPException(400, '선박명을 확인해 주세요.')
     message = (f'{name} 출항까지 30분 이내입니다. 승선 안내를 확인해 주세요.'
                if body.departure_within_thirty_minutes
-               else f'{name} 차량 배치안이 생성되었습니다. 승선 안내를 확인해 주세요.')
+               else f'{name} 승선 순서가 확정되었습니다. 차량 선적하시는 분들은 승선 순서를 확인해 주세요.')
     try:
         audio = await _fetch_segment(message, '-15%')
     except Exception as exc:

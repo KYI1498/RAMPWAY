@@ -328,8 +328,13 @@ async function confirmMemberStatus() {
     feedback.value = '회원 상태를 변경했어요.'
   } catch (e) { memberStatusError.value = adminError(e) }
 }
-async function approveCancellation() {
-  feedback.value = '관리자 취소 승인 API가 확인되지 않았습니다.'
+async function cancelOnsiteReservation(row) {
+  if (!window.confirm('이 현장 예약을 취소할까요? 결제된 금액은 기존 환불 절차로 접수됩니다.')) return
+  try {
+    await adminRequest('post', '/reservations/' + encodeURIComponent(row.id) + '/cancel', { data: {} })
+    await loadSection(reservations.reservationPage)
+    feedback.value = '예약 취소가 완료됐습니다. 결제된 예약은 환불 상태를 확인해 주세요.'
+  } catch (e) { feedback.value = adminError(e) }
 }
 async function completeRefund(row) {
   try {
@@ -712,9 +717,9 @@ watch(() => route.query.item, (id) => {
             @click="openMemberStatus(selected)">
             {{ selected.status === '정지' ? '정지 해제' : '회원 정지' }}
           </button>
-          <button v-if="section === 'reservations' && !siteAdmin && !fieldAdmin && selected.status === '취소 요청'"
-            class="admin-action" type="button" @click="approveCancellation(selected)">
-            취소 승인
+          <button v-if="section === 'reservations' && !isRefunds && !siteAdmin && selected.bookingChannel === 'ONSITE' && ['예약 확정', '대기'].includes(selected.status)"
+            class="admin-outline admin-delete" type="button" @click="cancelOnsiteReservation(selected)">
+            현장 예약 취소
           </button>
           <button v-if="isRefunds && selected.refund === '처리 대기'"
             class="admin-action" type="button" @click="completeRefund(selected)">

@@ -158,6 +158,8 @@ public class SecurityConfig {
                                         .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/reservations", "/api/admin/reservations/{id}")
                                         .hasAnyRole("FIELD_MANAGER", "SUPER_ADMIN")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/reservations/{id}/cancel")
+                                        .hasAnyRole("FIELD_MANAGER", "SUPER_ADMIN")
                                         // 도서민 심사와 환불은 최고관리자 정책을 유지한다.
                                         .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/resident-applications", "/api/admin/resident-applications/**",
@@ -190,8 +192,11 @@ public class SecurityConfig {
                                         .requestMatchers("/api/admin/onsite-reservations/**", "/api/admin/vehicle-reservations/**")
                                         // 역할 허용은 진입 조건이며 기항지/선박 범위는 예약·결제 서비스에서 재검사한다.
                                         .hasAnyRole("ADMIN", "SUPER_ADMIN", "FIELD_MANAGER", "VESSEL_MANAGER")
+                                        .requestMatchers("/api/admin/voyages/{id}/demo-history-reset")
+                                        .hasAnyRole("FIELD_MANAGER", "VESSEL_MANAGER")
                                         .requestMatchers(
                                                 "/api/admin/voyages/{id}/operations",
+                                                "/api/admin/voyages/{id}/demo-reset",
                                                 "/api/placement-plans/**",
                                                 "/api/placement-jobs/**")
                                         .hasRole("VESSEL_MANAGER")

@@ -22,7 +22,7 @@ export function boardingNoticeText(name) {
 export function placementNoticeText(name, withinThirtyMinutes) {
   return withinThirtyMinutes
     ? `${name} 출항까지 30분 이내입니다. 승선 안내를 확인해 주세요.`
-    : `${name} 차량 배치안이 생성되었습니다. 승선 안내를 확인해 주세요.`
+    : `${name} 승선 순서가 확정되었습니다. 차량 선적하시는 분들은 승선 순서를 확인해 주세요.`
 }
 
 export function operationNoticeText(name, type) {

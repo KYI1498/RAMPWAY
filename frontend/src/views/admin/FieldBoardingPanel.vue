@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
+import DemoHistoryReset from './DemoHistoryReset.vue'
 import { preferredBoardingStop, canRequestBoarding } from './boardingSelection.js'
 import { koreaDate, koreaTime } from './operationDateTime.js'
 import { fieldDecisionFor, canMarkNoShow } from './fieldBoardingDecision.js'
@@ -299,6 +300,9 @@ onBeforeUnmount(() => { window.clearInterval(refreshTimer); ++vehicleRequest; ++
         {{ loadingVehicles ? '조회 중' : '상태 새로고침' }}
       </button>
     </div>
+
+    <DemoHistoryReset v-if="voyageId && stopId" :voyage-id="Number(voyageId)"
+      :stop-id="Number(stopId)" kind="BOARDING" @reset="loadVehicles(0)" />
 
     <section v-if="boardingAlerts.length" class="field-call-alerts" aria-label="승선 현장 확인">
       <article v-for="alert in boardingAlerts" :key="alert.stopId + ':' + alert.current.vehicleId"

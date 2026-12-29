@@ -238,6 +238,15 @@ public class PlacementInputService {
         decks.findByVesselId(id).forEach(d -> decks.findByIdForUpdate(d.getId()).orElseThrow());
     }
 
+    // 선택한 기항지와 무관하게 항차 전체의 유효 예약 도착 범위를 조회한다.
+    public Integer lastBookedStopOrder(long voyage) {
+        return reservations.findByVoyageId(voyage).stream()
+                .filter(r -> List.of("CONFIRMED", "PARTIALLY_CANCELLED").contains(r.getStatus()))
+                .map(r -> r.getAlightingStopOrder())
+                .filter(java.util.Objects::nonNull)
+                .max(Integer::compareTo).orElse(null);
+    }
+
     // 기항지 이후 유효한 예약 차량에 구간 순서·실측 우선 중량을 연결한다.
     public List<JsonNode> findVehicles(long voyage, int order) {
         var bookings =

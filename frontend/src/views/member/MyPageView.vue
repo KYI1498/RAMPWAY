@@ -243,9 +243,20 @@ function markRead(id) {
 // 7. 예약 취소
 function cancelBooking() {
   bookingDialog.value?.close()
-  if (live.value && (!liveDetail.value || liveDetail.value.roundTripRootId)) return
+  if (live.value && !liveDetail.value) return
+  if (liveDetail.value?.roundTripRootId) {
+    return router.push({ name: 'booking-lookup', query: { reservationId: liveDetail.value.id } })
+  }
   return update(async () => {
-    liveDetail.value = await cancelReservation(await token(), selectedBooking.value)
+    try {
+      liveDetail.value = await cancelReservation(await token(), selectedBooking.value)
+    } catch (error) {
+      if (error.response?.data?.code === 'ROUND_TRIP_CHANGE_UNAVAILABLE') {
+        await router.push({ name: 'booking-lookup', query: { reservationId: selectedBooking.value } })
+        return
+      }
+      throw error
+    }
     await bookingPager.changePage(bookingPager.page.value)
   })
 }
@@ -378,7 +389,7 @@ const buttonText = useButtonText()
                             :to="{ name: 'personal-boarding', params: { reservationId: liveDetail.id } }">
                             {{ t('personalBoarding.open') }}
                           </RouterLink>
-                          <button v-if="section === 'bookings' && (!live || (liveDetail && !liveDetail.roundTripRootId && ['PENDING','CONFIRMED','PARTIALLY_CANCELLED'].includes(liveDetail.reservationStatus)))" type="button" class="auth-outline" @click="bookingDialog.showModal()">
+                          <button v-if="section === 'bookings' && (!live || (liveDetail && ['PENDING','CONFIRMED','PARTIALLY_CANCELLED'].includes(liveDetail.reservationStatus)))" type="button" class="auth-outline" @click="bookingDialog.showModal()">
                             {{ buttonText('cancelBooking', 'mypage.cancelBooking') }}
                           </button>
                         </div>

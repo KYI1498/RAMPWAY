@@ -24,6 +24,8 @@ import {
   getVesselVoyageDetail,
   getVesselWhitelistSpace,
   getVoyageOperations,
+  getDemoResetAvailability,
+  resetDemoVoyage,
   operateVesselRamp,
   shareFieldOperationContext,
   validatePlacementPlan,
@@ -43,6 +45,7 @@ import VoyageOperationsPanel from './VoyageOperationsPanel.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
 import VesselSchedulePanel from './VesselSchedulePanel.vue'
 import LivePlatePanel from './LivePlatePanel.vue'
+import DemoHistoryReset from './DemoHistoryReset.vue'
 import PassengerOperationsPanel from './PassengerOperationsPanel.vue'
 import PlacementAreaSummary from './PlacementAreaSummary.vue'
 import VesselCapacity from './VesselCapacity.vue'
@@ -153,6 +156,53 @@ watch(voyageId, () => {
 // 배치안 · 작업 · 3D 씬 상태
 // ---------------------------------------------------------------------------
 const placementPlans = ref([])
+const demoResetAvailable = ref(false)
+const resettingDemo = ref(false)
+watch([voyageId, signedIn], async ([id, authenticated], _, onCleanup) => {
+  demoResetAvailable.value = false
+  if (!id || !authenticated) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  try {
+    const result = await getDemoResetAvailability(id, controller.signal)
+    if (!controller.signal.aborted) demoResetAvailable.value = result.enabled === true
+  } catch {
+    // 허용되지 않은 역할이나 연결 실패에서는 초기화 버튼을 표시하지 않는다.
+  }
+}, { immediate: true })
+
+async function resetCurrentDemo() {
+  const id = Number(voyageId.value)
+  if (!id || !demoResetAvailable.value || resettingDemo.value || creatingPlacement.value || placementBusy.value) return
+  if (!window.confirm('이 시연 항차의 배치안과 승하선 처리 기록을 초기화할까요? 예약과 결제는 유지되며 운항을 처음부터 다시 진행합니다.')) return
+  resettingDemo.value = true
+  liveError.value = ''
+  let applied = false
+  try {
+    await resetDemoVoyage(id)
+    applied = true
+    if (Number(voyageId.value) !== id) return
+    selectedPlanId.value = null
+    placementPlans.value = []
+    livePlanDetail.value = null
+    operationProgress.value = null
+    sceneLoader.invalidate()
+    const first = [...liveStops.value].sort((a, b) => a.stopOrder - b.stopOrder)[0]
+    const query = { ...route.query, voyageId: String(id) }
+    delete query.planId
+    if (first) query.stopId = String(first.id)
+    await router.replace({ query })
+    await nextTick()
+    await refreshAfterOperation({ voyageId: id, preferredStop: first?.id })
+    placementNotice.value = '시연 초기화가 완료되었습니다. 배치 생성을 눌러 시작하세요.'
+  } catch (error) {
+    liveError.value = applied
+      ? '초기화는 완료되었습니다. 화면을 새로고침해 주세요.'
+      : (error.response?.data?.detail ?? error.message ?? '초기화에 실패했습니다.')
+  } finally {
+    resettingDemo.value = false
+  }
+}
 const selectedPlanId = ref(validId(route.query.planId))
 const selectedPlanStopId = ref(stopId.value)
 const plansLoadedStopId = ref(null)
@@ -1186,7 +1236,20 @@ function selectDeckVehicle(id) {
         <div class="admin-panel vessel-query-panel">
           <div class="admin-panel-heading">
             <h2>운항 조회 조건</h2>
+            <button
+              v-if="demoResetAvailable"
+              type="button"
+              class="admin-outline demo-reset-button"
+              :disabled="resettingDemo || creatingPlacement || placementBusy || searchingPlacement"
+              :aria-busy="resettingDemo"
+              @click="resetCurrentDemo"
+            >
+              {{ resettingDemo ? '초기화 중' : '시연 배치·운항 초기화' }}
+            </button>
           </div>
+          <DemoHistoryReset v-if="voyageId && stopId" :voyage-id="Number(voyageId)"
+            :stop-id="Number(stopId)" kind="PLACEMENT"
+            @reset="refreshAfterOperation({ voyageId: Number(voyageId), preferredStop: stopId })" />
           <div class="admin-filters vessel-query-filters">
             <label>
               날짜
@@ -1643,6 +1706,7 @@ function selectDeckVehicle(id) {
           :voyage-stop-id="stopId"
           :voyage-id="Number(voyageId) || null"
           :port-id="Number(currentSceneStop?.portId) || null"
+          @demo-reset="refreshAfterOperation({ voyageId: Number(voyageId), preferredStop: stopId })"
         />
       </template>
     </template>

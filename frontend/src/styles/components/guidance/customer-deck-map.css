@@ -9,8 +9,18 @@
 }
 .customer-deck-map {
   display: block;
-  width: 100%;
-  height: clamp(180px, 29vw, 350px);
+  width: max(calc(100% * var(--map-zoom, 1)), calc(var(--map-min-width, 0px) * var(--map-zoom, 1)));
+  height: auto;
+}
+.map-viewport { overflow: auto; max-height: 60vh; border-radius: 8px; overscroll-behavior: contain; }
+.map-tools { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px; }
+.map-tools button { min-width: 36px; min-height: 36px; padding: 4px 10px; border: 1px solid #9bb8e2;
+  border-radius: 7px; background: #fff; color: #26466b; cursor: pointer; }
+.map-tools button:disabled { opacity: .45; cursor: default; }
+.map-viewport.map-fit { --map-min-width: 0px; }
+@media (max-width: 768px) {
+  .deck-map-frame { padding: 10px; }
+  .map-viewport { --map-min-width: 640px; }
 }
 .deck-map-legend {
   display: flex;
