@@ -836,20 +836,6 @@ function addStern40Markers(
       zone => zone.id === 'STERN_RESTRICTED',
     ) ?? layout.height_zones?.find(zone => zone.id === 'STERN_RESTRICTED');
 
-  if (restricted) {
-    // Keep the covered footprint visible independently of the roof toggle.
-    const footprint = mark(restricted, 0xfbbf24, 0.24);
-    if (footprint) {
-      const outline = new LineSegments(
-        new EdgesGeometry(footprint.geometry),
-        new LineBasicMaterial({ color: 0x927544 }),
-      );
-      outline.name = 'COVERED_DECK_FLOOR_OUTLINE';
-      outline.position.copy(footprint.position);
-      ferry.add(outline);
-    }
-  }
-
   if (restricted && Number.isFinite(restricted.z_min_mm)) {
     mark({
       id: 'COVERED_DECK_BOUNDARY',

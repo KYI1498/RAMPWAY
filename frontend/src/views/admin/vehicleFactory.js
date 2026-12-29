@@ -19,7 +19,6 @@ import {
   resolveVehicleDimensions,
   normalizeVehicleSpec,
   isWhitelistCargoDisplay,
-  hasVehicleModel,
 } from './vehicleModelDefinitions.js';
 
 import {
@@ -1468,15 +1467,10 @@ export function createVehicleModel(vehicle = {}, options = {}) {
     return null;
   }
 
-  const visualModelKey = Object.hasOwn(vehicle, 'visualModelKey')
-      ? (typeof vehicle.visualModelKey === 'string' && vehicle.visualModelKey.trim() ? vehicle.visualModelKey.trim() : 'generic_equipment')
-      : vehicle.modelKey
-  const identifiedGeometry = visualModelKey ? resolveVehicleModel({ modelKey: visualModelKey }).geometryType : null
-  const useWhitelistCargo = isWhitelistCargoDisplay({ ...vehicle, modelKey: visualModelKey })
-    && (!Object.hasOwn(vehicle, 'visualModelKey') || identifiedGeometry === VEHICLE_GEOMETRY_TYPES.TRUCK)
-  const serviceDisplayKey = hasVehicleModel(vehicle.displayModelKey) ? vehicle.displayModelKey : null
   const definition = resolveVehicleModel({
-    modelKey: serviceDisplayKey ?? (useWhitelistCargo ? 'parcel_truck' : visualModelKey),
+    modelKey: Object.hasOwn(vehicle, 'visualModelKey')
+      ? (typeof vehicle.visualModelKey === 'string' ? vehicle.visualModelKey.trim() : null)
+      : isWhitelistCargoDisplay(vehicle) ? 'parcel_truck' : vehicle.modelKey,
     vehicleModelId: vehicle.vehicleModelId,
   });
 

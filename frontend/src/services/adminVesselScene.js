@@ -18,7 +18,7 @@ async function mutate(path, method, data) {
 export const getVesselAdminSummary = (date, page, signal) =>
   get('/admin/dashboard/summary?' + new URLSearchParams({ date, page, size: 100 }), signal)
 export const getVesselVoyageDetail = (id, signal) => get(`/admin/dashboard/assigned-voyages/${id}`, signal)
-export const getVesselPlacementPlans = (id, signal) => get(`/voyage-stops/${id}/placement-plans?page=0&size=100`, signal)
+export const getVesselPlacementPlans = (id, signal, page = 0) => get(`/voyage-stops/${id}/placement-plans?page=${page}&size=100`, signal)
 export const getVesselPlacementScene = (id, signal, planId = null) => get(
   `/voyage-stops/${id}/placement-scene` + (planId == null ? '' : `?planId=${encodeURIComponent(planId)}`), signal)
 export const getVesselPlacementPlanDetail = (id, signal) => get(`/placement-plans/${id}`, signal)
@@ -35,7 +35,7 @@ export const getVesselPlacementGenerationProgress = (id, signal) => get(`/placem
 export const getActiveVesselPlacementGeneration = (stop, signal) => get(`/voyage-stops/${stop}/placement-generation`, signal)
 export const getVesselPlacementJobResult = (id, signal) => get(placementJobPaths.result(id), signal)
 export async function createVesselPlacementJob(id, signal, mode = 'FINAL') {
-  return (await http.post(`/voyage-stops/${id}/placement-generation`, null, {
+  return (await http.post(placementJobPaths.create(id), null, {
     signal, timeout: 30000, params: { mode }, headers: headers(),
   })).data
 }

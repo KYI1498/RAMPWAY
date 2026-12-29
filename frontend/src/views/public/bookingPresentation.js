@@ -16,3 +16,15 @@ export function formatPhoneNumber(value) {
 export function tripKey(trip) {
   return `${trip.id}:${trip.boardingStopId}:${trip.alightingStopId}`
 }
+
+// 백엔드의 구간별 수용량과 현재 예약 인원을 함께 확인한다.
+export function bookingCapacityState(capacity, passengerCount, vehicleCount) {
+  const enoughPassengers = Number(capacity.remainingPassengers) >= Number(passengerCount)
+  const enoughVehicles = Number(capacity.remainingVehicles) >= Number(vehicleCount)
+  return {
+    state: capacity.available === true && enoughPassengers && enoughVehicles ? 'available' : 'unavailable',
+    reason: capacity.failureReason,
+    remainingPassengers: capacity.remainingPassengers,
+    remainingVehicles: capacity.remainingVehicles,
+  }
+}

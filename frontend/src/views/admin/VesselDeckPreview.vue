@@ -23,11 +23,22 @@ import { sceneGeometryKey } from './sceneGeometryKey.js'
 import { calculateDeckMoments } from './deckMoments.js'
 import { isBoardingPlaybackCandidate, isUnloadingPlaybackCandidate } from './vehiclePlaybackState.js'
 import { verifiedTransitRoute } from './verifiedTransitRoute.js'
+import { boardingOccupancyReport } from './boardingOccupancy.js'
+import { revalidateBoardingProof } from './revalidateBoardingProof.js'
+import { virtualUnloadRoute } from './virtualUnloadRoute.js'
+import { auditHistoricalUnload, historicalVisualRamp } from './historicalUnloadReplay.js'
+import { resolveScenePosition } from './sceneDimensions.js'
+import { placementLayoutCoordinates } from './placementRevisionCoordinates.js'
+import { placementEditRestriction } from './placementEditPolicy.js'
 import { placementValidationReason } from './placementFeedback.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
+import { TtsService } from '../../services/ttsService'
 
 const props = defineProps({
+  sample: { type: Boolean, default: false },
+  allowDemo: { type: Boolean, default: true },
+  skipAnimations: { type: Boolean, default: false },
   readOnly: { type: Boolean, default: false },
   dimensions: { type: Object, default: null },
   vehicles: { type: Array, required: true },
@@ -38,6 +49,10 @@ const props = defineProps({
   exclusions: { type: Array, default: () => [] },
   plan: { type: Object, default: null },
   routeProof: { type: Object, default: null },
+  onboardVehicles: { type: Array, default: null },
+  historicalUnload: { type: Object, default: null },
+  boardingValidationContext: { type: Object, default: null },
+  currentDecks: { type: Array, default: null },
   rampState: { type: String, default: 'CLOSED' },
   rampFinalized: { type: Boolean, default: false },
   operateRamp: { type: Function, default: null },
@@ -50,9 +65,10 @@ const props = defineProps({
   operationalRampOpen: { type: Boolean, default: false },
   roofVisible: { type: Boolean, default: undefined },
   unloadingStopOrder: { type: Number, default: null },
+  processDemoVehicle: { type: Function, default: null },
 })
 
-const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change', 'dirty-change', 'ramp-changed', 'update:roofVisible'])
+const emit = defineEmits(['select', 'save-placement', 'validate-placement', 'approve-placement', 'editing-change', 'dirty-change', 'request-demo', 'exit-demo', 'ramp-changed', 'update:roofVisible'])
 
 const host = ref(null)
 const stageRef = ref(null)
@@ -82,6 +98,10 @@ const ui = useUiStore()
 
 const unavailable = ref(false)
 const editing = ref(false)
+const editRestriction = computed(() => placementEditRestriction({
+  plan: props.plan, rampState: rampState.value, rampFinalized: props.rampFinalized,
+  readOnly: props.readOnly, busy: props.busy,
+}))
 watch(editing, value => emit('editing-change', value))
 const moveModeActive = ref(false)
 const panModeActive = ref(false)
@@ -103,15 +123,29 @@ const rampCommandBusy = ref(false)
 const finalizedRamp = ref(false)
 const rampBusy = ref(false)
 const vehicleAnimationActive = ref(false)
+const virtualRampPreview = ref(false)
 
+const demoMode = ref(false)
+const demoFlow = ref('')
+const demoBoardedIds = ref(new Set())
+const demoUnloadedIds = ref(new Set())
 const attemptedBoardingIds = new Set()
 watch(() => props.tripId, () => {
   attemptedBoardingIds.clear()
+  completedBoardings.clear()
   setFeedback('')
 })
 const heldUnloads = new Map()
 const heldBoardings = new Map()
+const completedBoardings = new Set()
 let departureClosing = false
+const demoHistory = ref([])
+const demoSpeed = ref(1)
+const demoVoice = ref(false)
+const demoPreparing = ref(false)
+const demoTts = new TtsService({ onError: message => { setFeedback(message) } })
+const autoPlaying = ref('')
+let autoPlayTimer = 0
 const completedVehicle = ref(null)
 const orderedBoardingTotal = computed(() => placements.value.filter(item =>
   !['UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(item.status) && orderValue(item, 'loadingOrder') != null,
@@ -120,6 +154,7 @@ const orderedUnloadingTotal = computed(() => placements.value.filter(item =>
   !['UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(item.status) && orderValue(item, 'unloadingOrder') != null,
 ).length)
 const confirmedUnloadedCount = computed(() => {
+  if (demoMode.value) return demoUnloadedIds.value.size
   if (props.unloadingStopOrder == null) return 0
   return props.vehicles.filter(item => item.status === 'UNLOADED'
     && Number(item.alightingStopOrder) === Number(props.unloadingStopOrder)).length
@@ -163,6 +198,34 @@ const redoStack = ref([])
 const feedback = ref('')
 let feedbackTimer = 0
 let transitFailure = ''
+const boardingReport = ref(null)
+const replayVehicleId = ref('')
+const historicalRows = ref([])
+const historicalHidden = ref(new Set())
+const historicalPlaying = ref(false)
+const unloadTrace = computed(() => {
+  const id = String(replayVehicleId.value || current.value?.id || '')
+  return props.onboardVehicles?.find(v => String(v.id) === id)?.unloadRoute ?? null
+})
+const unloadDeckDiagnostic = computed(() => {
+  const saved = unloadTrace.value?.source?.savedDecks
+  const live = props.currentDecks
+  if (!Array.isArray(saved) || !Array.isArray(live)) return '저장 또는 현재 갑판 목록 없음'
+  return saved.map(d => {
+    const currentDeck = live.find(row => String(row.id) === String(d.id))
+    if (!currentDeck) return `갑판 ${d.id} 현재 목록 없음`
+    const differences = (a, b, path = '') => {
+      if (a === b) return []
+      if (a && b && typeof a === 'object' && typeof b === 'object') {
+        return [...new Set([...Object.keys(a), ...Object.keys(b)])]
+          .flatMap(key => differences(a[key], b[key], path ? `${path}.${key}` : key))
+      }
+      return [path]
+    }
+    const keys = differences(d, currentDeck)
+    return `갑판 ${d.id} 차이 필드: ${keys.join(', ') || '없음'}`
+  }).join(' · ')
+})
 
 function setFeedback(message, durationMs = 5000) {
   feedback.value = message
@@ -239,6 +302,7 @@ let activeVehicleResolve = null
 let componentUnmounted = false
 
 const isVisibleVehicle = item => {
+  if (historicalHidden.value.has(String(item.id))) return false
   if (['UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(item.status)) return false
   return true
 }
@@ -309,7 +373,7 @@ function syncVehicleDeckPads() {
     })
     updateVehicleWeightSurface(pad, item.actualWeightKg ?? null)
     updateVehicleWeightSurfacePosition(pad, item)
-    pad.visible = showWeightSurfaces.value
+    pad.visible = showWeightSurfaces.value && vehicleOpacity(item) === 1 && !animationOverrides.has(item.id)
   }
 }
 
@@ -320,6 +384,8 @@ function updateBoardingOpacity(mesh, item) {
   mesh.userData.boardingOpacity = opacity
   mesh.traverse(child => {
     if (!child.isMesh || !child.material) return
+    if (child.userData.originalCastShadow == null) child.userData.originalCastShadow = child.castShadow
+    child.castShadow = opacity === 1 && child.userData.originalCastShadow
     for (const material of [].concat(child.material)) {
       material.opacity = opacity
       material.transparent = opacity < 1
@@ -330,9 +396,13 @@ function updateBoardingOpacity(mesh, item) {
 }
 
 function vehicleOpacity(item) {
-  if (heldBoardings.has(String(item.id))) return 0.45
-  // 계획 차량도 실선처럼 표시해 겹친 투명 면 때문에 외형이 흐려지지 않게 한다.
-  return 1
+  const id = String(item.id)
+  if (completedBoardings.has(id)) return 1
+  if (heldBoardings.has(id)) return 0.22
+  const loaded = props.sample && demoMode.value
+    ? demoBoardedIds.value.has(item.id)
+    : item.status === 'LOADED'
+  return loaded ? 1 : 0.22
 }
 
 function sequenceTargets() {
@@ -345,10 +415,19 @@ function sequenceTargets() {
     }
   }
 
-  const boarding = nextBoardingVehicle()
-  const unloading = nextUnloadingVehicle()
-  if (boarding) targets.push({ item: boarding, color: 0xf59e0b })
-  if (unloading && unloading.id !== boarding?.id && !targets.some(t => t.item.id === unloading.id)) targets.push({ item: unloading, color: 0xf59e0b })
+  if (demoMode.value && demoFlow.value === 'BOARDING') {
+    const item = nextBoardingVehicle()
+    if (item) targets.push({ item, color: 0xf59e0b })
+  } else if (demoMode.value && demoFlow.value === 'UNLOADING') {
+    const item = nextUnloadingVehicle()
+    if (item) targets.push({ item, color: 0xf59e0b })
+  } else {
+    const boarding = nextBoardingVehicle()
+    const unloading = nextUnloadingVehicle()
+    if (boarding) targets.push({ item: boarding, color: 0xf59e0b })
+    if (unloading && unloading.id !== boarding?.id && !targets.some(t => t.item.id === unloading.id)) targets.push({ item: unloading, color: 0xf59e0b })
+
+  }
   if (completedVehicle.value && completedVehicle.value.until > Date.now()) {
     const item = visiblePlacements.value.find(vehicle => vehicle.id === completedVehicle.value.id)
     if (item) targets.push({ item, color: completedVehicle.value.color, completed: true })
@@ -366,6 +445,7 @@ function clearSequenceHighlights() {
 function syncSequenceHighlights() {
   if (!scene || !sequenceHighlightGroup) return
   clearSequenceHighlights()
+  if (vehicleAnimationActive.value) return
   const targets = sequenceTargets()
   for (const { item, color, completed } of targets) {
     const position = animationOverrides.get(item.id) ?? item
@@ -466,6 +546,7 @@ function updateVehicles() {
       (override?.zMm ?? item.zMm) / 1000,
     )
     mesh.rotation.y = position.rotationY
+    mesh.rotation.z = 0
     mesh.userData.vehicleId = item.id
     mesh.visible = showVehicles.value
   }
@@ -481,7 +562,7 @@ function highlight() {
   selectionOutline = new Group()
   scene.add(selectionOutline)
 
-  if (!current.value || !isVisibleVehicle(current.value) || !hasDimensions(current.value) || !showVehicles.value) {
+  if (vehicleAnimationActive.value || !current.value || !isVisibleVehicle(current.value) || !hasDimensions(current.value) || !showVehicles.value) {
     render()
     return
   }
@@ -551,7 +632,7 @@ function moveDraggedVehicle(event) {
     ...placements.value.find(vehicle => vehicle.id === dragState.id),
     xMm: Math.round(point.x * 1000),
     zMm: Math.round(point.z * 1000),
-    rotationDeg: 0,
+    rotationDeg: placements.value.find(vehicle => vehicle.id === dragState.id)?.rotationDeg ?? 0,
   }
   const problem = validatePreviewPlacement(candidate, placements.value, {
     casing: props.casing,
@@ -768,6 +849,7 @@ function animateRamp(open) {
     {
       emit('ramp-changed', { rampState: open ? 'OPEN' : 'CLOSED', rampFinalized: finalizedRamp.value })
     }
+
   }
   rampAnimationFrame = requestAnimationFrame(animate)
   return true
@@ -777,11 +859,79 @@ async function syncOperationalRamp() {
   while (!componentUnmounted && rampBusy.value) {
     await new Promise(resolve => window.setTimeout(resolve, 50))
   }
-  if (componentUnmounted || props.operateRamp || departureClosing || vehicleAnimationActive.value) return
+  if (componentUnmounted || props.operateRamp || departureClosing || vehicleAnimationActive.value || virtualRampPreview.value) return
 
   const open = props.operationalRampOpen
   if ((open && rampState.value !== 'OPEN') || (!open && rampState.value !== 'CLOSED')) animateRamp(open)
 }
+
+function prepareHistoricalAudit() {
+  const ramp = ferry?.userData?.ramp
+  const visualRamp = historicalVisualRamp(ramp, props.historicalUnload)
+  if (!visualRamp) { setFeedback('기록 proof의 가상 램프 폭을 확인할 수 없습니다.'); return null }
+  const audit = auditHistoricalUnload({ history: props.historicalUnload, dimensions: props.dimensions,
+    decks: props.currentDecks, ramp: visualRamp })
+  if (audit.error) { setFeedback(audit.error); return null }
+  historicalRows.value = audit.rows.map(row => ({ ...row, state: row.reason ? 'BLOCKED' : 'READY' }))
+  return visualRamp
+}
+
+async function playHistorical(onlyId = null) {
+  if (historicalPlaying.value || vehicleAnimationActive.value || rampBusy.value) return
+  const visualRamp = prepareHistoricalAudit()
+  if (!visualRamp) return
+  const ramp = ferry.userData.ramp, approach = ferry.getObjectByName('BOW_RAMP_APPROACH')
+  const old = { rotation: ramp.rotation.z, width: ramp.scale.z, approachWidth: approach?.scale.z }
+  const view = camera && controls ? { position: camera.position.clone(), target: controls.target.clone(),
+    zoom: camera.zoom, frameHeight } : null
+  historicalPlaying.value = true
+  virtualRampPreview.value = true
+  ramp.rotation.z = ramp.userData.openRotationZ
+  const scale = visualRamp.userData.widthMm / ramp.userData.widthMm
+  ramp.scale.z = old.width * scale
+  if (approach) approach.scale.z = old.approachWidth * scale
+  if (view) { fitView(false); camera.zoom = 0.9; resize() }
+  render()
+  try {
+    const rows = onlyId == null ? historicalRows.value : historicalRows.value.filter(r => String(r.id) === String(onlyId))
+    for (const row of rows) {
+      if (componentUnmounted) break
+      const before = new Set(row.beforeIds.map(String))
+      historicalHidden.value = new Set(props.historicalUnload.vehicles.filter(v => !before.has(String(v.id))).map(v => String(v.id)))
+      if (!row.route) continue
+      const vehicle = placements.value.find(v => String(v.id) === String(row.id))
+      if (!vehicle || Math.abs(row.start.xMm - vehicle.xMm) > 0.01 || Math.abs(row.start.zMm - vehicle.zMm) > 0.01) {
+        row.state = 'BLOCKED'; row.reason = 'SCREEN_START_MISMATCH'; continue
+      }
+      row.state = 'PLAYING'
+      const success = await animateVehicleAlongRoute(vehicle, row.route, 'UNLOADING', { preview: true })
+      row.state = success ? 'PLAYED' : 'INTERRUPTED'
+      if (success) historicalHidden.value = new Set([...historicalHidden.value, String(row.id)])
+      else break
+    }
+    setFeedback('기록 기반 가상 재생 종료 · 백엔드 상태 변경 없음 · 실제 램프 미검증')
+  } finally {
+    ramp.rotation.z = old.rotation
+    ramp.scale.z = old.width
+    if (approach) approach.scale.z = old.approachWidth
+    virtualRampPreview.value = false
+    historicalPlaying.value = false
+    if (view && !componentUnmounted) {
+      camera.position.copy(view.position); controls.target.copy(view.target); camera.zoom = view.zoom
+      frameHeight = view.frameHeight; controls.update(); resize()
+    }
+    render()
+  }
+}
+
+function resetHistorical() {
+  historicalHidden.value = new Set()
+  historicalRows.value = []
+  render()
+}
+
+const scenePointText = p => p ? `(${Math.round(p.xMm)}, ${Math.round(p.zMm)})` : '—'
+const proofPointsText = points => (points ?? []).map(p => `(${p.xMm}, ${p.yMm})`).join(' → ') || '없음'
 
 async function closeRampForDeparture() {
   departureClosing = true
@@ -797,6 +947,26 @@ function resumeOperationalRamp() {
   void syncOperationalRamp()
 }
 
+async function toggleRamp() {
+  if (rampBusy.value || rampCommandBusy.value || vehicleAnimationActive.value) return
+  const open = rampState.value !== 'OPEN'
+  if (props.sample) {
+    animateRamp(open)
+    return
+  }
+  if (!props.operateRamp || finalizedRamp.value) return
+  rampCommandBusy.value = true
+  try {
+    const result = await props.operateRamp(open ? 'open' : 'close')
+    finalizedRamp.value = result.rampFinalized === true
+    animateRamp(open)
+  } catch (error) {
+    setFeedback(error.response?.data?.detail ?? error.message ?? '램프 상태를 변경하지 못했어요.')
+  } finally {
+    rampCommandBusy.value = false
+  }
+}
+
 function syncRampFromServer() {
   if (rampBusy.value || vehicleAnimationActive.value) return
   finalizedRamp.value = props.rampFinalized
@@ -804,6 +974,7 @@ function syncRampFromServer() {
 }
 
 watch(() => [props.rampState, props.rampFinalized], syncRampFromServer, { immediate: true })
+
 
 function heapPush(heap, item) {
   let index = heap.length
@@ -839,30 +1010,140 @@ function heapPop(heap) {
 
 // Live operations may animate only the exact backend proof bound to the selected plan.
 function buildVerifiedTransitRoute(vehicle, direction) {
-  const result = verifiedTransitRoute({
+  if (direction === 'UNLOADING' && !props.sample) {
+    const lookup = vehicle.unloadRoute
+    const source = lookup?.source
+    if (!source) {
+      transitFailure = `하선 proof 없음 · ${lookup?.reason ?? 'UNLOAD_PROOF_LOOKUP_UNAVAILABLE'}`
+      return null
+    }
+    const checked = revalidateBoardingProof({
+      plan: { id: source.planId, revision: source.revision, status: source.status },
+      proof: source.proof, context: { saved: { decks: source.savedDecks },
+        currentDecks: props.currentDecks, validation: source.validation },
+      vehicle, vehicles: props.onboardVehicles, unload: true, stopId: lookup.stopId,
+    })
+    if (!checked.ok) { transitFailure = `하선 경로 검증 실패 · ${checked.reason}`; return null }
+    const visual = virtualUnloadRoute({ event: checked.event, dimensions: props.dimensions,
+      ramp: ferry?.userData?.ramp, vehicles: props.onboardVehicles,
+      deckId: vehicle.onboardPosition?.deckId, vehicleId: vehicle.id })
+    if (!visual.ok) { transitFailure = `가상 램프 연결 실패 · ${visual.reason}`; return null }
+    const route = visual.route
+    const start = route[0]
+    if (Math.abs(start.xMm - vehicle.xMm) > 0.01 || Math.abs(start.zMm - vehicle.zMm) > 0.01) {
+      transitFailure = '하선 출발 화면 좌표 불일치'
+      return null
+    }
+    return route
+  }
+  let result = verifiedTransitRoute({
     proof: props.routeProof,
     plan: props.plan,
     vehicleId: vehicle.id,
     action: direction === 'BOARDING' ? 'BOARD' : 'UNLOAD',
     stopOrder: direction === 'BOARDING' ? vehicle.boardingStopOrder : props.unloadingStopOrder,
     dimensions: props.dimensions,
+    virtualPlayback: direction === 'BOARDING' && !props.sample,
   })
+  if (direction === 'BOARDING' && !props.sample) {
+    if (!result.ok) {
+      const checked = revalidateBoardingProof({ plan: props.plan, proof: props.routeProof,
+        context: props.boardingValidationContext, vehicle, vehicles: props.onboardVehicles })
+      if (checked.ok) {
+        const route = checked.event.waypoints.map(p => resolveScenePosition(props.dimensions,
+          ...placementLayoutCoordinates(props.dimensions, p.xMm, p.yMm)))
+        const last = route.at(-1)
+        if (Math.abs(last.xMm - vehicle.xMm) <= 0.01 && Math.abs(last.zMm - vehicle.zMm) <= 0.01)
+          result = { ok: true, route, event: checked.event, revalidated: true }
+        else result = { ok: false, reason: 'SCREEN_TARGET_MISMATCH' }
+      } else result = checked
+    }
+    const event = props.routeProof?.events?.find(row => String(row.reservationVehicleId) === String(vehicle.id)
+      && row.action === 'BOARD' && Number(row.stopOrder) === Number(vehicle.boardingStopOrder))
+    const target = vehicle.scenePosition ?? props.onboardVehicles?.find(v => String(v.id) === String(vehicle.id))?.plannedPosition
+    const report = boardingOccupancyReport({
+      vehicleId: vehicle.id, event, vehicles: props.onboardVehicles ?? [],
+      deckId: target?.deckId, target: target ? { xMm: target.xMm, yMm: target.yMm } : null,
+    })
+    boardingReport.value = { ...report, proofReason: result.ok ? null : result.reason,
+      revalidated: Boolean(result.revalidated),
+      screenSource: result.route?.[0] ?? null, screenTarget: result.route?.at(-1) ?? null }
+    if (result.ok && (!props.onboardVehicles || !report.ok)) {
+      transitFailure = report.reason || '실제 점유 정보 미확인'
+      return null
+    }
+  }
   if (!result.ok) {
     transitFailure = result.reason === 'PHYSICAL_RAMP_GEOMETRY_UNVERIFIED'
-      ? '물리 램프 제원이 확인되지 않아 실제 승하선 경로를 재생할 수 없습니다.'
-      : '현재 계획에 유효한 백엔드 승하선 경로 proof가 없습니다.'
+      ? '물리 램프 제원이 확인되지 않았습니다.'
+      : `현재 계획에 유효한 백엔드 승하선 경로 proof가 없습니다. (${result.reason})`
     return null
   }
   return result.route
 }
 
 // 운영 경로는 저장된 계획의 검증 결과만 확인한다. 차량 상태는 변경하지 않는다.
+async function replayBoarding() {
+  const id = String(replayVehicleId.value).trim() || String(current.value?.id)
+  const vehicle = placements.value.find(v => String(v.id) === id)
+  if (!vehicle || rampState.value !== 'OPEN' || vehicleAnimationActive.value) {
+    setFeedback('배치 차량과 개방된 램프를 확인해 주세요.')
+    return
+  }
+  transitFailure = ''
+  const route = buildVerifiedTransitRoute(vehicle, 'BOARDING')
+  if (!route) { setFeedback('재생 검증 실패 · ' + transitFailure); return }
+  const success = await animateVehicleAlongRoute(vehicle, route, 'BOARDING', { preview: true })
+  setFeedback(success ? '가상 승선 경로 재생 완료 · 운항 데이터 변경 없음' : '가상 승선 재생 중단')
+}
+
+// 승인된 하선 proof를 현재 점유 상태로 재검증하며 운항 상태는 변경하지 않는다.
+async function replayUnloading() {
+  const id = String(replayVehicleId.value).trim() || String(current.value?.id)
+  const vehicle = placements.value.find(v => String(v.id) === id && v.status === 'LOADED')
+  if (!vehicle || vehicleAnimationActive.value || rampBusy.value || !ferry?.userData?.ramp) {
+    setFeedback('하선 대상 선적 차량과 가상 램프를 확인해 주세요.')
+    return
+  }
+  transitFailure = ''
+  const route = buildVerifiedTransitRoute(vehicle, 'UNLOADING')
+  if (!route) { setFeedback('하선 재생 검증 실패 · ' + transitFailure); return }
+  const ramp = ferry.userData.ramp
+  const originalRotation = ramp.rotation.z
+  const view = camera && controls ? { position: camera.position.clone(), target: controls.target.clone(),
+    zoom: camera.zoom, frameHeight } : null
+  virtualRampPreview.value = true
+  ramp.rotation.z = ramp.userData.openRotationZ
+  if (view) {
+    fitView(false)
+    camera.zoom = 0.9
+    resize()
+  }
+  render()
+  try {
+    const success = await animateVehicleAlongRoute(vehicle, route, 'UNLOADING', { preview: true })
+    setFeedback(success ? '가상 하선 경로 재생 완료 · 실제 램프 미검증 · 운항 데이터 변경 없음' : '가상 하선 재생 중단')
+  } finally {
+    ramp.rotation.z = originalRotation
+    virtualRampPreview.value = false
+    if (view && !componentUnmounted) {
+      camera.position.copy(view.position)
+      controls.target.copy(view.target)
+      camera.zoom = view.zoom
+      frameHeight = view.frameHeight
+      controls.update()
+      resize()
+    }
+    render()
+  }
+}
+
 function checkSelectedTransit(direction) {
   if (!current.value) return
   transitFailure = ''
   const route = buildVerifiedTransitRoute(current.value, direction)
   setFeedback(route?.length
-    ? '현재 배치안의 승하선 경로가 확인되었습니다.'
+    ? `가상 ${direction === 'UNLOADING' ? '하선' : '승선'} 경로 확인 · 실제 램프 미검증`
     : transitFailure || '현재 배치안에서 경로를 확인할 수 없습니다.')
 }
 
@@ -872,16 +1153,14 @@ function paintAnimatedVehicle(id, item) {
   const mesh = meshes.get(id)
   if (mesh) {
     mesh.userData.boardingOpacity = null
-    mesh.position.set(override.xMm / 1000, FERRY_CONFIG.deckSurfaceY + 0.034, override.zMm / 1000)
+    const ramp = override.rampSurface ? ferry?.userData?.ramp?.userData : null
+    const onRamp = ramp && override.xMm > ramp.hingeX * 1000
+    const rise = onRamp ? (override.xMm / 1000 - ramp.hingeX) * Math.tan(ramp.openRotationZ)
+      + 0.08 / Math.cos(ramp.openRotationZ) : 0
+    mesh.position.set(override.xMm / 1000, FERRY_CONFIG.deckSurfaceY + 0.034 + rise, override.zMm / 1000)
+    mesh.rotation.z = onRamp ? ramp.openRotationZ : 0
     mesh.visible = showVehicles.value
-    mesh.traverse(child => {
-      if (!child.isMesh || !child.material) return
-      for (const material of [].concat(child.material)) {
-        material.opacity = override.opacity ?? 1
-        material.transparent = material.opacity < 1
-        material.depthWrite = material.opacity >= 1
-      }
-    })
+    updateBoardingOpacity(mesh, item)
   }
   const outline = sequenceHighlightGroup?.children.find(child => child.userData.vehicleId === id)
   if (outline) {
@@ -891,8 +1170,10 @@ function paintAnimatedVehicle(id, item) {
   render()
 }
 
-function animateVehicleAlongRoute(vehicle, route, flow) {
-  if (!route?.length || vehicleAnimationActive.value || rampState.value !== 'OPEN') return Promise.resolve(false)
+function animateVehicleAlongRoute(vehicle, route, flow, { preview = false } = {}) {
+  if (!route?.length || vehicleAnimationActive.value
+    || (rampState.value !== 'OPEN' && !(preview && flow === 'UNLOADING' && virtualRampPreview.value)))
+    return Promise.resolve(false)
   const distances = [0]
   for (let index = 1; index < route.length; index += 1) {
     distances.push(distances[index - 1] + Math.hypot(
@@ -903,38 +1184,16 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
   const totalLength = distances.at(-1) ?? 0
   if (totalLength <= 0) return Promise.resolve(false)
   vehicleAnimationActive.value = true
-  let destinationGhost = null
-  if (flow === 'BOARDING' && scene && showVehicles.value) {
-    destinationGhost = createVehicle(vehicle)
-    if (destinationGhost) {
-      destinationGhost.scale.setScalar(VEHICLE_DISPLAY_SCALE)
-      destinationGhost.position.set(vehicle.xMm / 1000, FERRY_CONFIG.deckSurfaceY + 0.034, vehicle.zMm / 1000)
-      destinationGhost.traverse(child => {
-        if (!child.isMesh || !child.material) return
-        const materials = [].concat(child.material).map(material => {
-          const ghost = material.clone()
-          ghost.transparent = true
-          ghost.opacity = 0.45
-          ghost.depthWrite = false
-          return ghost
-        })
-        child.material = Array.isArray(child.material) ? materials : materials[0]
-      })
-      scene.add(destinationGhost)
-    }
-  }
-  const removeGhost = () => {
-    if (destinationGhost) disposeVehicle(destinationGhost)
-    destinationGhost = null
-  }
+  const movingPad = vehicleDeckPads.get(vehicle.id)
+  if (movingPad) movingPad.visible = false
   const startedAt = performance.now()
-  const duration = Math.max(2400, Math.min(9000, totalLength / 1000 * 350))
+  const normalDuration = Math.max(2400, Math.min(9000, totalLength / 1000 * 350))
+  const duration = preview && props.historicalUnload ? normalDuration / 4 : normalDuration
   const item = placements.value.find(candidate => candidate.id === vehicle.id) ?? vehicle
   const animate = () => new Promise(resolve => {
     activeVehicleResolve = resolve
     const frame = timestamp => {
       if (componentUnmounted) {
-        removeGhost()
         vehicleAnimationFrame = 0
         vehicleAnimationActive.value = false
         activeVehicleResolve = null
@@ -954,7 +1213,8 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
       animationOverrides.set(vehicle.id, {
         xMm: a.xMm + (b.xMm - a.xMm) * local,
         zMm: a.zMm + (b.zMm - a.zMm) * local,
-        opacity: 1,
+        opacity: flow === 'BOARDING' ? 0.75 : 1,
+        rampSurface: flow === 'UNLOADING' && !props.sample,
       })
       paintAnimatedVehicle(vehicle.id, item)
       if (progress < 1) {
@@ -962,7 +1222,10 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
         return
       }
       vehicleAnimationFrame = 0
-      removeGhost()
+      if (flow === 'BOARDING' && !preview) {
+        if (props.sample) demoBoardedIds.value = new Set([...demoBoardedIds.value, vehicle.id])
+        else completedBoardings.add(String(vehicle.id))
+      }
       animationOverrides.delete(vehicle.id)
       vehicleAnimationActive.value = false
       updateVehicles()
@@ -973,6 +1236,162 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
     vehicleAnimationFrame = requestAnimationFrame(frame)
   })
   return animate()
+}
+
+function demoSnapshot() {
+  return {
+    flow: demoFlow.value,
+    boarded: [...demoBoardedIds.value],
+    unloaded: [...demoUnloadedIds.value],
+  }
+}
+
+async function runDemoStep(flow) {
+  if (!demoMode.value || demoPreparing.value || vehicleAnimationActive.value) {
+    setFeedback('먼저 시연 모드를 켜 주세요.')
+    return false
+  }
+  demoPreparing.value = true
+  try {
+    if (!props.sample && rampState.value !== 'OPEN') {
+      setFeedback('운항 제어에서 램프를 개방한 뒤 처리해 주세요.')
+      return false
+    }
+    if (props.sample && rampState.value === 'CLOSED' && !animateRamp(true)) {
+      return false
+    }
+    while (!componentUnmounted && rampBusy.value) {
+      await new Promise(resolve => window.setTimeout(resolve, 50))
+    }
+    if (componentUnmounted || rampState.value !== 'OPEN') return false
+  } finally {
+    demoPreparing.value = false
+  }
+  const before = demoSnapshot()
+  demoFlow.value = flow
+  if (props.sample && flow === 'UNLOADING' && !demoBoardedIds.value.size && !demoUnloadedIds.value.size && !demoHistory.value.length) {
+
+    demoBoardedIds.value = new Set(placements.value.map(item => item.id))
+  }
+  const vehicle = flow === 'BOARDING' ? nextBoardingVehicle() : nextUnloadingVehicle()
+  if (!vehicle) {
+    setFeedback(props.sample ? '시연할 차량이 없습니다. 시연 초기화 후 다시 시작해 주세요.'
+      : '현재 기항지에 처리할 차량이 없습니다.')
+    return false
+  }
+  if (orderValue(vehicle, flow === 'BOARDING' ? 'loadingOrder' : 'unloadingOrder') == null) {
+    setFeedback('DB 배치안에 차량 순서가 없어 순서대로 시연할 수 없습니다.')
+    return false
+  }
+  const skipPlayback = props.skipAnimations
+  const route = skipPlayback ? null : buildVerifiedTransitRoute(vehicle, flow)
+  if (!skipPlayback && !route) {
+    setFeedback(transitFailure || '이동 경로를 확인할 수 없어 진행을 중단했어요.')
+    return false
+  }
+  if (props.sample) demoHistory.value.push(before)
+  setFeedback(flow === 'BOARDING' ? `${vehicle.plate ?? '차량'} 승선 시연 중` : `${vehicle.plate ?? '차량'} 하선 시연 중`, 0)
+  if (props.sample && demoVoice.value) {
+    const plate = String(vehicle.plate ?? '차량').split('').join(' ')
+    demoTts.enqueue(`${flow === 'BOARDING' ? '승선' : '하선'} 순서 ${orderValue(vehicle, flow === 'BOARDING' ? 'loadingOrder' : 'unloadingOrder')}번, 차량번호 ${plate}입니다.`)
+  }
+  const playback = () => skipPlayback ? Promise.resolve(true) : animateVehicleAlongRoute(vehicle, route, flow)
+  const success = props.sample ? await playback()
+    : await props.processDemoVehicle?.(vehicle.id, flow, playback)
+  if (!success) return false
+  if (flow === 'BOARDING') demoBoardedIds.value = new Set([...demoBoardedIds.value, vehicle.id])
+  updateVehicles()
+  setFeedback(`${vehicle.plate ?? '차량'} ${flow === 'BOARDING' ? '승선' : '하선'} ${props.sample ? '시연 완료' : '처리 완료 · DB 반영'}`)
+  return true
+}
+
+async function playAuto(flow) {
+  autoPlaying.value = flow
+  while (autoPlaying.value === flow && demoMode.value) {
+    const success = await runDemoStep(flow)
+    if (!success) break
+    await new Promise(resolve => { autoPlayTimer = window.setTimeout(resolve, 300) })
+    autoPlayTimer = 0
+  }
+  if (autoPlaying.value === flow) autoPlaying.value = ''
+}
+
+function toggleAutoPlay(flow) {
+  if (autoPlaying.value) {
+    autoPlaying.value = ''
+    return
+  }
+  void playAuto(flow)
+}
+
+async function toggleFullDemo() {
+  if (autoPlaying.value) {
+    autoPlaying.value = ''
+    return
+  }
+  autoPlaying.value = 'FULL'
+  for (const flow of ['BOARDING', 'UNLOADING']) {
+    while (autoPlaying.value === 'FULL' && demoMode.value && !componentUnmounted) {
+      const next = flow === 'BOARDING' ? nextBoardingVehicle() : nextUnloadingVehicle()
+      if (!next) break
+      if (!await runDemoStep(flow)) {
+        autoPlaying.value = ''
+        return
+      }
+      await new Promise(resolve => { autoPlayTimer = window.setTimeout(resolve, 300) })
+      autoPlayTimer = 0
+    }
+  }
+  if (autoPlaying.value === 'FULL') autoPlaying.value = ''
+}
+
+function undoDemoStep() {
+  if (!demoHistory.value.length || vehicleAnimationActive.value) return
+  const previous = demoHistory.value.pop()
+  demoFlow.value = previous.flow
+  demoBoardedIds.value = new Set(previous.boarded)
+  demoUnloadedIds.value = new Set(previous.unloaded)
+  animationOverrides.clear()
+  completedVehicle.value = null
+  setFeedback('시연 마지막 단계를 취소했어요. 실제 운영 데이터는 변경되지 않았어요.')
+  updateVehicles()
+}
+
+function resetDemo() {
+  if (!props.sample || vehicleAnimationActive.value) return
+
+  autoPlaying.value = ''
+  demoFlow.value = 'BOARDING'
+  demoBoardedIds.value = new Set()
+  demoUnloadedIds.value = new Set()
+  demoHistory.value = []
+  animationOverrides.clear()
+  setFeedback('시연 상태를 초기화했어요. 실제 운영 데이터는 변경되지 않았어요.')
+  updateVehicles()
+}
+
+function initialDemoBoardedIds() {
+  if (props.sample) return new Set()
+  return new Set(placements.value.filter(item => item.status === 'LOADED').map(item => item.id))
+}
+
+
+function setDemoMode(enabled) {
+  if (vehicleAnimationActive.value || rampBusy.value) return
+  demoMode.value = enabled
+  demoFlow.value = enabled ? 'BOARDING' : ''
+  demoBoardedIds.value = initialDemoBoardedIds()
+
+  if (enabled) {
+    editing.value = false
+    moveModeActive.value = false
+  }
+  demoUnloadedIds.value = new Set()
+  demoHistory.value = []
+  autoPlaying.value = ''
+  setFeedback('')
+  updateVehicles()
+  if (!enabled && !props.sample) void syncOperationalRamp()
 }
 
 async function playConfirmedBoarding(vehicleId) {
@@ -998,6 +1417,7 @@ async function playConfirmedBoarding(vehicleId) {
   attemptedBoardingIds.add(id)
   return animateVehicleAlongRoute(vehicle, route, 'BOARDING').finally(() => {
     heldBoardings.delete(id)
+    updateVehicles()
   })
 }
 
@@ -1040,7 +1460,7 @@ async function playConfirmedUnloading(vehicleId) {
     }
   const route = buildVerifiedTransitRoute(vehicle, 'UNLOADING')
     if (!route) {
-      setFeedback('백엔드 하선 완료를 반영했어요. 안전한 이동 경로가 없어 애니메이션은 생략했어요.')
+      setFeedback(`백엔드 하선 완료를 반영했어요. 애니메이션은 생략했어요. ${transitFailure}`)
       return false
     }
     return await animateVehicleAlongRoute(vehicle, route, 'UNLOADING')
@@ -1054,6 +1474,10 @@ async function playConfirmedUnloading(vehicleId) {
 
 function syncVehicleList(list) {
   const activeIds = new Set(list.map(v => String(v.id)))
+  for (const id of completedBoardings) {
+    const vehicle = list.find(v => String(v.id) === id)
+    if (!vehicle || ['LOADED', 'UNLOADED', 'CANCELLED', 'NO_SHOW'].includes(vehicle.status)) completedBoardings.delete(id)
+  }
   for (const id of [...attemptedBoardingIds]) {
     if (!activeIds.has(id)) attemptedBoardingIds.delete(id)
   }
@@ -1083,11 +1507,34 @@ function initialPlacements() {
 }
 
 function placementSignature(items) {
-  return JSON.stringify(items.map(item => [item.id, item.xMm, item.zMm, Boolean(item.locked)])
+  return JSON.stringify(items.map(item => [item.id, item.xMm, item.zMm, item.rotationDeg ?? 0, Boolean(item.locked)])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0]))))
 }
 const placementDirty = computed(() =>
   placementSignature(placements.value) !== placementSignature(initialPlacements()))
+const unsupportedRotation = computed(() => placements.value.some(item => (item.rotationDeg ?? 0) !== 0))
+
+function rotateSelectedVehicle() {
+  if (!editing.value || !current.value || current.value.locked || current.value.status === 'LOADED') return
+  const candidate = { ...current.value, rotationDeg: ((current.value.rotationDeg ?? 0) + 90) % 360 }
+  const problem = validatePreviewPlacement(candidate, placements.value, {
+    casing: props.casing, exclusions: props.exclusions, loadingZones: props.loadZones, dimensions: props.dimensions,
+  })
+  if (problem) { setFeedback(placementProblemMessage(problem)); return }
+  apply(placements.value.map(item => item.id === candidate.id ? candidate : item))
+  setFeedback(candidate.rotationDeg ? '회전 미리보기입니다. 현재 저장 검증은 0도만 지원합니다.' : '차량을 0도로 되돌렸습니다.')
+}
+
+function resetSelectedRotation() {
+  if (!editing.value || !current.value || current.value.locked || !current.value.rotationDeg) return
+  const candidate = { ...current.value, rotationDeg: 0 }
+  const problem = validatePreviewPlacement(candidate, placements.value, {
+    casing: props.casing, exclusions: props.exclusions, loadingZones: props.loadZones, dimensions: props.dimensions,
+  })
+  if (problem) { setFeedback(placementProblemMessage(problem)); return }
+  apply(placements.value.map(item => item.id === candidate.id ? candidate : item))
+  setFeedback('차량을 0도로 되돌렸습니다.')
+}
 
 const unsavedDialog = ref(null)
 let exitAfterSave = false
@@ -1226,13 +1673,20 @@ onMounted(() => {
 
 watch(normalizedVehicles, list => {
   syncVehicleList(list)
+  if (demoMode.value && !props.sample) {
+    demoBoardedIds.value = new Set([...demoBoardedIds.value,
+      ...list.filter(item => item.status === 'LOADED' && !demoUnloadedIds.value.has(item.id)).map(item => item.id)])
+  }
+
+
   if (!props.selectedId && !internalSelectedId.value && list.length) {
     const defaultTarget = list.find(v => (v.actualWeightKg ?? 0) >= 10000) ?? list[0]
     internalSelectedId.value = defaultTarget.id
   }
 }, { immediate: true })
 
-watch([placements, showVehicles], updateVehicles)
+watch([placements, showVehicles, demoBoardedIds, demoMode, historicalHidden], updateVehicles)
+watch(() => props.historicalUnload, resetHistorical)
 watch(showWeightSurfaces, () => {
   syncVehicleDeckPads()
   render()
@@ -1242,6 +1696,8 @@ watch(() => props.operationalRampOpen, open => {
   void syncOperationalRamp()
 }, { immediate: true })
 watch(vehicleAnimationActive, active => {
+  syncSequenceHighlights()
+  highlight()
   if (!active) void syncOperationalRamp()
 })
 watch(() => props.unloadingStopOrder, () => syncSequenceHighlights())
@@ -1257,7 +1713,9 @@ watch(() => sceneGeometryKey(props.dimensions, props.casing), () => {
     cancelAnimationFrame(rampAnimationFrame)
     rampAnimationFrame = 0
     rampBusy.value = false
-    rampState.value = props.operateRamp ? props.rampState : props.operationalRampOpen && !departureClosing ? 'OPEN' : 'CLOSED'
+    rampState.value = props.sample ? (rampState.value === 'OPENING' ? 'OPEN' : 'CLOSED')
+      : (props.operateRamp ? props.rampState : props.operationalRampOpen && !departureClosing ? 'OPEN' : 'CLOSED')
+
   }
   buildFerry()
   deckPlane.geometry.dispose()
@@ -1325,6 +1783,7 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
             :aria-selected="!editing"
             :class="['rw-mode-btn', { 'is-active': !editing }]"
             @click="requestViewMode"
+
           >
             <VIcon icon="mdi-eye-outline" size="18" />
             <span>보기 모드</span>
@@ -1333,7 +1792,9 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
             v-if="!readOnly"
             type="button"
             role="tab"
-            :disabled="rampFinalized || rampState !== 'CLOSED' || !['DRAFT', 'APPROVED'].includes(plan?.status)"
+            :disabled="Boolean(editRestriction)"
+            :title="editRestriction || '원본을 보존하고 검증된 새 초안을 저장합니다.'"
+
             :aria-selected="editing"
             :class="['rw-mode-btn', { 'is-active': editing }]"
             @click="editing = true; moveModeActive = true; setFeedback('차량을 마우스로 끌어 이동하세요.', 0)"
@@ -1400,20 +1861,108 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
         <button v-if="dimensions" type="button" class="rw-history-btn" @click="restorePlacements">
           <VIcon icon="mdi-backup-restore" size="17" /><span>조회 배치 복구</span>
         </button>
-        <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || !editing || !placements.length" @click="emit('save-placement', placements.map(item => ({ ...item })))">
+        <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="Boolean(editRestriction) || !editing || !placements.length || !placementDirty || unsupportedRotation" @click="emit('save-placement', placements.map(item => ({ ...item })))">
           <VIcon icon="mdi-content-save-outline" size="17" /><span>{{ busy ? '처리 중' : '배치 저장' }}</span>
+        </button>
+        <button v-if="dimensions" type="button" class="rw-history-btn" :disabled="busy || placementDirty || !plan?.id || plan.status !== 'DRAFT'" @click="emit('validate-placement')">
+          <VIcon icon="mdi-shield-check-outline" size="17" /><span>배치 검증</span>
+        </button>
+
+        <button v-if="dimensions" type="button" class="rw-history-btn rw-save-btn" :disabled="busy || placementDirty || !plan?.id || plan?.status !== 'DRAFT'" @click="emit('approve-placement')">
+          <VIcon icon="mdi-check" size="17" /><span>배치 확정</span>
         </button>
       </div>
       <p v-if="placementFeedback" :role="placementFeedback.error ? 'alert' : 'status'"
         class="rw-operation-hint">{{ placementFeedback.message }}</p>
+      <p v-if="!readOnly && editRestriction" class="rw-operation-hint" role="status">{{ editRestriction }}</p>
+      <p v-else-if="editing && plan?.status === 'APPROVED'" class="rw-operation-hint" role="status">승인 계획은 유지됩니다. 저장하면 검증된 새 초안이 생성됩니다.</p>
+      <p v-if="editing && unsupportedRotation" class="rw-operation-hint" role="status">회전은 미리보기입니다. 현재 서버는 0도만 저장할 수 있습니다. 0도로 복원해 주세요.</p>
       <span v-if="placementDirty" class="rw-operation-hint" role="status">변경된 배치를 먼저 저장해 주세요.</span>
       <span v-else-if="dimensions && plan?.id && plan.status === 'DRAFT' && !canApprove && !busy" class="rw-operation-hint" role="status">배치 확정을 누르면 안전 검증 후 승인합니다.</span>
     </div>
 
     <section v-if="!readOnly" class="rw-operations-panel" aria-label="램프 및 승하선 관제">
-      <p v-if="routeProof?.physicalRampStatus === 'UNVERIFIED'" class="rw-proof-warning" role="status">
-        물리 램프 제원은 미확인입니다. 검증된 가상 갑판 경로가 있는 경우 시연 애니메이션으로 재생합니다.
+      <div class="rw-ramp-actions">
+        <div class="rw-ramp-state" :class="'is-' + rampState.toLowerCase()">
+          <span class="rw-state-dot" />
+          <strong>램프 · {{ rampStatusLabel }}</strong>
+        </div>
+        <button
+          v-if="sample"
+          type="button"
+          class="rw-history-btn rw-ramp-btn"
+          :disabled="rampBusy || rampCommandBusy || vehicleAnimationActive || (!demoMode && !sample && (finalizedRamp || placementDirty || (rampState === 'CLOSED' && plan?.status !== 'APPROVED')))"
+
+          @click="toggleRamp"
+        >
+          <VIcon :icon="rampState === 'OPEN' ? 'mdi-arrow-collapse-up' : 'mdi-arrow-expand-down'" size="18" />
+          <span>{{ !sample && !demoMode ? '운항 상태 연동' : rampState === 'OPEN' ? '램프 폐쇄' : rampState === 'CLOSED' ? '램프 개방' : '램프 이동 중' }}</span>
+        </button>
+        <span v-if="finalizedRamp && !demoMode && !sample" class="rw-operation-hint">기항지 배치 종료</span>
+
+        <span v-if="vehicleAnimationActive" class="rw-operation-hint">차량 이동 중에는 램프를 조작할 수 없어요.</span>
+      </div>
+
+      <div v-if="allowDemo" class="rw-demo-controls">
+        <button v-if="!demoMode" type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || rampBusy || !placements.length" @click="setDemoMode(true)">
+          승하선 시연 시작
+        </button>
+        <span v-if="demoMode" class="rw-demo-safety">{{ sample ? '샘플 시연 모드' : '운항 연동 · 승하선 처리 시 DB에 반영됩니다' }}</span>
+
+        <template v-if="demoMode">
+          <button type="button" class="rw-history-btn rw-ramp-btn" @click="toggleFullDemo">
+            {{ autoPlaying === 'FULL' ? '전체 시연 중지' : '승선 → 하선 전체 시연' }}
+          </button>
+          <button type="button" class="rw-history-btn" :aria-pressed="demoVoice" @click="demoVoice = !demoVoice; demoTts.setMuted(!demoVoice)">
+            {{ demoVoice ? '시연 음성 끄기' : '시연 음성 켜기' }}
+          </button>
+
+          <button type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="runDemoStep('BOARDING')">
+            <VIcon icon="mdi-tray-arrow-down" size="17" /><span>승선 한 대씩 시작</span>
+          </button>
+          <button type="button" class="rw-history-btn rw-ramp-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="runDemoStep('UNLOADING')">
+            <VIcon icon="mdi-tray-arrow-up" size="17" /><span>하선 한 대씩 시작</span>
+          </button>
+          <button type="button" class="rw-history-btn" @click="toggleAutoPlay('BOARDING')">
+            {{ autoPlaying === 'BOARDING' ? '승선 자동 재생 중지' : '승선 자동 재생' }}
+          </button>
+          <button type="button" class="rw-history-btn" @click="toggleAutoPlay('UNLOADING')">
+            {{ autoPlaying === 'UNLOADING' ? '하선 자동 재생 중지' : '하선 자동 재생' }}
+          </button>
+          <div class="rw-speed-tabs" aria-label="재생 속도">
+            <button v-for="speed in [1, 2, 4]" :key="speed" type="button" :class="{ 'is-active': demoSpeed === speed }" @click="demoSpeed = speed">{{ speed }}x</button>
+          </div>
+          <button v-if="sample" type="button" class="rw-history-btn" :disabled="!demoHistory.length || vehicleAnimationActive" @click="undoDemoStep">1단계 취소</button>
+          <button v-if="sample" type="button" class="rw-history-btn" :disabled="vehicleAnimationActive" @click="resetDemo">시연 초기화</button>
+
+          <button type="button" class="rw-history-btn" :disabled="vehicleAnimationActive || demoPreparing || rampBusy" @click="sample ? emit('exit-demo') : setDemoMode(false)">시연 종료</button>
+        </template>
+      </div>
+
+      <p v-if="demoMode && feedback" class="rw-demo-feedback" role="status">
+        <span>{{ feedback }}</span>
       </p>
+      <details v-if="boardingReport" class="rw-proof-warning">
+        <summary>차량 {{ boardingReport.vehicleId }} 승선 경로 진단 · 가상 갑판 재생</summary>
+        <p>출발 {{ boardingReport.source }} · 목표 {{ boardingReport.target }} · 최소 이격 {{ boardingReport.requiredGapMm }}mm</p>
+        <p v-if="boardingReport.revalidated">현재 점유 및 갑판 형상 재검증 완료</p>
+        <p>화면 출발 {{ boardingReport.screenSource }} · 화면 목표 {{ boardingReport.screenTarget }}</p>
+        <p v-if="boardingReport.proofReason || boardingReport.reason">{{ boardingReport.proofReason }} {{ boardingReport.reason }}</p>
+        <ul>
+          <li v-for="row in boardingReport.rows" :key="row.id">
+            {{ row.id }} · {{ row.status }} · {{ row.included ? '장애물 포함' : '장애물 제외' }} · {{ row.reason }}
+            <span v-if="row.minGapMm != null"> · 최소 이격 {{ Math.round(row.minGapMm) }}mm</span>
+          </li>
+        </ul>
+      </details>
+      <p v-if="!demoMode && routeProof?.physicalRampStatus === 'UNVERIFIED'" class="rw-proof-warning" role="status">
+        경로 proof는 가상 갑판 gate 기준입니다. 승선 재생은 실제 점유를 대조한 가상 갑판 경로입니다. 물리 램프 경로는 미검증입니다.
+      </p>
+      <details v-if="!demoMode && plan" class="rw-proof-warning">
+        <summary>경로 검증 상태</summary>
+        <p>계획 {{ plan.id }} / revision {{ plan.revision }} · proof {{ routeProof?.planId }} / {{ routeProof?.planRevision }}</p>
+        <p>현재 proof {{ plan.routeProofCurrent }} · 가상 재생 {{ plan.virtualPlaybackEligible }} · 사유 {{ plan.routeProofStaleReason }}</p>
+      </details>
       <div class="rw-operation-summary">
         <span>승선 <strong>{{ placements.filter(item => item.status === 'LOADED').length }}</strong> / {{ orderedBoardingTotal }}대</span>
         <span>하선 <strong>{{ confirmedUnloadedCount }}</strong> / {{ Math.max(orderedUnloadingTotal, confirmedUnloadedCount) }}대</span>
@@ -1569,14 +2118,57 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
         </div>
       </div>
 
-      <div v-if="!readOnly && current" class="rw-selected-actions">
-        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy"
-          @click="checkSelectedTransit('BOARDING')">승선 경로 확인</button>
-        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy || unloadingStopOrder == null"
-          @click="checkSelectedTransit('UNLOADING')">하선 경로 확인</button>
+        <section v-if="historicalUnload" aria-label="기록 하선 가상 재생">
+          <h3>기록 하선 가상 재생 · 계획 {{ historicalUnload.planId }}</h3>
+          <p>승인 계획 좌표와 하선 이력을 사용한 화면 재구성입니다. 재생 중 백엔드 상태는 변경하지 않습니다. 가상 램프는 proof의 게이트 폭으로 표시하며 실제 램프는 검증되지 않았습니다.</p>
+          <button type="button" class="rw-action-chip" :disabled="historicalPlaying || vehicleAnimationActive || rampBusy" @click="prepareHistoricalAudit">경로 점검</button>
+          <button type="button" class="rw-action-chip" :disabled="historicalPlaying || vehicleAnimationActive || rampBusy" @click="playHistorical()">전체 기록 재생</button>
+          <button type="button" class="rw-action-chip" :disabled="historicalPlaying" @click="resetHistorical">초기 화면</button>
+          <div v-if="historicalRows.length" style="overflow-x: auto">
+            <table>
+              <thead><tr><th>순서 / 차량 / 이력</th><th>재생 / 사유</th><th>proof 갑판 X/Y (mm)</th><th>3D 시작 X/Z</th><th>3D 게이트 X/Z</th><th>3D 출구 X/Z</th><th>재생</th></tr></thead>
+              <tbody><tr v-for="row in historicalRows" :key="row.id">
+                <td>{{ row.order }} / {{ row.id }} / {{ row.eventId }}</td>
+                <td>{{ row.state }} {{ row.reason ?? '' }}</td><td>{{ proofPointsText(row.points) }}</td>
+                <td>{{ scenePointText(row.start) }}</td><td>{{ scenePointText(row.gate) }}</td><td>{{ scenePointText(row.end) }}</td>
+                <td><button type="button" :disabled="historicalPlaying || !row.route" @click="playHistorical(row.id)">차량 재생</button></td>
+              </tr></tbody>
+            </table>
+          </div>
+        </section>
+        <div v-if="!demoMode && !sample && !historicalUnload" class="rw-selected-actions">
+        <label>차량 ID <input v-model="replayVehicleId" :placeholder="String(current?.id ?? '')" aria-label="재생 차량 ID" style="width: 7em; border: 1px solid #94a3b8; padding: 4px" /></label>
+          <button v-if="plan" type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy" @click="replayBoarding">가상 승선 경로 재생</button>
+          <button v-if="unloadTrace" type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy" @click="replayUnloading">가상 하선 경로 재생</button>
+      </div>
+        <details v-if="!demoMode && unloadTrace">
+          <summary>차량 {{ unloadTrace.vehicleId }} 하선 proof 조회 내역</summary>
+          <p>현재 계획 {{ unloadTrace.currentPlanId ?? '없음' }} · 기항지 ID {{ unloadTrace.stopId }}</p>
+          <p v-if="unloadTrace.requestedPlanId">지정 계획 {{ unloadTrace.requestedPlanId }} · 상태 {{ unloadTrace.requestedPlanStatus ?? '조회 불가' }}</p>
+          <p>원본 계획 {{ unloadTrace.source?.planId ?? '없음' }} · 하선 이벤트 순번 {{ unloadTrace.source?.event?.eventSequence ?? '없음' }} · {{ unloadTrace.source ? '조회 완료' : unloadTrace.reason }}</p>
+          <ul><li v-for="(row, index) in unloadTrace.checkedPlans" :key="index">계획 {{ row.planId ?? '없음' }} · 기항지 {{ row.stopId }} · 이벤트 {{ row.eventSequence ?? '없음' }} · {{ row.reason }}</li></ul>
+          <p v-if="unloadTrace.source">저장 위치 · 계획 {{ unloadTrace.source.planId }}의 validationResult.routeProof.events</p>
+          <p v-if="unloadTrace.source">갑판 비교 · {{ unloadDeckDiagnostic }}</p>
+          <table v-if="unloadTrace.source?.event?.waypoints?.length">
+            <thead><tr><th>경로점</th><th>갑판 X / Y (mm)</th><th>화면 X / Z (mm)</th></tr></thead>
+            <tbody>
+              <tr v-for="(point, index) in unloadTrace.source.event.waypoints" :key="index">
+                <td>{{ index }}</td><td>{{ point.xMm }} / {{ point.yMm }}</td>
+                <td>{{ resolveScenePosition(dimensions, ...placementLayoutCoordinates(dimensions, point.xMm, point.yMm)).xMm }} / {{ resolveScenePosition(dimensions, ...placementLayoutCoordinates(dimensions, point.xMm, point.yMm)).zMm }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
+      <div v-if="!demoMode" class="rw-selected-actions">
+        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy" @click="checkSelectedTransit('BOARDING')">승선 경로 확인</button>
+        <button type="button" class="rw-action-chip" :disabled="vehicleAnimationActive || rampBusy || unloadingStopOrder == null" @click="checkSelectedTransit('UNLOADING')">가상 하선 경로 확인</button>
       </div>
 
       <div v-if="editing" class="rw-selected-actions">
+        <button type="button" class="rw-action-chip" :disabled="!current || current.locked || current.status === 'LOADED'"
+          @click="rotateSelectedVehicle">차량 90° 회전 미리보기</button>
+        <button type="button" class="rw-action-chip" :disabled="!current || current.locked || !current.rotationDeg"
+          @click="resetSelectedRotation">0° 복원</button>
         <button
           type="button"
           :class="['rw-action-chip', { 'is-active': moveModeActive }]"
@@ -1659,6 +2251,7 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
         <button type="button" class="rw-history-btn rw-save-btn" :disabled="busy" @click="saveBeforeLeaving">저장</button>
       </div>
     </dialog>
+
   </section>
 </template>
 

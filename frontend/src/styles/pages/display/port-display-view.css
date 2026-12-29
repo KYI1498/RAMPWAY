@@ -22,3 +22,16 @@
 .board-voyage :deep(.timeline-ship) { color: #fff; }
 @media (max-width: 900px) { .board-times { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .port-display { padding: 16px; } .board-times { grid-template-columns: 1fr; } }
+
+/* 기항지 전광판도 좁은 화면에서 카드와 헤더를 줄여 표시한다. */
+@media (max-width: 900px) {
+  .port-display { padding: 20px; gap: 16px; }
+  .board-voyage, .board-calls { padding: 16px; min-width: 0; }
+}
+@media (max-width: 480px) {
+  .port-display { padding: 12px; }
+  .board-header { gap: 8px; }
+  .board-header img { width: 90px; padding: 4px; }
+  .board-header h1 { font-size: 20px; }
+  .board-header time { font-size: 24px; }
+}

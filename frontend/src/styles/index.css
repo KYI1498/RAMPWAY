@@ -14,6 +14,7 @@
 @import './pages/booking.css';
 @import './pages/voyage-status.css';
 @import './pages/resources.css';
+@import './responsive.css';
 
 .ui-field-error {
   display: block;

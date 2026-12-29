@@ -24,6 +24,25 @@ public final class FreeSpaceVerifier {
         }
         return lo<hi && hi>0 && lo<1;
     }
+
+    // 진단에도 본 검증과 동일한 600mm 금지 사각형을 사용한다.
+    public static List<Long> blockingVehicleIds(List<Point> boardingPoints, Car target, Collection<Car> active) {
+        var points = boardingPoints.reversed();
+        var ids = new TreeSet<Long>();
+        for (var other : active) {
+            if (other.v().id() == target.v().id()) continue;
+            double rx = (target.v().width() + other.v().width()) / 2d + 600;
+            double rz = (target.v().length() + other.v().length()) / 2d + 600;
+            for (int i = 1; i < points.size(); i++) {
+                if (entersOpenBox(points.get(i - 1), points.get(i), other.x()-rx, other.x()+rx,
+                        other.z()-rz, other.z()+rz)) {
+                    ids.add(other.v().id());
+                    break;
+                }
+            }
+        }
+        return List.copyOf(ids);
+    }
     private static double separation(Point p,Point q,Car a,Car b,double t) {
         double x=p.x()+(q.x()-p.x())*t,z=p.z()+(q.z()-p.z())*t;
         return Math.max(Math.abs(x-b.x())-(a.v().width()+b.v().width())/2d,Math.abs(z-b.z())-(a.v().length()+b.v().length())/2d);

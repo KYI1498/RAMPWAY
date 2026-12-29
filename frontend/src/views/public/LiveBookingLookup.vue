@@ -300,6 +300,7 @@ function submitRefund() {
 }
 
 // 최신 예약의 만료 시각과 서버 결제 주문을 확인한 뒤 기존 토스 결제창을 연다.
+// 결제 재개의 authMode 전달만 보강했다. 아래 취소·환불 API나 예약 상태 변경 규칙은 그대로다.
 function continuePayment(entry) {
   checkoutStatus.value = ''
   return run(async (active) => {
@@ -319,10 +320,11 @@ function continuePayment(entry) {
       // 기존 대기 주문은 서버가 같은 주문을 반환하도록 키 없이 재조회한다.
       if (!paymentKeys.has(root.id)) paymentKeys.set(root.id, crypto.randomUUID())
       const order = await startBookingPayment(root, token, existing ? null : paymentKeys.get(root.id), true)
+      // 예매 내역에서 결제를 재개해도 현재 회원/비회원 구분을 결제 복귀까지 전달한다.
       const checkout = saveCheckout({
         ...root,
         roundTripRootId: order.amount > root.totalAmount ? root.id : root.roundTripRootId,
-      }, order, token)
+      }, order, token, mode.value)
       await openTossCheckout(checkout, (outcome, id) => checkoutReturnUrl(router, outcome, id))
     } catch (reason) {
       if (reason instanceof CheckoutError) checkoutStatus.value = reason.status
@@ -446,7 +448,8 @@ function continuePayment(entry) {
           {{ t('reservationChanges.title') }}
         </button>
         </div>
-        <ReservationChanges v-if="showChanges" :key="detail.id" :leg="detail" :order="activeOrder" :get-token="activeToken"
+        <!-- 예약 변경의 추가 결제에도 현재 인증 종류를 전달한다. -->
+        <ReservationChanges v-if="showChanges" :key="detail.id" :leg="detail" :order="activeOrder" :get-token="activeToken" :auth-mode="mode"
           @applied="refreshChange" />
         <div class="booking-actions booking-lookup-detail-actions">
           <button type="button" class="auth-outline" @click="showManifest('passengers')">{{ t('bookingLookup.passengerList') }}</button>

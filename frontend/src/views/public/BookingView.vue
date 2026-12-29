@@ -19,14 +19,15 @@ import {
   CheckoutError, checkoutReturnUrl, openTossCheckout, saveCheckout, startBookingPayment,
 } from '../../services/bookingPayment'
 import { useAuthStore } from '../../stores/auth'
-import { formatPhoneNumber, tripKey } from './bookingPresentation.js'
+import { bookingCapacityState, formatPhoneNumber, tripKey } from './bookingPresentation.js'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-// 일반 예약 DTO의 차량 목록 상한과 동일하다.
-const bookingVehicleLimit = 1
+// 종전 화면의 1대 제한을 백엔드 예약 DTO/일괄 판정 계약의 10대와 맞춘다(무제한 아님).
+// 2대 이상은 booking.js의 batch 판정으로 연결한다. 공간·중량 및 차량별 운전자 검사는 유지한다.
+const bookingVehicleLimit = 10
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' }).format()
 const portKeys = DESTINATIONS.map(({ key }) => key)
 const portCodeKeys = {
@@ -139,14 +140,7 @@ async function refreshTripCapacities(legs, current) {
   const results = await Promise.all(tripsToCheck.map(async trip => {
     try {
       const capacity = await getVoyageAvailability(trip.id, trip.boardingStopId, trip.alightingStopId)
-      const enoughPassengers = Number(capacity.remainingPassengers) >= Number(filters.passengerCount)
-      const enoughVehicles = Number(capacity.remainingVehicles) >= Number(filters.vehicleCount)
-      return [tripKey(trip), {
-        state: capacity.available === true && enoughPassengers && enoughVehicles ? 'available' : 'unavailable',
-        reason: capacity.failureReason,
-        remainingPassengers: capacity.remainingPassengers,
-        remainingVehicles: capacity.remainingVehicles,
-      }]
+      return [tripKey(trip), bookingCapacityState(capacity, filters.passengerCount, filters.vehicleCount)]
     } catch {
       return [tripKey(trip), { state: 'error' }]
     }
@@ -607,6 +601,8 @@ async function reviewBooking() {
         voyageId: trip.id, boardingStopId: trip.boardingStopId, alightingStopId: trip.alightingStopId,
       })), vehicles.value.map(vehicle => ({
         vehicleModelId: vehicle.match.vehicleModelId, plateNumber: vehicle.plate,
+        // batch 판정과 최종 예약 입력이 같아야 한다. 운전자/할인 변경 시 다시 리뷰해야 한다.
+        driverPassengerIndex: vehicle.driver, rate: vehicle.rate,
       })), passengers.value.length, token, (key, state) => {
         if (activeReview === review) updateVerification(key, state)
       })
@@ -734,7 +730,8 @@ async function beginPayment() {
     // 결제창 로드 실패 후 다시 눌러도 서버에서 기존 주문을 재사용한다.
     paymentRequestKey ??= crypto.randomUUID()
     const order = await startBookingPayment(created.value, token, paymentRequestKey)
-    const context = saveCheckout(created.value, order, token)
+    // 신규 예약의 인증 종류를 보관해 토스 복귀 시 비회원 토큰이 회원 토큰으로 바뀌지 않게 한다.
+    const context = saveCheckout(created.value, order, token, guest ? 'guest' : 'member')
     await openTossCheckout(context, (outcome, id) => checkoutReturnUrl(router, outcome, id))
   } catch (error) {
     requestError.value = error

@@ -27,14 +27,17 @@ public class VehicleOperationService {
     private final VehicleOperationQueries operations;
     private final com.project.rampway.members.admin.service.AdminScopeService scope;
     private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
+    private final LiveUnloadPathService unloadPaths;
 
     public VehicleOperationService(MemberRepository members, VehicleOperationQueries operations,
             com.project.rampway.members.admin.service.AdminScopeService scope,
-            com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard) {
+            com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard,
+            LiveUnloadPathService unloadPaths) {
         this.members = members;
         this.operations = operations;
         this.scope = scope;
         this.modeGuard = modeGuard;
+        this.unloadPaths = unloadPaths;
     }
 
     // 담당 기항지의 차량 진행 상태를 번호판 또는 인식 로그로 조회한다.
@@ -179,6 +182,12 @@ public class VehicleOperationService {
                                             conflict(
                                                     "APPROVED_PLACEMENT_REQUIRED",
                                                     "해당 차량이 포함된 승인 배치안이 필요합니다."));
+        }
+        if (!loading) {
+            if (!"OPEN".equals(operations.rampState(stop)))
+                throw conflict("RAMP_CLOSED", "램프가 개방된 기항지에서만 하선할 수 있습니다.");
+            // Each completion must be checked against the remaining live occupancy.
+            unloadPaths.verify(target.voyageId(), stop, vehicle);
         }
         var event =
                 operations

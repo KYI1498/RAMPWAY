@@ -1334,9 +1334,10 @@ class Trial:
                     self.reader = TrOCRReader(self.ocr, self.device)
                 if self.detector is None:
                     self.detector = YOLO(str(self.yolo))
-            # 0.15초 OCR 주기 제약 제거 (ocr_interval=0.0).
-            # 탐지가 1초 이상 끊기면 추적을 종료하고 동률/부족 시 수동 검토로 넘긴다.
-            tracker = FrameTracker(max_age=1.0, ocr_interval=0.0, reconnect_min_gap=0.0, appearance_match=True)
+            # 확정 전 일반 OCR을 추적별로 0.5초 간격으로 실행합니다.
+            # 판독 완료 여부와 관계없이 탐지 박스가 마지막으로 관측된 뒤 5초까지 추적 ID를 유지한다.
+            tracker = FrameTracker(max_age=self.reentry_seconds, ocr_interval=.5, reconnect_min_gap=0.0,
+                                   appearance_match=True)
             occlusion = OcclusionMonitor()
             quality_ocr_times = {}
             review = RampwayReview(min_detection_conf=max(0.5, float(self.conf)))
@@ -1356,6 +1357,7 @@ class Trial:
                         raise RuntimeError(self.capture.error or '카메라 연결이 종료됐습니다.')
                     continue
                 previous, received_at, frame = received
+                # 실시간 추적의 5초 유예는 노트북에서 프레임을 받은 단조시계 기준이다.
                 with GPU_INFERENCE_LOCK:
                     event = handle_frame(
                         frame, self.source, previous, received_at, self.detector,
@@ -1374,7 +1376,7 @@ class Trial:
                     tid = plate['track_id']
                     track = tracker.tracks.get(tid)
                     if track is not None and review.ready(track):
-                        # 10장이 모이고 다수결 단독 1위가 확정되면 즉시 DB 대조로 넘긴다.
+                        # RampwayReview 기준을 충족한 상위 판독을 관측 종료 전 최종 검토로 넘긴다.
                         self._append_final(review.enqueue(tid, track, self.source, received_at, 'buffer_full'))
                     x1, y1, x2, y2 = map(int, plate['bbox'])
                     h, w = frame.shape[:2]

@@ -19,19 +19,22 @@ import {
   getVesselPlacementScene,
   getVesselVoyageDetail,
   getVesselWhitelistSpace,
+  getVehicleOperationEvents,
   operateVesselRamp,
   validatePlacementPlan,
 } from '../../services/adminVesselScene'
 import { resolveSceneVisualModel } from './sceneVisualModel.js'
 import { buildSceneVehicles } from './sceneVehicles.js'
 import { watchPlacementScene } from './placementSceneLoader.js'
-import { calculateDeckBalance } from './balanceOffsets.js'
-import MomentOffsetChart from './MomentOffsetChart.vue'
 import { onboardScene, resolveOnboardPositions } from './onboardScene.js'
+import { resolveUnloadProofs } from './unloadProof.js'
+import { loadHistoricalUnload, historicalSceneVehicles } from './historicalUnloadReplay.js'
 import { placementGenerationError, placementValidationReason } from './placementFeedback.js'
 import { runExclusiveAction } from './placementActions.js'
 import { mergePlacementRevisionRows } from './placementRevisionCoordinates.js'
 import { resolveSceneDimensions } from './sceneDimensions.js'
+import { calculateDeckBalance } from './balanceOffsets.js'
+import MomentOffsetChart from './MomentOffsetChart.vue'
 import AdminLayout from './AdminLayout.vue'
 import VoyageOperationsPanel from './VoyageOperationsPanel.vue'
 import AdminLiveDashboard from './AdminLiveDashboard.vue'
@@ -130,7 +133,6 @@ const placementJob = ref(null)
 const placementRunCounts = ref(null)
 const placementRunError = ref('')
 const placementRunNotice = ref('')
-const placementDiagnostic = ref(null)
 const diagnosingPlacement = ref(false)
 const creatingPlacement = ref(false)
 const loadingPlacementResult = ref(false)
@@ -181,10 +183,10 @@ watch(() => [liveScene.value?.plan?.id, liveScene.value?.plan?.revision], () => 
   placementActionFeedback.value = null
 })
 
-watch([stopId, signedIn], async ([stop, isSignedIn], _, cleanup) => {
+watch([stopId, signedIn], async ([stop, authenticated], _, cleanup) => {
   placementJobController?.abort()
   placementJob.value = null
-  if (!stop || !isSignedIn) return
+  if (!stop || !authenticated) return
   const controller = new AbortController()
   cleanup(() => controller.abort())
   try {
@@ -292,6 +294,10 @@ const unverifiedOnboardCount = computed(() => (
 const liveVehicles = computed(() => {
   const current = dimensions.value
   if (!current || !coordinateContractVerified.value) return []
+  if (liveScene.value?.historicalUnload?.vehicles?.length) {
+    return historicalSceneVehicles(liveScene.value.historicalUnload, current)
+      .filter(v => Number(v.onboardPosition.deckId) === Number(deckId.value))
+  }
 
   return buildSceneVehicles({
     dimensions: current,
@@ -563,9 +569,22 @@ watch([needsCameraSchedule, signedIn, voyageId], async ([loading, authenticated,
 
 async function getSceneWithOnboardPositions(id, signal, planId) {
   const scene = await getVesselPlacementScene(id, signal, planId)
-  
+
   try {
-    return await resolveOnboardPositions(scene, id, signal, getVesselPlacementPlans, getVesselPlacementPlanDetail)
+    const positioned = await resolveOnboardPositions(scene, id, signal, getVesselPlacementPlans, getVesselPlacementPlanDetail)
+    const requestedProofPlan = validId(route.query.proofPlanId)
+    const resolved = await resolveUnloadProofs(positioned, id, signal, getVesselPlacementPlans, getVesselPlacementPlanDetail, requestedProofPlan)
+    if (requestedProofPlan && !(resolved.vehicles ?? []).some(v => v.status === 'LOADED' && v.unloadRoute?.source)) {
+      try {
+        const history = await loadHistoricalUnload(scene, id, requestedProofPlan, signal,
+          getVesselPlacementPlanDetail, (vehicleId, page, requestSignal) => getVehicleOperationEvents(vehicleId, page, requestSignal))
+        if (history.vehicles.length) resolved.historicalUnload = history
+      } catch (error) {
+        if (signal.aborted) throw error
+        resolved.historicalUnloadError = error.message
+      }
+    }
+    return resolved
   } catch (error) {
     if (signal.aborted) throw error
     return {
@@ -632,7 +651,10 @@ watch([isLoadingPage, signedIn, stopId], async ([loading, authenticated, id], _,
     selectedPlanStopId.value = id
     plansLoadedStopId.value = id
   } catch (error) {
-    if (!request.signal.aborted) showSceneError(error)
+    if (!request.signal.aborted) {
+      showSceneError(error)
+      if (String(stopId.value) === String(id)) loadingScene.value = false
+    }
   }
 }, { immediate: true })
 
@@ -917,7 +939,8 @@ async function savePlacement(items) {
   placementNotice.value = ''
   try {
     const plan = liveScene.value?.plan
-    const rows = placementRows(items, plan)
+    const detail = String(livePlanDetail.value?.id) === String(plan?.id) ? livePlanDetail.value : plan
+    const rows = placementRows(items, detail)
     const canEditApprovedClosed = plan?.status === 'APPROVED'
       && liveScene.value?.rampState === 'CLOSED'
       && !liveScene.value?.rampFinalized
@@ -1355,17 +1378,22 @@ function selectDeckVehicle(id) {
           ref="deckPreview"
           v-model:roof-visible="roofVisible"
           :key="[active.id, liveScene?.vessel?.id, stopId, deckId, showingOnboard].join(':')"
+          :allow-demo="false"
           :operational-ramp-open="Boolean(operationalRampOpen)"
           :ramp-state="liveScene?.rampState ?? 'CLOSED'"
           :ramp-finalized="liveScene?.rampFinalized === true"
           :operate-ramp="action => operateVesselRamp(stopId, action)"
           :dimensions="dimensions"
           :vehicles="liveVehicles"
+          :onboard-vehicles="liveScene?.vehicles ?? []"
+          :historical-unload="liveScene?.historicalUnload ?? null"
+          :current-decks="liveScene?.decks ?? []"
+          :boarding-validation-context="{ saved: livePlanDetail?.inputSnapshot, currentDecks: liveScene?.decks, validation: livePlanDetail?.validationResult }"
           :trip-id="String(stopId)"
           :selected-id="selectedId"
           :plan="showingOnboard ? null : liveScene?.plan"
           :route-proof="showingOnboard ? null : liveScene?.plan?.routeProof"
-          :read-only="showingOnboard"
+          :read-only="showingOnboard || Boolean(liveScene?.historicalUnload)"
           :unloading-stop-order="['ARRIVED', 'BOARDING'].includes(currentSceneStop?.status) ? Number(currentSceneStop.stopOrder) : null"
           :busy="placementBusy || creatingPlacement"
           :generation="placementGeneration"
@@ -1380,6 +1408,7 @@ function selectDeckVehicle(id) {
           @validate-placement="validatePlacement"
           @approve-placement="approvePlacement"
         />
+        <p v-if="liveScene?.historicalUnloadError" role="status">기록 하선 재생 조회 실패 · {{ liveScene.historicalUnloadError }}</p>
 
         <section v-if="!showingOnboard && selectedUnplacedVehicles.length" class="admin-panel" aria-label="미배치 차량 사유">
           <h3>미배치 차량과 사유</h3>

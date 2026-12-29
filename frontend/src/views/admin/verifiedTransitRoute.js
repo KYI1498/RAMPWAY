@@ -2,15 +2,12 @@
 export function verifiedTransitRoute({ proof, plan, vehicleId, action, stopOrder, dimensions, virtualPlayback = false }) {
   const eligible = virtualPlayback ? plan?.virtualPlaybackEligible === true
     : plan?.animationEligible && proof?.animationEligible
-  if (!plan || !plan.routeProofCurrent || !eligible || !proof || proof.planId !== plan.id
-    || proof.planRevision !== plan.revision) {
-    return {
-      ok: false,
-      reason: proof?.physicalRampStatus === 'UNVERIFIED'
-        ? 'PHYSICAL_RAMP_GEOMETRY_UNVERIFIED'
-        : plan?.routeProofStaleReason || 'ROUTE_PROOF_NOT_CURRENT',
-    }
-  }
+  if (!plan || !proof) return { ok: false, reason: 'ROUTE_PROOF_NOT_CURRENT' }
+  if (!plan.routeProofCurrent) return { ok: false, reason: plan.routeProofStaleReason || 'ROUTE_PROOF_NOT_CURRENT' }
+  if (proof.planId !== plan.id || proof.planRevision !== plan.revision)
+    return { ok: false, reason: 'ROUTE_PROOF_NOT_CURRENT' }
+  if (!eligible) return { ok: false, reason: virtualPlayback ? 'VIRTUAL_PLAYBACK_NOT_VERIFIED'
+    : proof.physicalRampStatus === 'UNVERIFIED' ? 'PHYSICAL_RAMP_GEOMETRY_UNVERIFIED' : 'ROUTE_PROOF_NOT_CURRENT' }
   const event = proof.events?.find(row => Number(row.reservationVehicleId) === Number(vehicleId)
     && row.action === action && Number(row.stopOrder) === Number(stopOrder))
   if (!event?.verified || !Array.isArray(event.waypoints) || event.waypoints.length < 2) {

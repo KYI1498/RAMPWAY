@@ -32,3 +32,14 @@
   .led-grid { grid-template-columns: 1fr; }
   .led-next { border-left: 0; border-top: 1px solid #48505a; }
 }
+
+/* 운항 화면 안에 들어간 전광판도 실제 카드 너비에 맞춰 표시한다. */
+.boarding-led { container-type: inline-size; min-width: 0; }
+@container (max-width: 620px) {
+  .led-grid { grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
+  .led-next { border-left: 0; border-top: 1px solid #48505a; }
+  .led-current, .led-next { padding: 14px 8px; }
+  .led-current strong { font-size: clamp(32px, 11cqw, 64px); }
+  .led-next strong { font-size: clamp(26px, 7cqw, 40px); }
+  .led-heading a { min-height: 40px; display: inline-flex; align-items: center; }
+}

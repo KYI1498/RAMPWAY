@@ -25,6 +25,12 @@ public final class FreeSpaceAccess {
     static Proof proof(int stop,int sequence,boolean entering,Car car,Gate gate,Collection<Car> active,List<Point> path) {
         String snap=snapshot(active);return new Proof(stop,sequence,entering,car,gate,POLICY,snap,path,digest(stop,sequence,entering,car,gate,snap,path));
     }
+    /** Recheck an approved path against the actual occupancy immediately before an unload. */
+    public static void verifyRecordedUnload(int stop, int sequence, Car car, Gate gate,
+                                            Collection<Car> active, List<Point> path) {
+        var current = proof(stop, sequence, false, car, gate, active, path);
+        FreeSpaceVerifier.verify(current, stop, sequence, false, car, gate, active);
+    }
     /** Open rectangle interior is forbidden: exact contact is permitted. */
     private static boolean crosses(Point a,Point b,Rect r) {
         double low=0,high=1;double[] p={a.x(),a.z()},d={b.x()-a.x(),b.z()-a.z()},lo={r.x0,r.z0},hi={r.x1,r.z1};
