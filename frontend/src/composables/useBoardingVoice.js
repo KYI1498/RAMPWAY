@@ -17,6 +17,8 @@ export function useBoardingVoice(context, { autoEnabled = false } = {}) {
   const pendingNotices = new Map()
   const spokenPlacements = new Set()
   const pendingPlacements = new Map()
+  const spokenOperations = new Set()
+  const pendingOperations = new Map()
   const phases = new Set(['CALLED', 'REMINDER_1', 'REMINDER_2', 'REMINDER_3'])
 
   // 1. 호출 단계와 시각을 비교해 같은 차량 안내의 중복 재생을 막는다.
@@ -65,6 +67,17 @@ export function useBoardingVoice(context, { autoEnabled = false } = {}) {
     })
   }
 
+  // 운항 상태별 안내는 이벤트 키마다 한 번만 재생한다.
+  function replaceOperationNotices(notices) {
+    pendingOperations.clear()
+    notices.filter(Boolean).forEach(notice => {
+      pendingOperations.set(notice.key, notice)
+      if (!voiceEnabled.value || spokenOperations.has(notice.key)) return
+      spokenOperations.add(notice.key)
+      voice.enqueueOperationNotice(notice)
+    })
+  }
+
   // 4. 음성을 켜면 대기 중인 호출을 안내하고 끄면 재생을 중지한다.
   function toggleVoice() {
     voiceEnabled.value = !voiceEnabled.value
@@ -74,6 +87,7 @@ export function useBoardingVoice(context, { autoEnabled = false } = {}) {
       currentCalls.forEach(announceCall)
       pendingNotices.forEach(updateNotice)
       replacePlacementNotices([...pendingPlacements.values()])
+      replaceOperationNotices([...pendingOperations.values()])
     }
     else spoken.clear()
   }
@@ -84,11 +98,13 @@ export function useBoardingVoice(context, { autoEnabled = false } = {}) {
     spokenNotices.clear()
     spokenPlacements.clear()
     pendingPlacements.clear()
+    spokenOperations.clear()
+    pendingOperations.clear()
     currentCalls.clear()
     spoken.clear()
     voice.stop()
   }
   watch(context, reset)
   onBeforeUnmount(reset)
-  return { voiceEnabled, voiceError, voiceState, updateCall, updateNotice, replaceNotices, replacePlacementNotices, toggleVoice }
+  return { voiceEnabled, voiceError, voiceState, updateCall, updateNotice, replaceNotices, replacePlacementNotices, replaceOperationNotices, toggleVoice }
 }

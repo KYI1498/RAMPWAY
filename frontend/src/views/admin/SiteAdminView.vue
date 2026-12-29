@@ -95,7 +95,7 @@ function exportDashboard() {
       </div>
     </template>
     <section v-else-if="restricted" class="admin-panel" role="status">
-      이 기능은 현재 백엔드에서 최고 관리자 권한으로 제한되어 있습니다.
+      이 기능은 현재 백엔드에서 시스템 관리자 권한으로 제한되어 있습니다.
     </section>
     <AdminSectionView v-else :key="active.id" :section="active.id" site-admin />
   </AdminLayout>

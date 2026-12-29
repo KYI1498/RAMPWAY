@@ -25,6 +25,12 @@ export function placementNoticeText(name, withinThirtyMinutes) {
     : `${name} 차량 배치안이 생성되었습니다. 승선 안내를 확인해 주세요.`
 }
 
+export function operationNoticeText(name, type) {
+  return type === 'APPROVED'
+    ? `${name} 여객 여러분께서는 승선 안내에 따라 탑승해 주세요.`
+    : `${name} 차량 운전자께서는 승선 순서 안내에 맞춰 준비해 주세요.`
+}
+
 export function ttsApiBase(env = import.meta.env ?? {}) {
   return (env.VITE_TTS_API_BASE_URL || aiApiBase(env)).replace(/\/+$/, '')
 }
@@ -69,6 +75,25 @@ export class TtsService {
     this.queue.push({ placementNotice: notice,
       text: placementNoticeText(notice.vesselName, notice.departureWithinThirtyMinutes) })
     void this.drain()
+  }
+
+  enqueueOperationNotice(notice) {
+    if (this.muted || !notice?.vesselName) return
+    this.queue.push({ operationNotice: notice, text: operationNoticeText(notice.vesselName, notice.type) })
+    void this.drain()
+  }
+
+  async announceOperation(notice, generation) {
+    const base = ttsApiBase()
+    if (!base) throw new Error('TTS endpoint unavailable')
+    const response = await fetch(base + '/tts/operation-notice', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vessel_name: notice.vesselName, type: notice.type }),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!response.ok) throw new Error('TTS request failed')
+    const blob = await response.blob()
+    if (generation === this.generation) await this.playBlob(blob)
   }
 
   async announcePlacement(notice, generation) {
@@ -131,7 +156,8 @@ export class TtsService {
         let played = false
         if (typeof item === 'object' && ttsApiBase() && (import.meta.env ?? {}).VITE_TTS_BROWSER_ONLY !== 'true') {
           try {
-            if (item.placementNotice) await this.announcePlacement(item.placementNotice, generation)
+            if (item.operationNotice) await this.announceOperation(item.operationNotice, generation)
+            else if (item.placementNotice) await this.announcePlacement(item.placementNotice, generation)
             else if (item.vesselName) await this.announceNotice(item, generation)
             else await this.announce(item, generation)
             played = true

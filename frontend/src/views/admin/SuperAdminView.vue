@@ -1,5 +1,5 @@
 <script setup>
-// 1. 최고 관리자 조회 및 관리 화면
+// 1. 시스템 관리자 조회 및 관리 화면
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -15,6 +15,7 @@ import AdminReports from './AdminReports.vue'
 import ResidentReviewPanel from './ResidentReviewPanel.vue'
 import AdminVessels from './AdminVessels.vue'
 import AdminMembers from './AdminMembers.vue'
+import VoyageCatalogEditor from './VoyageCatalogEditor.vue'
 import { useAdminReservations } from './adminReservations'
 import { presentPendingRefunds } from './notificationPresentation.js'
 
@@ -24,6 +25,7 @@ const notifications = computed(() => presentPendingRefunds(reservations.refunds)
 const menu = [
   { id: 'dashboard', label: '대시보드', icon: 'mdi-view-dashboard-outline' },
   { id: 'voyages', label: '운항 관리', icon: 'mdi-ferry' },
+  { id: 'voyage-catalog', label: '노선·운항 일정 등록', icon: 'mdi-map-marker-path' },
   { id: 'vessels', label: '선박 관리', icon: 'mdi-ferry' },
   { id: 'reservations', label: '예약 관리', icon: 'mdi-calendar-blank-outline' },
   { id: 'payments', label: '결제·환불', icon: 'mdi-credit-card-outline' },
@@ -69,7 +71,7 @@ function auditTime(value) {
 function auditDetail(row) {
   const labels = { status: '상태', role: '권한', memberId: '회원 ID', vesselId: '선박 ID' }
   const values = { ACTIVE: '정상', SUSPENDED: '정지', ADMIN: '사이트 관리자',
-    SUPER_ADMIN: '최고 관리자', FIELD_MANAGER: '현장 관리자', VESSEL_MANAGER: '선박 관리자' }
+    SUPER_ADMIN: '시스템 관리자', FIELD_MANAGER: '현장 관리자', VESSEL_MANAGER: '선박 관리자' }
   const format = value => {
     if (value == null) return ''
     if (typeof value !== 'object') return String(value)
@@ -81,7 +83,7 @@ function auditDetail(row) {
   return before && after ? `${before} → ${after}` : after || before || '—'
 }
 const loadError = ref('')
-const roles = ['사이트 관리자', '현장 관리자', '선박 관리자', '최고 관리자']
+const roles = ['사이트 관리자', '현장 관리자', '선박 관리자', '시스템 관리자']
 const voyageColumns = [['time', '출항'], ['route', '항로'], ['ship', '선박'], ['bookings', '예매'], ['status', '상태']]
 const auditColumns = [['date', '일시'], ['actor', '관리자'], ['type', '작업 유형'], ['detail', '내용']]
 const pages = computed(() => ({
@@ -145,7 +147,7 @@ watch(() => selected.value?.id, () => { feedback.value = '' })
 
 const listSize = 10
 const managerRoleValues = {
-  '사이트 관리자': 'ADMIN', '현장 관리자': 'FIELD_MANAGER', '선박 관리자': 'VESSEL_MANAGER', '최고 관리자': 'SUPER_ADMIN',
+  '사이트 관리자': 'ADMIN', '현장 관리자': 'FIELD_MANAGER', '선박 관리자': 'VESSEL_MANAGER', '시스템 관리자': 'SUPER_ADMIN',
 }
 const auditActionValues = { '상태 변경': 'STATUS_CHANGED', '권한 변경': 'ROLE_CHANGED', 등록: 'CREATED', 수정: 'UPDATED', 삭제: 'DELETED' }
 const refundStatusValues = { '처리 대기': 'REQUESTED', '처리 중': 'PROCESSING', '환불 완료': 'COMPLETED', '처리 실패': 'FAILED', 반려: 'REJECTED' }
@@ -248,8 +250,8 @@ function exportCsv() {
 
 <template>
   <AdminLayout
-    role="최고 관리자"
-    :title="active.id === 'dashboard' ? '최고 관리자 대시보드' : active.label"
+    role="시스템 관리자"
+    :title="active.id === 'dashboard' ? '시스템 관리자 대시보드' : active.label"
     :menu="menu.filter(item => item.id !== 'reservations')"
     :active="active.id"
     :notifications="notifications"
@@ -315,6 +317,7 @@ function exportCsv() {
       </section>
     </template>
 
+    <VoyageCatalogEditor v-else-if="active.id === 'voyage-catalog'" />
     <AdminVessels v-else-if="active.id === 'vessels'" />
     <AdminMembers v-else-if="active.id === 'members'" />
     <AdminReports v-else-if="active.id === 'reports'" />

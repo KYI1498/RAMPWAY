@@ -9,12 +9,14 @@ import DisplayFooter from '../../components/guidance/DisplayFooter.vue'
 import PublicVehicleGuidance from '../../components/guidance/PublicVehicleGuidance.vue'
 import { useBoardingVoice } from '../../composables/useBoardingVoice'
 import { http } from '../../services/http'
+import { operationNoticeText } from '../../services/ttsService'
 import { getVoyageProgress, voyageStatusKey } from '../../utils/voyageProgress.js'
 
 const route = useRoute()
 const { t, locale } = useI18n()
 const port = ref(null)
 const rows = ref([])
+const operationNotices = ref([])
 const now = ref(new Date())
 const connected = ref(false)
 const updated = ref(null)
@@ -33,7 +35,7 @@ const date = computed(() => {
 })
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
 const clock = computed(() => format(now.value, true))
-const { voiceEnabled, voiceError, voiceState, updateCall, replaceNotices, replacePlacementNotices, toggleVoice } =
+const { voiceEnabled, voiceError, voiceState, updateCall, replaceNotices, replacePlacementNotices, replaceOperationNotices, toggleVoice } =
   useBoardingVoice(() => [route.params.portId, date.value], { autoEnabled: true })
 
 function format(value, seconds = false) {
@@ -60,6 +62,7 @@ watch(() => [route.params.portId, date.value], ([id, day], _, cleanup) => {
   const signal = controller.signal
   port.value = null
   rows.value = []
+  operationNotices.value = []
   connected.value = false
   updated.value = null
   error.value = false
@@ -94,6 +97,15 @@ watch(() => [route.params.portId, date.value], ([id, day], _, cleanup) => {
       }))
       if (stopped) return
       replacePlacementNotices(notices)
+      // 승인·운항 시작 안내를 기항지별로 조회해 전광판과 음성에 함께 반영한다.
+      const operations = await Promise.all(result.map(async row => {
+        try {
+          return (await http.get(`/guidance/voyage-stops/${row.stop.id}/operation-notices`, { signal })).data || []
+        } catch { return [] }
+      }))
+      if (stopped) return
+      operationNotices.value = operations.flat()
+      replaceOperationNotices(operationNotices.value)
       // 생성 이후 출항 30분 구간에 진입한 경우에도 한 번 안내한다.
       const upcoming = result.filter(row => {
         const remaining = new Date(row.stop.departureAt).getTime() - Date.now()
@@ -143,6 +155,9 @@ watch(() => [route.params.portId, date.value], ([id, day], _, cleanup) => {
           <section><dt>{{ t('portDisplay.nextArrival') }}</dt><dd>{{ format(row.next?.arrivalAt) }}</dd></section>
         </dl>
         <VoyageTimeline :stops="row.ordered" :segments="row.segments" :status="row.voyage.status" />
+        <p v-for="notice in operationNotices.filter(n => n.stopId === row.stop.id)" :key="notice.key" role="status">
+          {{ operationNoticeText(notice.vesselName, notice.type) }}
+        </p>
         <PublicVehicleGuidance :id="`boarding-calls-${row.stop.id}`" :stop-id="row.stop.id" kind="boarding" @boarding-update="updateCall" />
       </article>
     </main>

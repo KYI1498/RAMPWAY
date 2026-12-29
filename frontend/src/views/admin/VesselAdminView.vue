@@ -44,6 +44,7 @@ import LivePlatePanel from './LivePlatePanel.vue'
 import PassengerOperationsPanel from './PassengerOperationsPanel.vue'
 import PlacementAreaSummary from './PlacementAreaSummary.vue'
 import VesselCapacity from './VesselCapacity.vue'
+import VesselManifestPanel from './VesselManifestPanel.vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 
@@ -1331,6 +1332,16 @@ function selectDeckVehicle(id) {
           선적 차량 {{ unverifiedOnboardCount }}대의 실제 좌표를 승인 기록과 대조할 수 없어 모델에서 제외했습니다.
         </p>
 
+        <section v-if="liveStops.length" class="admin-panel route-monitor">
+          <h3>운항 중 모니터링 · 기항 순서</h3>
+          <ol>
+            <li v-for="stop in liveStops" :key="stop.id" :class="{ current: Number(stop.id) === Number(stopId) }">
+              {{ stop.stopOrder }}. {{ stop.portName }}
+              <small v-if="Number(stop.id) === Number(stopId)">선택 기항지</small>
+              <small v-else>{{ ({ SCHEDULED: '예정', ARRIVED: '도착', BOARDING: '승선 중', DEPARTED: '출항', COMPLETED: '완료' })[stop.status] ?? stop.status }}</small>
+            </li>
+          </ol>
+        </section>
         <VesselDeckPreview
           v-if="dimensions && coordinateContractVerified"
           ref="deckPreview"
@@ -1544,6 +1555,7 @@ function selectDeckVehicle(id) {
           </label>
           <p v-if="scheduleError" role="alert">{{ scheduleError }}</p>
         </div>
+        <VesselManifestPanel v-if="stopId" :stop-id="stopId" />
         <PassengerOperationsPanel
           v-if="voyageId && stopId"
           :voyage-id="Number(voyageId)"
@@ -1585,6 +1597,7 @@ function selectDeckVehicle(id) {
           </label>
           <p v-if="scheduleError" role="alert">{{ scheduleError }}</p>
         </div>
+        <VesselManifestPanel v-if="isBoarding && stopId" :stop-id="stopId" />
         <LivePlatePanel
           :key="isBoarding ? 'boarding' : 'unloading'"
           :mode="isBoarding ? 'boarding' : 'unloading'"
@@ -1603,6 +1616,16 @@ function selectDeckVehicle(id) {
 <style scoped src="../../styles/pages/admin/vessel-admin-view.css"></style>
 
 <style scoped>
+.route-monitor ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  list-style: none;
+  padding: 0;
+}
+.route-monitor li { border: 1px solid #b9cde1; border-radius: .6rem; padding: .5rem .8rem; }
+.route-monitor li.current { background: #1767e8; color: white; }
+.route-monitor small { margin-left: .35rem; }
 .placement-panel-tabs {
   display: flex;
   flex-wrap: wrap;

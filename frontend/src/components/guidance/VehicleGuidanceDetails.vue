@@ -73,11 +73,14 @@ function label(value) {
   <div class="vehicle-guidance" aria-live="polite">
     <p v-if="unavailable">{{ t('personalBoarding.error') }}</p>
     <template v-else>
+      <p v-if="plateNumber">차량번호 · {{ plateNumber }}</p>
+      <p v-if="deck?.route?.length">운항 구간 · {{ deck.route.map(stop => stop.portName ?? '—').join(' → ') }}</p>
       <p v-if="deck">
         {{ t('personalBoarding.deck') }} · {{ label(deck.status) }}
         <template v-if="deck.deckName"> · {{ deck.deckName }}</template>
         <template v-if="deck.loadingOrder != null"> · {{ t('personalBoarding.loadingOrder') }} {{ deck.loadingOrder }}</template>
       </p>
+      <p v-if="deck?.status === 'APPROVED' && deck.deckName">배정 갑판 · {{ deck.deckName }} · 차선 정보는 현장 안내를 확인해 주세요.</p>
       <CustomerDeckMap v-if="deck?.position" :deck="deck" />
       <p v-if="change" role="status">
         {{ t('personalBoarding.placementChanged') }}<br>

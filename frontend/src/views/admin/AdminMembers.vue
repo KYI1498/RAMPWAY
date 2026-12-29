@@ -12,7 +12,7 @@ const roleOptions = [
   { value: 'ADMIN', label: '사이트 관리자' },
   { value: 'FIELD_MANAGER', label: '현장 관리자' },
   { value: 'VESSEL_MANAGER', label: '선박 관리자' },
-  { value: 'SUPER_ADMIN', label: '최고 관리자' },
+  { value: 'SUPER_ADMIN', label: '시스템 관리자' },
 ]
 const statusOptions = [
   { value: '', label: '전체 상태' },
@@ -189,7 +189,7 @@ async function changeStatus(member) {
         >
           {{ savingId === String(selected.id) ? '저장 중…' : selected.status === 'ACTIVE' ? '회원 정지' : '회원 활성화' }}
         </button>
-        <p v-else class="admin-members-protected">탈퇴 또는 최고 관리자 계정은 여기서 상태를 변경할 수 없습니다.</p>
+        <p v-else class="admin-members-protected">탈퇴 또는 시스템 관리자 계정은 여기서 상태를 변경할 수 없습니다.</p>
         <MemberHistoryPanel :key="selected.id" :member-id="selected.id" />
       </section>
     </div>
