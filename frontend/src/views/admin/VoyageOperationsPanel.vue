@@ -23,7 +23,6 @@ import { operationSteps } from './operationSteps.js'
 import { stepNavigation } from './operationStepNavigation.js'
 import BoardingCallPanel from './BoardingCallPanel.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
-import { runOperationBatch } from '../../services/passengerOperations'
 import { hasStoredPlacementCoordinates } from './placementReadiness.js'
 
 // ---------------------------------------------------------------------------
@@ -64,6 +63,7 @@ const hasPlacementCoordinates = computed(() => hasStoredPlacementCoordinates(pro
 const pageSize = 5
 const progress = ref(null)
 const busy = ref(false)
+const batchRunning = ref(false)
 const error = ref('')
 const notice = ref('')
 const boardingCallPanel = ref(null)
@@ -554,8 +554,8 @@ async function advanceHistory(processedId, ids) {
 }
 
 // 3. 차량 실행
-async function runVehicle(item, playback = null) {
-  if (busy.value || !canProcessVehicle(item) || !props.sceneReady) return
+async function runVehicle(item, playback = null, fromBatch = false) {
+  if ((batchRunning.value && !fromBatch) || busy.value || !canProcessVehicle(item) || !props.sceneReady) return
   const id = props.voyageId
   const stop = props.stopId
   const nextIds = nextHistoryIds(item.id, item.action)
@@ -576,6 +576,7 @@ async function runVehicle(item, playback = null) {
     await runConfirmedVehicleOperation({
       request: () => completeVehicleOperation(item.id, stop, item.action, keys.get(operationKey)),
       held,
+      skipPlayback: () => Boolean(props.isAnimationSkipped?.()),
       onConfirmed() {
         keys.delete(operationKey)
         notice.value = `차량 ${item.id} · ${item.action === 'load' ? '승선 완료' : '하선 완료'}`
@@ -591,7 +592,7 @@ async function runVehicle(item, playback = null) {
     })
     if (item.action === 'load') await boardingCallPanel.value?.afterVehicleCompleted(item.id)
     if (refreshed) await advanceHistory(item.id, nextIds)
-    return true
+    return refreshed
   } catch (failure) {
     error.value = describe(failure)
     return false
@@ -610,7 +611,7 @@ async function processCalledVehicle(vehicleId) {
 
 async function runVehicleBatch(action) {
   let items = orderedVehicleRows.value.filter(row => row.action === action && (row.enabled ?? canProcessVehicle(row)))
-  if (busy.value || !props.rampOpen || !items.length) return
+  if (busy.value || batchRunning.value || !props.rampOpen || !items.length) return
   if (action === 'load' && unloadingPending.value) return
   if (action === 'unload') {
     const ordered = orderUnloadBatch(items, props.vehicles)
@@ -619,44 +620,15 @@ async function runVehicleBatch(action) {
   }
   if (!window.confirm(`${items.length}대 차량을 ${action === 'load' ? '승선' : '하선'} 처리할까요?`)) return
 
-  // 생략이 꺼져 있으면 서버 확인과 차량별 재생을 순서대로 완료한다.
-  if (props.isAnimationSkipped && !props.isAnimationSkipped()) {
-    for (const item of items) {
-      if (!await runVehicle(item)) break
-    }
-    return
-  }
-
-  busy.value = true
-  error.value = ''
-  notice.value = ''
-  let done = 0
+  // Process one vehicle at a time. The current skip setting is read after
+  // each server confirmation, so switching it off resumes remaining vehicles.
+  batchRunning.value = true
   try {
-    for (let i = 0; i < items.length; i += 100) {
-      const result = await runOperationBatch(
-        'vehicle',
-        action.toUpperCase(),
-        props.stopId,
-        items.slice(i, i + 100).map(row => row.id),
-        crypto.randomUUID(),
-      )
-      done += result.results.filter(r => r.status === 'DONE').length
-      const failure = result.results.find(r => r.status === 'FAILED')
-      if (failure) {
-        error.value = `차량 ${failure.id} 처리 실패 · ${failure.message}`
-        break
-      }
+    for (const item of items) {
+      if (!await runVehicle(item, null, true)) break
     }
-    notice.value = `${done}대 처리 완료`
-  } catch (failure) {
-    error.value = describe(failure)
   } finally {
-    try {
-      await finishUpdate(props.voyageId, null, true)
-    } catch (failure) {
-      error.value = describe(failure)
-    }
-    busy.value = false
+    batchRunning.value = false
   }
 }
 

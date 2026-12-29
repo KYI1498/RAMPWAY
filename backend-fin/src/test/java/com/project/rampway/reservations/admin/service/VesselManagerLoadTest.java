@@ -27,7 +27,7 @@ class VesselManagerLoadTest {
     private final VehicleOperationService service =
             new VehicleOperationService(members, operations, mock(AdminScopeService.class),
                     mock(com.project.rampway.voyages.service.OperationalVoyageGuard.class),
-                    unloadPaths);
+                    unloadPaths, mock(com.project.rampway.placement.admin.service.RampTransitGuard.class));
 
     @BeforeEach
     void assignedVesselManagerAndCheckedInVehicle() {
@@ -46,7 +46,7 @@ class VesselManagerLoadTest {
         when(operations.rampState(10)).thenReturn("OPEN");
         when(operations.approvedPlan(10, 41)).thenReturn(Optional.of(99L));
         var loaded = new VehicleCompletion(20, 41, 2, 10, "LOADED", OffsetDateTime.now());
-        when(operations.record(VehicleOperation.LOAD, 7, 41, 2, 10, 99L, "load-41", "CHECKED_IN"))
+        when(operations.record(VehicleOperation.LOAD, 7, 41, 2, 10, 99L, "load-41", "CHECKED_IN", null))
                 .thenReturn(Optional.of(loaded));
 
         assertEquals("LOADED", service.complete(VehicleOperation.LOAD, 7, 41, 10, "load-41").status());
@@ -73,6 +73,6 @@ class VesselManagerLoadTest {
         verify(operations, never()).record(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyString());
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.nullable(tools.jackson.databind.JsonNode.class));
     }
 }

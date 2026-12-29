@@ -1,3 +1,4 @@
+import { resolveDeckRamp } from './deckRampGeometry.js'
 // 1. 갑판의 좌표와 3D 장면 치수 계산
 import {
   BoxGeometry,
@@ -26,7 +27,7 @@ import {
   resolveDeckWeightStyle,
 } from './deckWeightColor.js';
 import {
-  resolveSceneDimensions, resolveScenePosition, resolveDisplayHeightZones,
+  resolveSceneDimensions, resolveScenePosition, resolveDisplayHeightZones, resolveSternTintZone,
 } from './sceneDimensions.js';
 
 export { resolveSceneDimensions, resolveScenePosition, resolveDisplayHeightZones };
@@ -768,6 +769,9 @@ function addStern40Markers(
     return mesh;
   }
 
+  const sternTint = resolveSternTintZone(dimensions)
+  if (sternTint) mark(sternTint, 0xf6d875, 0.26, 0.012)
+
   // 금지구역의 목적과 도면상 길이를 경계와 함께 표시한다.
   for (const zone of layout.restricted_zones ?? []) {
     const bounds = resolveLayoutRectangle(dimensions, zone);
@@ -935,9 +939,9 @@ function createCoveredDeckRoof(
     new PlaneGeometry(length, width),
     new MeshStandardMaterial({
       color: 0xfbbf24,
-      transparent: false,
-      opacity: 1,
-      depthWrite: true,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
       side: DoubleSide,
       roughness: 0.85,
     }),
@@ -1222,17 +1226,21 @@ function createFerryRampBow(
 
   // 실제 램프 제원이 확인되지 않은 경우
   // 기존 모델의 시각화용 규격을 사용한다.
-  const rampLength = 4.6;
-  const rampWidth = Math.min(
-    5.8,
-    dimensions.deckWidthMm / 1000,
-  );
+  const spec = resolveDeckRamp(dimensions);
+  if (spec.widthSource !== 'DB' || spec.lengthSource !== 'DB' || spec.positionSource !== 'DB_GATE'
+    || spec.widthMm > dimensions.deckWidthMm) return null;
+  const rampLength = spec.lengthMm / 1000;
+  const rampWidth = spec.widthMm / 1000;
+  // The DB z=0 is the deck gate. Extend the schematic approach to the hull bow.
+  const gateX = spec.hingeXmm / 1000;
+  const hingeX = Math.max(gateX, bowX);
+  const centerZ = spec.centerZMm / 1000;
 
   const deckBow =
     dimensions.deckLengthMm / 2000;
 
   const approachLength =
-    Math.max(0, bowX - deckBow);
+    Math.max(0, hingeX - deckBow);
 
   // 갑판에서 램프로 이어지는 중앙 진입로
   if (approachLength > 0) {
@@ -1246,7 +1254,7 @@ function createFerryRampBow(
       deckBow + approachLength / 2,
 
       -0.04,
-      0,
+      centerZ,
     );
 
     approach.name = 'BOW_RAMP_APPROACH';
@@ -1342,12 +1350,12 @@ function createFerryRampBow(
 
   // 선수 중앙에 배치
   ramp.position.set(
-    bowX,
+    hingeX,
     0,
-    0,
+    centerZ,
   );
 
-  const openRotationZ = -0.18;
+  const openRotationZ = spec.openRotationZ;
   const closedRotationZ = Math.PI * 0.46;
   ramp.rotation.z = open ? openRotationZ : closedRotationZ;
 
@@ -1355,7 +1363,7 @@ function createFerryRampBow(
     visualOnly: true,
     lengthMm: rampLength * 1000,
     widthMm: rampWidth * 1000,
-    hingeX: bowX,
+    hingeX, gateX, centerZMm: spec.centerZMm, geometrySource: spec,
     approachLengthMm: approachLength * 1000,
     openRotationZ,
     closedRotationZ,

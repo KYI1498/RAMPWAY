@@ -1,10 +1,11 @@
+import { sternDeckContract } from './fixtures/sternDeckContract.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { revalidateBoardingProof } from '../src/views/admin/revalidateBoardingProof.js'
 
 function fixture() {
   const deck = { id: 1, lengthMm: 50200, widthMm: 12800,
-    layoutData: { profile: 'STERN_40', v74: { geometryFingerprint: 'geometry' } } }
+    layoutData: { ...sternDeckContract(), profile: 'STERN_40', v74: { geometryFingerprint: 'geometry' } } }
   const vehicle = { id: 1880, boardingStopOrder: 1, lengthMm: 4910, widthMm: 1900, heightMm: 1800,
     scenePosition: { deckId: 1, xMm: 3990, yMm: 33530 } }
   const event = { reservationVehicleId: 1880, action: 'BOARD', stopOrder: 1, verified: true,
@@ -42,3 +43,23 @@ test('rejects changed deck, revision, target, ramp and unverified occupancy', ()
   }
 })
 
+
+test('다른 기항지의 승선 이벤트와 점유 정보 누락을 거부한다', () => {
+  const f = fixture()
+  f.proof.events[0].stopId = 621
+  assert.equal(revalidateBoardingProof({ ...f, stopId: 622 }).reason, 'ROUTE_PROOF_EVENT_MISSING')
+  assert.equal(revalidateBoardingProof({ ...f, stopId: 621, vehicles: null }).reason, 'LIVE_OCCUPANCY_UNAVAILABLE')
+})
+
+test('missing or changed DB safety geometry is rejected even with a matching fingerprint', () => {
+  for (const change of [
+    d => { delete d.clearance },
+    d => { d.height_zones[1].max_height_mm = 4000 },
+    d => { d.obstacles[0].exclusion_zone.x_max_mm = 0 },
+  ]) {
+    const f = fixture()
+    change(f.context.currentDecks[0].layoutData)
+    f.context.saved.decks = structuredClone(f.context.currentDecks)
+    assert.equal(revalidateBoardingProof(f).reason, 'DECK_CONTRACT_UNAVAILABLE')
+  }
+})

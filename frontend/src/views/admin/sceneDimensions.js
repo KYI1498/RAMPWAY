@@ -122,6 +122,19 @@ export function resolveScenePosition(
   };
 }
 
+// Display only. The safety zones remain the unmodified DB layout.
+export function resolveSternTintZone(dimensions) {
+  if (!dimensions?.stern40) return null
+  const points = dimensions.layout?.boundary
+  if (!Array.isArray(points) || points.length < 3) return null
+  const xs = points.map(p => p[0]), zs = points.map(p => p[1])
+  if (![...xs, ...zs].every(Number.isFinite)) return null
+  const minZ = Math.min(...zs), maxZ = Math.max(...zs)
+  if (maxZ <= minZ || Math.max(...xs) <= Math.min(...xs)) return null
+  return { id: 'STERN_40_DISPLAY', x_min_mm: Math.min(...xs), x_max_mm: Math.max(...xs),
+    z_min_mm: minZ + (maxZ - minZ) * 0.6, z_max_mm: maxZ }
+}
+
 /**
  * Resolve the two visible STERN_40 height areas from scene geometry.
  * The restricted stern range and boundary come from DB layout_data; the bow

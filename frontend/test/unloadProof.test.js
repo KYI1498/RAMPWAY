@@ -1,10 +1,11 @@
+import { sternDeckContract } from './fixtures/sternDeckContract.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolveUnloadProofs } from '../src/views/admin/unloadProof.js'
 import { revalidateBoardingProof } from '../src/views/admin/revalidateBoardingProof.js'
 
 const deck = { id: 1, lengthMm: 50200, widthMm: 12800,
-  layoutData: { profile: 'STERN_40', v74: { geometryFingerprint: 'geometry' } } }
+  layoutData: { ...sternDeckContract(), profile: 'STERN_40', v74: { geometryFingerprint: 'geometry' } } }
 const position = { deckId: 1, xMm: 3990, yMm: 33530, rotationDeg: 0 }
 const vehicle = { id: 1878, status: 'LOADED', alightingStopOrder: 3, onboardPositionVerified: true,
   actualPosition: position, onboardPosition: position, lengthMm: 4910, widthMm: 1900, heightMm: 1800 }

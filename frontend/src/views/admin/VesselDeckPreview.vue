@@ -25,12 +25,16 @@ import { isBoardingPlaybackCandidate, isUnloadingPlaybackCandidate } from './veh
 import { verifiedTransitRoute } from './verifiedTransitRoute.js'
 import { boardingOccupancyReport } from './boardingOccupancy.js'
 import { revalidateBoardingProof } from './revalidateBoardingProof.js'
-import { virtualUnloadRoute } from './virtualUnloadRoute.js'
+import { bindConfirmedTransit, confirmedTransitWaypoints, confirmedTransitYaw, confirmedTransitPose } from './confirmedTransit.js'
+import { virtualUnloadRoute, resolveVirtualGateRamp } from './virtualUnloadRoute.js'
+import { checkDeckRampCrossing, resolveDeckRamp } from './deckRampGeometry.js'
+import { applyCameraPreset } from './cameraViewPreset.js'
 import { auditHistoricalUnload, historicalVisualRamp } from './historicalUnloadReplay.js'
 import { resolveScenePosition } from './sceneDimensions.js'
 import { placementLayoutCoordinates } from './placementRevisionCoordinates.js'
 import { placementEditRestriction } from './placementEditPolicy.js'
 import { placementValidationReason } from './placementFeedback.js'
+import { draggedVehicleCoordinates } from './vehicleDragCoordinates.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
 import { TtsService } from '../../services/ttsService'
@@ -95,6 +99,7 @@ const generationElapsed = computed(() => {
   return Number.isFinite(requested) ? Math.max(0, Math.floor((generationNow.value - requested) / 1000)) : null
 })
 const ui = useUiStore()
+const rampSpec = computed(() => resolveDeckRamp(props.dimensions))
 
 const unavailable = ref(false)
 const editing = ref(false)
@@ -280,6 +285,7 @@ const vehicleDeckPads = new Map()
 const animationOverrides = new Map()
 const raycaster = new Raycaster()
 let pointerStart
+let pointerStartedOnVehicle = false
 let selectionOutline
 let renderer
 let controls
@@ -298,7 +304,10 @@ let lastPulsePaint = 0
 let pulseMaterials = []
 let sequenceHighlightGroup
 let completedTimer = 0
+const heldBoardingProofs = new Map()
 let activeVehicleResolve = null
+let finishActiveVehicle = null
+const showRouteDiagnostics = import.meta.env.DEV && import.meta.env.VITE_ROUTE_DIAGNOSTICS === 'true'
 let componentUnmounted = false
 
 const isVisibleVehicle = item => {
@@ -520,7 +529,7 @@ function updateVehicles() {
     let mesh = meshes.get(item.id)
     if (mesh && mesh.userData.shapeKey !== shapeKey) {
       disposeVehicle(mesh)
-      meshes.delete(id)
+      meshes.delete(item.id)
       mesh = null
     }
     if (!mesh) {
@@ -607,8 +616,10 @@ function vehicleAtPointer(event) {
 
 function rememberPointer(event) {
   pointerStart = event.button === 0 ? new Vector2(event.clientX, event.clientY) : null
+  pointerStartedOnVehicle = false
   if (event.button !== 0 || !showVehicles.value || !editing.value) return
   const hit = vehicleAtPointer(event)
+  pointerStartedOnVehicle = Boolean(hit.id)
   if (!hit.id) return
   internalSelectedId.value = hit.id
   emit('select', hit.id)
@@ -616,6 +627,8 @@ function rememberPointer(event) {
   if (!item || item.locked || item.status === 'LOADED') return
   dragState = {
     id: hit.id,
+    startPoint: hit.point,
+    startPosition: { xMm: item.xMm, zMm: item.zMm },
     initial: placements.value.map(vehicle => ({ ...vehicle })),
     moved: false,
     valid: true,
@@ -628,10 +641,10 @@ function moveDraggedVehicle(event) {
   if (!dragState) return
   const point = pointerToDeck(event)
   if (!point) return
+  if (!dragState.startPoint) return
   const candidate = {
     ...placements.value.find(vehicle => vehicle.id === dragState.id),
-    xMm: Math.round(point.x * 1000),
-    zMm: Math.round(point.z * 1000),
+    ...draggedVehicleCoordinates(dragState.startPosition, dragState.startPoint, point),
     rotationDeg: placements.value.find(vehicle => vehicle.id === dragState.id)?.rotationDeg ?? 0,
   }
   const problem = validatePreviewPlacement(candidate, placements.value, {
@@ -685,6 +698,7 @@ function handleStageClick(event) {
   const start = pointerStart
   pointerStart = null
   if (!start || start.distanceTo(new Vector2(event.clientX, event.clientY)) > 5) return
+  if (editing.value && pointerStartedOnVehicle) return
 
   const rect = renderer.domElement.getBoundingClientRect()
   const ndc = new Vector2(
@@ -740,16 +754,8 @@ function fitView(top = false) {
   if (!controls || !ferry || !host.value) return
   const bounds = new Box3().setFromObject(ferry, true)
   const center = bounds.getCenter(new Vector3())
-  controls.target.set(center.x, 0, center.z)
-
-  if (top) {
-    camera.position.set(center.x, 65, center.z - 0.01)
-  } else {
-    camera.position.set(center.x - 9, 27, center.z + 38)
-  }
-
+  applyCameraPreset(camera, controls, center, top)
   camera.zoom = 1.05
-  controls.update()
   camera.updateMatrixWorld(true)
 
   const projected = []
@@ -1009,7 +1015,31 @@ function heapPop(heap) {
 }
 
 // Live operations may animate only the exact backend proof bound to the selected plan.
-function buildVerifiedTransitRoute(vehicle, direction) {
+function buildVerifiedTransitRoute(vehicle, direction, savedBoarding = null, transitEvent = null) {
+  if (direction === 'BOARDING' && !props.sample) {
+    const source = savedBoarding ?? { plan: props.plan, proof: props.routeProof,
+      context: props.boardingValidationContext, stopId: props.tripId }
+    // A load changes the input snapshot. Revalidate the bound approved event
+    // against current geometry, target dimensions and live occupancy below.
+    const proof = bindConfirmedTransit(source.proof, transitEvent, source.plan, vehicle.id, source.stopId, 'BOARD')
+    if (!proof) { transitFailure = 'CONFIRMED_TRANSIT_MISMATCH'; return null }
+    const checked = revalidateBoardingProof({ ...source, proof, vehicle, vehicles: props.onboardVehicles })
+    if (checked.report) boardingReport.value = { ...checked.report, proofReason: checked.ok ? null : checked.reason }
+
+    if (!checked.ok) { transitFailure = checked.reason; return null }
+    const waypoints = transitEvent ? confirmedTransitWaypoints(checked.event) : checked.event.waypoints
+    if (!waypoints) { transitFailure = 'RAMP_APPROACH_INVALID'; return null }
+    const rampCheck = checkDeckRampCrossing({ ...checked.event, waypoints }, props.dimensions)
+    if (!rampCheck.ok) { transitFailure = rampCheck.reason; return null }
+    const route = waypoints.map(p => ({ ...resolveScenePosition(props.dimensions,
+      ...placementLayoutCoordinates(props.dimensions, p.xMm, p.yMm)), headingRad: p.headingRad }))
+    const last = route.at(-1)
+    if (Math.abs(last.xMm - vehicle.xMm) > 0.01 || Math.abs(last.zMm - vehicle.zMm) > 0.01) {
+      transitFailure = 'SCREEN_TARGET_MISMATCH'
+      return null
+    }
+    return route
+  }
   if (direction === 'UNLOADING' && !props.sample) {
     const lookup = vehicle.unloadRoute
     const source = lookup?.source
@@ -1017,13 +1047,26 @@ function buildVerifiedTransitRoute(vehicle, direction) {
       transitFailure = `하선 proof 없음 · ${lookup?.reason ?? 'UNLOAD_PROOF_LOOKUP_UNAVAILABLE'}`
       return null
     }
+    const plan = { id: source.planId, revision: source.revision, status: source.status }
+    const proof = bindConfirmedTransit(source.proof, transitEvent, plan, vehicle.id, lookup.stopId, 'UNLOAD')
+    if (!proof) { transitFailure = 'CONFIRMED_TRANSIT_MISMATCH'; return null }
     const checked = revalidateBoardingProof({
-      plan: { id: source.planId, revision: source.revision, status: source.status },
-      proof: source.proof, context: { saved: { decks: source.savedDecks },
+      plan,
+      proof, context: { saved: { decks: source.savedDecks },
         currentDecks: props.currentDecks, validation: source.validation },
       vehicle, vehicles: props.onboardVehicles, unload: true, stopId: lookup.stopId,
     })
     if (!checked.ok) { transitFailure = `하선 경로 검증 실패 · ${checked.reason}`; return null }
+    const rampCheck = checkDeckRampCrossing(checked.event, props.dimensions)
+    if (!rampCheck.ok) { transitFailure = rampCheck.reason; return null }
+    if (transitEvent) {
+      const waypoints = confirmedTransitWaypoints(checked.event)
+      if (!waypoints || !checkDeckRampCrossing({ ...checked.event, waypoints }, props.dimensions).ok) {
+        transitFailure = 'RAMP_APPROACH_INVALID'; return null
+      }
+      return waypoints.map(p => ({ ...resolveScenePosition(props.dimensions,
+        ...placementLayoutCoordinates(props.dimensions, p.xMm, p.yMm)), headingRad: p.headingRad }))
+    }
     const visual = virtualUnloadRoute({ event: checked.event, dimensions: props.dimensions,
       ramp: ferry?.userData?.ramp, vehicles: props.onboardVehicles,
       deckId: vehicle.onboardPosition?.deckId, vehicleId: vehicle.id })
@@ -1036,7 +1079,7 @@ function buildVerifiedTransitRoute(vehicle, direction) {
     }
     return route
   }
-  let result = verifiedTransitRoute({
+  const result = verifiedTransitRoute({
     proof: props.routeProof,
     plan: props.plan,
     vehicleId: vehicle.id,
@@ -1045,34 +1088,6 @@ function buildVerifiedTransitRoute(vehicle, direction) {
     dimensions: props.dimensions,
     virtualPlayback: direction === 'BOARDING' && !props.sample,
   })
-  if (direction === 'BOARDING' && !props.sample) {
-    if (!result.ok) {
-      const checked = revalidateBoardingProof({ plan: props.plan, proof: props.routeProof,
-        context: props.boardingValidationContext, vehicle, vehicles: props.onboardVehicles })
-      if (checked.ok) {
-        const route = checked.event.waypoints.map(p => resolveScenePosition(props.dimensions,
-          ...placementLayoutCoordinates(props.dimensions, p.xMm, p.yMm)))
-        const last = route.at(-1)
-        if (Math.abs(last.xMm - vehicle.xMm) <= 0.01 && Math.abs(last.zMm - vehicle.zMm) <= 0.01)
-          result = { ok: true, route, event: checked.event, revalidated: true }
-        else result = { ok: false, reason: 'SCREEN_TARGET_MISMATCH' }
-      } else result = checked
-    }
-    const event = props.routeProof?.events?.find(row => String(row.reservationVehicleId) === String(vehicle.id)
-      && row.action === 'BOARD' && Number(row.stopOrder) === Number(vehicle.boardingStopOrder))
-    const target = vehicle.scenePosition ?? props.onboardVehicles?.find(v => String(v.id) === String(vehicle.id))?.plannedPosition
-    const report = boardingOccupancyReport({
-      vehicleId: vehicle.id, event, vehicles: props.onboardVehicles ?? [],
-      deckId: target?.deckId, target: target ? { xMm: target.xMm, yMm: target.yMm } : null,
-    })
-    boardingReport.value = { ...report, proofReason: result.ok ? null : result.reason,
-      revalidated: Boolean(result.revalidated),
-      screenSource: result.route?.[0] ?? null, screenTarget: result.route?.at(-1) ?? null }
-    if (result.ok && (!props.onboardVehicles || !report.ok)) {
-      transitFailure = report.reason || '실제 점유 정보 미확인'
-      return null
-    }
-  }
   if (!result.ok) {
     transitFailure = result.reason === 'PHYSICAL_RAMP_GEOMETRY_UNVERIFIED'
       ? '물리 램프 제원이 확인되지 않았습니다.'
@@ -1110,6 +1125,7 @@ async function replayUnloading() {
   if (!route) { setFeedback('하선 재생 검증 실패 · ' + transitFailure); return }
   const ramp = ferry.userData.ramp
   const originalRotation = ramp.rotation.z
+  const restoreRamp = showVirtualGateRamp(vehicle.unloadRoute?.source?.event)
   const view = camera && controls ? { position: camera.position.clone(), target: controls.target.clone(),
     zoom: camera.zoom, frameHeight } : null
   virtualRampPreview.value = true
@@ -1125,6 +1141,7 @@ async function replayUnloading() {
     setFeedback(success ? '가상 하선 경로 재생 완료 · 실제 램프 미검증 · 운항 데이터 변경 없음' : '가상 하선 재생 중단')
   } finally {
     ramp.rotation.z = originalRotation
+    restoreRamp()
     virtualRampPreview.value = false
     if (view && !componentUnmounted) {
       camera.position.copy(view.position)
@@ -1158,6 +1175,7 @@ function paintAnimatedVehicle(id, item) {
     const rise = onRamp ? (override.xMm / 1000 - ramp.hingeX) * Math.tan(ramp.openRotationZ)
       + 0.08 / Math.cos(ramp.openRotationZ) : 0
     mesh.position.set(override.xMm / 1000, FERRY_CONFIG.deckSurfaceY + 0.034 + rise, override.zMm / 1000)
+    if (Number.isFinite(override.rotationY)) mesh.rotation.y = override.rotationY
     mesh.rotation.z = onRamp ? ramp.openRotationZ : 0
     mesh.visible = showVehicles.value
     updateBoardingOpacity(mesh, item)
@@ -1170,7 +1188,7 @@ function paintAnimatedVehicle(id, item) {
   render()
 }
 
-function animateVehicleAlongRoute(vehicle, route, flow, { preview = false } = {}) {
+function animateVehicleAlongRoute(vehicle, route, flow, { preview = false, confirmed = false } = {}) {
   if (!route?.length || vehicleAnimationActive.value
     || (rampState.value !== 'OPEN' && !(preview && flow === 'UNLOADING' && virtualRampPreview.value)))
     return Promise.resolve(false)
@@ -1192,6 +1210,22 @@ function animateVehicleAlongRoute(vehicle, route, flow, { preview = false } = {}
   const item = placements.value.find(candidate => candidate.id === vehicle.id) ?? vehicle
   const animate = () => new Promise(resolve => {
     activeVehicleResolve = resolve
+    const finish = () => {
+      if (vehicleAnimationFrame) cancelAnimationFrame(vehicleAnimationFrame)
+      vehicleAnimationFrame = 0
+      if (flow === 'BOARDING' && !preview) {
+        if (props.sample) demoBoardedIds.value = new Set([...demoBoardedIds.value, vehicle.id])
+        else completedBoardings.add(String(vehicle.id))
+      }
+      animationOverrides.delete(vehicle.id)
+      vehicleAnimationActive.value = false
+      updateVehicles()
+      if (flow === 'BOARDING') showCompletedVehicle(vehicle.id, 0x22c55e)
+      activeVehicleResolve = null
+      finishActiveVehicle = null
+      resolve(true)
+    }
+    finishActiveVehicle = finish
     const frame = timestamp => {
       if (componentUnmounted) {
         vehicleAnimationFrame = 0
@@ -1210,32 +1244,29 @@ function animateVehicleAlongRoute(vehicle, route, flow, { preview = false } = {}
       const local = Math.max(0, Math.min(1, (traveled - distances[segment]) / span))
       const a = route[segment]
       const b = route[segment + 1]
+      const pose = confirmed ? confirmedTransitPose(a, b, local) : null
       animationOverrides.set(vehicle.id, {
-        xMm: a.xMm + (b.xMm - a.xMm) * local,
-        zMm: a.zMm + (b.zMm - a.zMm) * local,
+        xMm: pose?.xMm ?? a.xMm + (b.xMm - a.xMm) * local,
+        zMm: pose?.zMm ?? a.zMm + (b.zMm - a.zMm) * local,
+        rotationY: confirmed ? (pose?.rotationY ?? confirmedTransitYaw(a, b, flow)) : undefined,
         opacity: flow === 'BOARDING' ? 0.75 : 1,
-        rampSurface: flow === 'UNLOADING' && !props.sample,
+        rampSurface: !props.sample,
       })
       paintAnimatedVehicle(vehicle.id, item)
       if (progress < 1) {
         vehicleAnimationFrame = requestAnimationFrame(frame)
         return
       }
-      vehicleAnimationFrame = 0
-      if (flow === 'BOARDING' && !preview) {
-        if (props.sample) demoBoardedIds.value = new Set([...demoBoardedIds.value, vehicle.id])
-        else completedBoardings.add(String(vehicle.id))
-      }
-      animationOverrides.delete(vehicle.id)
-      vehicleAnimationActive.value = false
-      updateVehicles()
-      if (flow === 'BOARDING') showCompletedVehicle(vehicle.id, 0x22c55e)
-      activeVehicleResolve = null
-      resolve(true)
+      finish()
     }
     vehicleAnimationFrame = requestAnimationFrame(frame)
   })
   return animate()
+}
+
+function toggleAnimationSkip() {
+  skipVehicleAnimation.value = !skipVehicleAnimation.value
+  if (skipVehicleAnimation.value) finishActiveVehicle?.()
 }
 
 function demoSnapshot() {
@@ -1394,7 +1425,7 @@ function setDemoMode(enabled) {
   if (!enabled && !props.sample) void syncOperationalRamp()
 }
 
-async function playConfirmedBoarding(vehicleId) {
+async function playConfirmedBoarding(vehicleId, transitEvent = null) {
   const id = String(vehicleId)
   const vehicle = heldBoardings.get(id) ?? placements.value.find(item => String(item.id) === id)
   if (!vehicle) return false
@@ -1402,11 +1433,13 @@ async function playConfirmedBoarding(vehicleId) {
   if (rampState.value !== 'OPEN') {
     attemptedBoardingIds.add(id)
     heldBoardings.delete(id)
+    heldBoardingProofs.delete(id)
     setFeedback('백엔드 승선 상태는 반영됐지만 램프가 열려 있지 않아 애니메이션을 생략했어요.')
     updateVehicles()
     return false
   }
-  const route = buildVerifiedTransitRoute(vehicle, 'BOARDING')
+  const route = buildVerifiedTransitRoute(vehicle, 'BOARDING', heldBoardingProofs.get(id), transitEvent)
+  heldBoardingProofs.delete(id)
   if (!route) {
     attemptedBoardingIds.add(id)
     heldBoardings.delete(id)
@@ -1415,28 +1448,30 @@ async function playConfirmedBoarding(vehicleId) {
     return false
   }
   attemptedBoardingIds.add(id)
-  return animateVehicleAlongRoute(vehicle, route, 'BOARDING').finally(() => {
+  return animateVehicleAlongRoute(vehicle, route, 'BOARDING', { confirmed: Boolean(transitEvent) }).finally(() => {
     heldBoardings.delete(id)
     updateVehicles()
   })
 }
 
 function holdForBoarding(vehicleId) {
-  if (skipVehicleAnimation.value) return false
   const id = String(vehicleId)
   const vehicle = placements.value.find(item => String(item.id) === id)
   if (!vehicle || vehicle.status !== 'CHECKED_IN' || heldBoardings.has(id)
     || vehicleAnimationActive.value || !resolvePlacementPosition(vehicle)) return false
   heldBoardings.set(id, { ...vehicle })
+  // Bind playback to the approved scene before the operation changes vehicle status.
+  heldBoardingProofs.set(id, JSON.parse(JSON.stringify({ plan: props.plan, proof: props.routeProof,
+    context: props.boardingValidationContext, stopId: props.tripId })))
   return true
 }
 
 function cancelHeldBoarding(vehicleId) {
   heldBoardings.delete(String(vehicleId))
+  heldBoardingProofs.delete(String(vehicleId))
 }
 
 function holdForUnloading(vehicleId) {
-  if (skipVehicleAnimation.value) return false
   const id = String(vehicleId)
   const vehicle = placements.value.find(item => item.id === id)
   if (!vehicle || vehicle.status !== 'LOADED' || heldUnloads.has(id) || vehicleAnimationActive.value || !resolvePlacementPosition(vehicle)) return false
@@ -1448,7 +1483,34 @@ function cancelHeldUnloading(vehicleId) {
   heldUnloads.delete(String(vehicleId))
 }
 
-async function playConfirmedUnloading(vehicleId) {
+// The visual ramp follows the proof gate only during virtual playback.
+function showVirtualGateRamp(event) {
+  const ramp = ferry?.userData?.ramp
+  const visual = resolveVirtualGateRamp(event, props.dimensions, ramp)
+  if (!visual) return () => {}
+  const approach = ferry.getObjectByName('BOW_RAMP_APPROACH')
+  const old = { scale: ramp.scale.z, z: ramp.position.z,
+    approachScale: approach?.scale.z, approachZ: approach?.position.z }
+  const scale = visual.userData.widthMm / ramp.userData.widthMm
+  ramp.scale.z = old.scale * scale
+  ramp.position.z = (visual.userData.centerZMm ?? 0) / 1000
+  if (approach) {
+    approach.scale.z = old.approachScale * scale
+    approach.position.z = (visual.userData.centerZMm ?? 0) / 1000
+  }
+  render()
+  return () => {
+    ramp.scale.z = old.scale
+    ramp.position.z = old.z
+    if (approach) {
+      approach.scale.z = old.approachScale
+      approach.position.z = old.approachZ
+    }
+    render()
+  }
+}
+
+async function playConfirmedUnloading(vehicleId, transitEvent = null) {
   const id = String(vehicleId)
   const vehicle = heldUnloads.get(id)
   if (!vehicle || componentUnmounted) { heldUnloads.delete(id); return false }
@@ -1458,12 +1520,14 @@ async function playConfirmedUnloading(vehicleId) {
       setFeedback('백엔드 하선 완료를 반영했어요. 램프가 닫혀 있어 애니메이션은 생략했어요.')
       return false
     }
-  const route = buildVerifiedTransitRoute(vehicle, 'UNLOADING')
+  const route = buildVerifiedTransitRoute(vehicle, 'UNLOADING', null, transitEvent)
     if (!route) {
       setFeedback(`백엔드 하선 완료를 반영했어요. 애니메이션은 생략했어요. ${transitFailure}`)
       return false
     }
-    return await animateVehicleAlongRoute(vehicle, route, 'UNLOADING')
+    const restoreRamp = showVirtualGateRamp(vehicle.unloadRoute?.source?.event)
+    try { return await animateVehicleAlongRoute(vehicle, route, 'UNLOADING', { confirmed: Boolean(transitEvent) }) }
+    finally { restoreRamp() }
   } finally {
     heldUnloads.delete(id)
     // Do not synthesize an unload completion here. The post-operation scene refresh is
@@ -1747,6 +1811,7 @@ onBeforeUnmount(() => {
   if (vehicleAnimationFrame) cancelAnimationFrame(vehicleAnimationFrame)
   activeVehicleResolve?.(false)
   activeVehicleResolve = null
+  finishActiveVehicle = null
   if (pulseAnimationFrame) cancelAnimationFrame(pulseAnimationFrame)
   if (pendingRenderFrame) cancelAnimationFrame(pendingRenderFrame)
   if (completedTimer) window.clearTimeout(completedTimer)
@@ -1809,9 +1874,9 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
         <label v-if="!readOnly" class="rw-toggle-label">
           <span>애니메이션 생략</span>
           <button type="button" role="switch" aria-label="애니메이션 생략"
-            :aria-checked="skipVehicleAnimation" :disabled="vehicleAnimationActive"
+            :aria-checked="skipVehicleAnimation"
             :class="['rw-switch', { 'is-on': skipVehicleAnimation }]"
-            @click="skipVehicleAnimation = !skipVehicleAnimation">
+            @click="toggleAnimationSkip">
             <span class="rw-switch-thumb" />
           </button>
         </label>
@@ -1942,7 +2007,7 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
       <p v-if="demoMode && feedback" class="rw-demo-feedback" role="status">
         <span>{{ feedback }}</span>
       </p>
-      <details v-if="boardingReport" class="rw-proof-warning">
+      <details v-if="showRouteDiagnostics && boardingReport" class="rw-proof-warning">
         <summary>차량 {{ boardingReport.vehicleId }} 승선 경로 진단 · 가상 갑판 재생</summary>
         <p>출발 {{ boardingReport.source }} · 목표 {{ boardingReport.target }} · 최소 이격 {{ boardingReport.requiredGapMm }}mm</p>
         <p v-if="boardingReport.revalidated">현재 점유 및 갑판 형상 재검증 완료</p>
@@ -1955,10 +2020,10 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
           </li>
         </ul>
       </details>
-      <p v-if="!demoMode && routeProof?.physicalRampStatus === 'UNVERIFIED'" class="rw-proof-warning" role="status">
+      <p v-if="showRouteDiagnostics && !demoMode && routeProof?.physicalRampStatus === 'UNVERIFIED'" class="rw-proof-warning" role="status">
         경로 proof는 가상 갑판 gate 기준입니다. 승선 재생은 실제 점유를 대조한 가상 갑판 경로입니다. 물리 램프 경로는 미검증입니다.
       </p>
-      <details v-if="!demoMode && plan" class="rw-proof-warning">
+      <details v-if="showRouteDiagnostics && !demoMode && plan" class="rw-proof-warning">
         <summary>경로 검증 상태</summary>
         <p>계획 {{ plan.id }} / revision {{ plan.revision }} · proof {{ routeProof?.planId }} / {{ routeProof?.planRevision }}</p>
         <p>현재 proof {{ plan.routeProofCurrent }} · 가상 재생 {{ plan.virtualPlaybackEligible }} · 사유 {{ plan.routeProofStaleReason }}</p>
@@ -2042,6 +2107,9 @@ defineExpose({ isAnimationSkipped: () => skipVehicleAnimation.value, playConfirm
         <p>Three.js 좌표축 · X 선미→선수 · Y 갑판 위쪽 · Z 좌현→우현</p>
         <template v-if="dimensions?.stern40">
           <p>STERN_40 DB 좌표축 · X 횡방향 · Y 높이 · Z 선수→선미</p>
+          <p>램프 폭 {{ rampSpec.widthMm?.toLocaleString('ko-KR') ?? '미등록' }} mm ({{ rampSpec.widthSource === 'DB' ? 'DB 등록' : '미등록' }}) ·
+            길이 {{ rampSpec.lengthMm?.toLocaleString('ko-KR') ?? '미등록' }} mm ({{ rampSpec.lengthSource === 'DB' ? 'DB 등록' : '미등록' }}) ·
+            {{ rampSpec.physicalVerified ? '물리 검증 등록' : '물리 검증 미확인' }} · 경사 {{ rampSpec.slopeSource === 'DB' ? 'DB 등록' : '미등록(평면 표시)' }}</p>
           <p>빨간 테두리는 주차 금지 구역과 케이싱 안전구역, 회색 선은 선미 높이 제한 경계입니다.</p>
           <p v-for="zone in dimensions.layout?.restricted_zones ?? []" :key="zone.id">
             ⛔ {{ zone.id === 'BOW_MOVEMENT_ZONE' ? '승하선 이동·회전 공간' : (zone.name ?? '배치 제한구역') }}

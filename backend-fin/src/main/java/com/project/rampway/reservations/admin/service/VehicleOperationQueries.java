@@ -311,7 +311,7 @@ public class VehicleOperationQueries {
                                                         : "UNLOAD".equals(e.getEventType())
                                                                 ? "UNLOADED"
                                                                 : null,
-                                                time(e.getOccurredAt()))));
+                                                time(e.getOccurredAt()), transitEvent(e))));
     }
 
     // 요청 키·이전 상태·완료 상태를 차량 이벤트로 저장한다.
@@ -323,7 +323,8 @@ public class VehicleOperationQueries {
             long stop,
             Long plan,
             String key,
-            String previous) {
+            String previous,
+            tools.jackson.databind.JsonNode transitEvent) {
         if (events.findByIdempotencyKey(key).isPresent()) return Optional.empty();
         var e = VehicleEvent.createForAdmin();
         e.setReservationVehicleId(vehicle);
@@ -341,6 +342,10 @@ public class VehicleOperationQueries {
                         .createObjectNode()
                         .put("previousStatus", previous)
                         .put("status", operation.completedStatus);
+        if (transitEvent != null) {
+            try { details.set("transitEvent", new com.fasterxml.jackson.databind.ObjectMapper().readTree(transitEvent.toString())); }
+            catch (com.fasterxml.jackson.core.JsonProcessingException ex) { throw new IllegalStateException(ex); }
+        }
         e.setDetails(details);
         events.saveAndFlush(e);
         return Optional.of(
@@ -350,7 +355,12 @@ public class VehicleOperationQueries {
                         voyage,
                         stop,
                         operation.completedStatus,
-                        time(e.getOccurredAt())));
+                        time(e.getOccurredAt()), transitEvent));
+    }
+
+    private static tools.jackson.databind.JsonNode transitEvent(VehicleEvent event) {
+        var node = event.getDetails() == null ? null : event.getDetails().get("transitEvent");
+        return node == null || node.isNull() ? null : new tools.jackson.databind.ObjectMapper().readTree(node.toString());
     }
 
     // 선적·하선 상태와 시각을 갱신한다.

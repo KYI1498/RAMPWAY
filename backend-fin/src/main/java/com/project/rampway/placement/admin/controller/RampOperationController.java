@@ -56,8 +56,6 @@ public class RampOperationController {
             throw new AdminRequestException(HttpStatus.BAD_REQUEST, "INVALID_RAMP_ACTION", "램프 동작을 확인해 주세요.");
         var target = stops.findByIdForUpdate(stop).orElseThrow();
         // DB에 명시된 시연 항차만 가상 램프 진행을 허용한다.
-        var voyage = target.getVoyageIdReference();
-        boolean demo = voyage != null && isDemoVoyage(voyage.getStatusReason(), voyage.getVoyageNumber());
         if (target.getRampClosedAt() != null) {
             if (action.equals("close")) return Map.of("rampState", "CLOSED", "rampFinalized", true);
             // 출항 전 실제 체류 중인 기항지만 폐쇄를 취소할 수 있다.
@@ -83,15 +81,13 @@ public class RampOperationController {
             if (!approved && !unloadingArrival) throw conflict("승인된 실제 배치안이 필요합니다.");
             if (!approved && unloadingArrival) {
                 // 하선은 현재 기항지의 새 배치안 대신 이전 기항지의 승인 배치와 실제 선적 좌표를 확인한다.
-                placementService.verifyArrivalRampOpen(member, stop, demo);
+                placementService.verifyArrivalRampOpen(member, stop);
             }
             // 개방 요청에서 최신 배치의 좌표와 이동 경로를 자동 재검증한다.
             if (approved) {
                 var plan = approvedPlan.orElseThrow();
-                placementService.verifyForRampOpen(member, plan.getId(), plan.getRevision(), demo);
+                placementService.verifyForRampOpen(member, plan.getId(), plan.getRevision());
             }
-            if (demo) org.slf4j.LoggerFactory.getLogger(getClass()).warn(
-                    "시연 가상 램프 개방: actor={}, voyageId={}, stopId={}", member, target.getVoyageId(), stop);
             target.setRampClosedAt(null);
             target.setRampClosedBy(null);
             target.setRampState("OPEN");
@@ -113,15 +109,11 @@ public class RampOperationController {
         stops.save(target);
         events.publishEvent(new RampChanged(stop, member, "open".equals(action)));
         return Map.of("rampState", target.getRampState(), "rampFinalized", target.getRampClosedAt() != null,
-                "virtualRamp", demo);
+                "virtualRamp", true, "physicalRampStatus", "UNVERIFIED");
     }
 
     private static AdminRequestException conflict(String message) {
         return new AdminRequestException(HttpStatus.CONFLICT, "RAMP_OPERATION_CONFLICT", message);
     }
 
-    // 일반 항차에는 가상 램프 예외를 적용하지 않는다.
-    static boolean isDemoVoyage(String reason, String number) {
-        return "STERN_40_DEMO".equals(reason) || (number != null && number.startsWith("RW-DEMO"));
-    }
 }

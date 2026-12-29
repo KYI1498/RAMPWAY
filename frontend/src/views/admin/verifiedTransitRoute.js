@@ -1,7 +1,9 @@
 // 1. 화면 · verifiedTransitRoute
-export function verifiedTransitRoute({ proof, plan, vehicleId, action, stopOrder, dimensions, virtualPlayback = false }) {
-  const eligible = virtualPlayback ? plan?.virtualPlaybackEligible === true
-    : plan?.animationEligible && proof?.animationEligible
+export function verifiedTransitRoute({ proof, plan, vehicleId, action, stopOrder, dimensions, virtualPlayback = false, virtualInspection = false }) {
+  const eligible = virtualInspection
+    ? plan?.status === 'APPROVED' && proof?.virtualPathStatus === 'VERIFIED' && proof?.virtualPlaybackEligible === true
+    : virtualPlayback ? plan?.virtualPlaybackEligible === true
+      : plan?.animationEligible && proof?.animationEligible
   if (!plan || !proof) return { ok: false, reason: 'ROUTE_PROOF_NOT_CURRENT' }
   if (!plan.routeProofCurrent) return { ok: false, reason: plan.routeProofStaleReason || 'ROUTE_PROOF_NOT_CURRENT' }
   if (proof.planId !== plan.id || proof.planRevision !== plan.revision)

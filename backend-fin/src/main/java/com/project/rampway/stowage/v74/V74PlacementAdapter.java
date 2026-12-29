@@ -241,8 +241,12 @@ public final class V74PlacementAdapter {
         layout.set("height_zones",json.readTree("[{\"id\":\"STERN_RESTRICTED\",\"z_min_mm\":30120,\"z_max_mm\":50200,\"max_height_mm\":3000}]"));
         layout.set("obstacles",json.readTree("[{\"id\":\"ENGINE_CASING\",\"type\":\"CASING\",\"x_min_mm\":5600,\"x_max_mm\":7200,\"z_min_mm\":42900,\"z_max_mm\":49900,\"exclusion_zone\":{\"x_min_mm\":5000,\"x_max_mm\":7800,\"z_min_mm\":41900,\"z_max_mm\":50200}}]"));
         layout.set("lanes",json.readTree("[{\"center_x_mm\":3310,\"width_mm\":2490,\"z_start_mm\":6600,\"z_end_mm\":24000},{\"center_x_mm\":6400,\"width_mm\":2490,\"z_start_mm\":6600,\"z_end_mm\":24000},{\"center_x_mm\":9490,\"width_mm\":2490,\"z_start_mm\":6600,\"z_end_mm\":24000},{\"center_x_mm\":1550,\"width_mm\":1900,\"z_start_mm\":24000,\"z_end_mm\":49600},{\"center_x_mm\":4050,\"width_mm\":1900,\"z_start_mm\":24000,\"z_end_mm\":49600},{\"center_x_mm\":8750,\"width_mm\":1900,\"z_start_mm\":24000,\"z_end_mm\":49600},{\"center_x_mm\":11250,\"width_mm\":1900,\"z_start_mm\":24000,\"z_end_mm\":49600}]"));
-        layout.put("ramp_visual_status","VISUAL_ONLY_NO_PHYSICAL_GEOMETRY");
-        layout.set("ramps",json.createArrayNode());
+        // The virtual placement engine uses its own full-width gate. Preserve the
+        // registered DB ramp in the normalized frame for live geometry checks.
+        JsonNode sourceLayout=source.path("decks").get(0).path("layoutData");
+        layout.set("ramps",RegisteredRampGeometry.centeredToEngine(sourceLayout,json));
+        layout.put("ramp_visual_status",RegisteredRampGeometry.read(layout)==null
+                ? "VISUAL_ONLY_NO_PHYSICAL_GEOMETRY" : "GEOMETRY_ONLY_UNVERIFIED");
         ObjectNode protectedZones=deck.putObject("protectedVehicleZones");
         protectedZones.put("basis","V74_CASING_CLEARANCE");
         protectedZones.set("zones",json.readTree("[{\"id\":\"CASING_CLEARANCE\",\"x_min_mm\":5000,\"x_max_mm\":7800,\"z_min_mm\":41900,\"z_max_mm\":50200}]"));
@@ -308,9 +312,13 @@ public final class V74PlacementAdapter {
             verifyObstacle(layout.path("obstacles"));
             verifyProtectedZones(deck.path("protectedVehicleZones"));
             verifyLanes(layout.path("lanes"));
-            require("VISUAL_ONLY_NO_PHYSICAL_GEOMETRY".equals(text(layout, "ramp_visual_status"))
-                            && layout.path("ramps").isArray() && layout.path("ramps").isEmpty(),
-                    "STERN40_PHYSICAL_RAMP_DATA_UNVERIFIED");
+            // Legacy virtual inputs may lack ramp dimensions. A populated ramp
+            // must be valid in the normalized port-origin coordinate frame.
+            boolean virtualOnly="VISUAL_ONLY_NO_PHYSICAL_GEOMETRY".equals(text(layout,"ramp_visual_status"));
+            boolean registered="GEOMETRY_ONLY_UNVERIFIED".equals(text(layout,"ramp_visual_status"))
+                    && RegisteredRampGeometry.read(layout)!=null;
+            require(layout.path("ramps").isArray() && (virtualOnly || registered),
+                    "STERN40_RAMP_GEOMETRY_INVALID");
         }
 
         BigDecimal total = BigDecimal.ZERO;

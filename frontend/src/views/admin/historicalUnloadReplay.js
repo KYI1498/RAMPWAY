@@ -43,15 +43,16 @@ export async function loadHistoricalUnload(scene, stopId, planId, signal, getPla
   return { planId: plan.id, stopId, vehicles: rows }
 }
 
-// Use the symmetric gate recorded in the proof for the schematic preview only.
+// Historical playback must use the registered ramp geometry.
 export function historicalVisualRamp(ramp, history) {
   const events = (history?.vehicles ?? []).map(v => v.unloadRoute?.source?.event)
   const first = events[0]
   if (!first || !events.every(e => e && e.gateMinXMm === first.gateMinXMm
     && e.gateMaxXMm === first.gateMaxXMm && e.gateMinXMm + e.gateMaxXMm === 12800)) return null
-  const widthMm = first.gateMaxXMm - first.gateMinXMm
-  if (!(widthMm > 0) || !ramp?.userData) return null
-  return { userData: { ...ramp.userData, widthMm } }
+  const data = ramp?.userData
+  if (data?.geometrySource?.widthSource !== 'DB' || data?.geometrySource?.lengthSource !== 'DB'
+    || !(data.widthMm > 0) || !(data.lengthMm > 0)) return null
+  return { userData: { ...data } }
 }
 
 export function historicalSceneVehicles(history, dimensions) {
@@ -64,8 +65,6 @@ export function historicalSceneVehicles(history, dimensions) {
   })
 }
 
-// The model's narrow default ramp is a display convention. During historical
-// playback the schematic surface is widened to the saved proof gate.
 export function auditHistoricalUnload({ history, dimensions, decks, ramp }) {
   const vehicles = history?.vehicles ?? []
   const orders = vehicles.map(v => v.unloadRoute?.source?.event?.actionOrder)

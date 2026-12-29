@@ -34,7 +34,7 @@ public class LiveUnloadPathService {
     }
 
     // Called while the voyage is locked by the operation service.
-    public void verify(long voyage, long stop, long vehicle) {
+    public long verify(long voyage, long stop, long vehicle) {
         var visits = stops.findByVoyageIdOrderByStopOrderAsc(voyage);
         var current = visits.stream().filter(s -> s.getId() == stop).findFirst().orElseThrow(LiveUnloadPathService::unverified);
         var visited = visits.stream().filter(s -> s.getStopOrder() <= current.getStopOrder())
@@ -106,9 +106,11 @@ public class LiveUnloadPathService {
                     if (!point.path("xMm").isNumber() || !point.path("yMm").isNumber()) throw unverified();
                     points.add(new Point(point.path("xMm").asDouble() - 6400, point.path("yMm").asDouble()));
                 }
+                // Check the recorded proof's geometry and identity here. The live transit
+                // planner checks occupancy and may find a different route before completion.
                 FreeSpaceAccess.verifyRecordedUnload(current.getStopOrder(), event.path("eventSequence").asInt(),
-                        target, gate, active, points);
-                return;
+                        target, gate, List.of(target), points);
+                return position.getPlacementPlanId();
             } catch (IllegalArgumentException ex) {
                 var blockers = FreeSpaceVerifier.blockingVehicleIds(
                         eventPoints(event), target, active);

@@ -8,12 +8,14 @@ export function isOperationalRampOpen(progress, selectedStopId) {
 }
 
 // Never start playback before the server confirms the operation.
-export async function runConfirmedVehicleOperation({ request, held, onConfirmed, onPlaybackError, refresh }) {
-  try { await request() }
+export async function runConfirmedVehicleOperation({ request, held, onConfirmed, onPlaybackError, refresh, skipPlayback = () => false }) {
+  let response
+  try { response = await request() }
   catch (error) { held?.cancel(); throw error }
-  onConfirmed()
+  onConfirmed(response)
   try {
-    const played = typeof held?.complete === 'function' ? await held.complete() : false
+    if (skipPlayback()) { held?.cancel(); return }
+    const played = typeof held?.complete === 'function' ? await held.complete(response) : false
     if (played === false) onPlaybackError(new Error('PLAYBACK_UNAVAILABLE'))
   } catch (error) {
     held?.cancel()

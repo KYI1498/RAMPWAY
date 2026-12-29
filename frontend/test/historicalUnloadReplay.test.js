@@ -1,10 +1,11 @@
+import { sternDeckContract } from './fixtures/sternDeckContract.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { auditHistoricalUnload, historicalVisualRamp, loadHistoricalUnload } from '../src/views/admin/historicalUnloadReplay.js'
 
 function fixture() {
   const deck = { id: 3, lengthMm: 50200, widthMm: 12800,
-    layoutData: { profile: 'STERN_40', v74: { geometryFingerprint: 'g' }, boundary: [[0, 0], [12800, 50200]] } }
+    layoutData: { ...sternDeckContract(), profile: 'STERN_40', v74: { geometryFingerprint: 'g' }, ramps: [{ id: "BOW_RAMP", x_center_mm: 0, z_mm: 0, width_mm: 5800, length_mm: 4600 }] } }
   const dimensions = { stern40: true, deckLengthMm: 50200, deckWidthMm: 12800, layout: deck.layoutData }
   const events = [1, 2].map((id, i) => ({ reservationVehicleId: id, action: 'UNLOAD', stopId: 623,
     actionOrder: id, verified: true, rotationDeg: 0, policy: 'GEOMETRIC_MONOTONE_V722/STERN_40/g',
@@ -18,7 +19,7 @@ function fixture() {
     unloadRoute: { source: { planId: 28, revision: 1, status: 'APPROVED', proof, event: e,
       savedDecks: [deck], validation: { valid: true } } } }))
   const history = { stopId: 623, vehicles }
-  const ramp = { userData: { hingeX: 28.235, lengthMm: 4600, widthMm: 5800, openRotationZ: -0.18 } }
+  const ramp = { userData: { hingeX: 28.235, lengthMm: 4600, widthMm: 5800, centerZMm: 0, geometrySource: { widthSource: "DB", lengthSource: "DB" }, openRotationZ: -0.18 } }
   return { history, dimensions, decks: [deck], ramp }
 }
 
@@ -36,7 +37,7 @@ test('a failed predecessor remains in occupancy and blocks following vehicles', 
   const f = fixture()
   f.history.vehicles[0].unloadRoute.source.event.verified = false
   const rows = auditHistoricalUnload({ ...f, ramp: historicalVisualRamp(f.ramp, f.history) }).rows
-  assert.equal(rows[0].reason, 'ROUTE_PROOF_EVENT_MISSING')
+  assert.equal(rows[0].reason, 'ROUTE_PROOF_EVENT_UNVERIFIED')
   assert.equal(rows[1].reason, '600mm 이격 미달')
   assert.equal(rows[1].beforeIds.length, 2)
 })

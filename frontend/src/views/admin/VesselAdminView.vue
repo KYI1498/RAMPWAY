@@ -29,7 +29,7 @@ import { watchPlacementScene } from './placementSceneLoader.js'
 import { onboardScene, resolveOnboardPositions } from './onboardScene.js'
 import { resolveUnloadProofs } from './unloadProof.js'
 import { loadHistoricalUnload, historicalSceneVehicles } from './historicalUnloadReplay.js'
-import { placementGenerationError, placementValidationReason } from './placementFeedback.js'
+import { manualPlacementFeedback, placementGenerationError, placementValidationReason } from './placementFeedback.js'
 import { runExclusiveAction } from './placementActions.js'
 import { mergePlacementRevisionRows } from './placementRevisionCoordinates.js'
 import { resolveSceneDimensions } from './sceneDimensions.js'
@@ -133,6 +133,7 @@ const placementJob = ref(null)
 const placementRunCounts = ref(null)
 const placementRunError = ref('')
 const placementRunNotice = ref('')
+const placementDiagnostic = ref(null)
 const diagnosingPlacement = ref(false)
 const creatingPlacement = ref(false)
 const loadingPlacementResult = ref(false)
@@ -937,6 +938,7 @@ async function savePlacement(items) {
   placementBusy.value = true
   liveError.value = ''
   placementNotice.value = ''
+  placementActionFeedback.value = null
   try {
     const plan = liveScene.value?.plan
     const detail = String(livePlanDetail.value?.id) === String(plan?.id) ? livePlanDetail.value : plan
@@ -955,7 +957,13 @@ async function savePlacement(items) {
     placementNotice.value = '안전 검증을 통과한 새 배치 초안을 저장했어요.'
     placementValidation.value = null
   } catch (error) {
-    placementFailure(error)
+    const feedback = manualPlacementFeedback(error)
+    if (feedback) {
+      if (feedback.vehicleId) selectedId.value = feedback.vehicleId
+      placementActionFeedback.value = { error: true, message: feedback.message }
+    } else {
+      placementFailure(error)
+    }
   } finally {
     placementBusy.value = false
   }
@@ -1078,7 +1086,7 @@ function prepareUnload(id) {
   const preview = deckPreview.value
   if (!preview?.holdForUnloading(id)) return null
   return {
-    complete: () => preview.playConfirmedUnloading(id),
+    complete: response => preview.playConfirmedUnloading(id, response?.transitEvent),
     cancel: () => preview.cancelHeldUnloading(id),
   }
 }
@@ -1087,7 +1095,7 @@ function prepareBoarding(id) {
   const preview = deckPreview.value
   if (!preview?.holdForBoarding(id)) return null
   return {
-    complete: () => preview.playConfirmedBoarding(id),
+    complete: response => preview.playConfirmedBoarding(id, response?.transitEvent),
     cancel: () => preview.cancelHeldBoarding(id),
   }
 }

@@ -1,3 +1,26 @@
+// 수동 저장의 경로 오류는 해당 차량을 선택해 수정할 수 있도록 안내한다.
+export function manualPlacementFeedback(error) {
+  const response = error?.response
+  if (response?.status !== 409 || response.data?.code !== 'PLACEMENT_INVALID') return null
+
+  const detail = response.data.detail ?? ''
+  const match = detail.match(/(BOARDING|UNLOADING)_PATH_UNVERIFIED:(\d+)/)
+  if (match) {
+    const action = match[1] === 'BOARDING' ? '승선' : '하선'
+    return {
+      vehicleId: match[2],
+      message: `차량 ${match[2]}의 ${action} 경로를 검증하지 못했습니다. 다른 차량과 600mm 간격 및 통로를 확인해 위치를 조정한 뒤 다시 저장해 주세요. 원본 계획은 유지됩니다.`,
+    }
+  }
+  const reasons = {
+    VEHICLE_CLEARANCE: '차량 간 최소 600mm 간격을 확인해 주세요.',
+    BOUNDARY_HEIGHT_OR_CASING: '갑판 경계, 높이 제한과 중앙 케이싱을 확인해 주세요.',
+    WEIGHT_OR_GROUP: '갑판 중량과 차량 그룹 제한을 확인해 주세요.',
+  }
+  const reason = Object.keys(reasons).find(key => detail.includes(key))
+  return reason ? { vehicleId: null, message: reasons[reason] + ' 원본 계획은 유지됩니다.' } : null
+}
+
 // 1. 배치 API 오류를 사용자 안내로 변환
 // 1. 배치 생성 API가 반환한 오류를 화면 안내 문구로 변환한다.
 // 물리 램프 검증 차단 원인을 운영자에게 안내한다.

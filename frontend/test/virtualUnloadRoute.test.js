@@ -1,3 +1,4 @@
+import { sternDeckContract } from './fixtures/sternDeckContract.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { virtualUnloadRoute } from '../src/views/admin/virtualUnloadRoute.js'
@@ -6,9 +7,9 @@ import { revalidateBoardingProof } from '../src/views/admin/revalidateBoardingPr
 function fixture() {
   return {
     dimensions: { stern40: true, deckLengthMm: 50200, deckWidthMm: 12800,
-      layout: { boundary: [[0, 0], [12800, 50200]] } },
-    ramp: { userData: { hingeX: 32, lengthMm: 4600, widthMm: 5800, openRotationZ: -0.18 } },
-    event: { xMm: 6345, yMm: 20635, lengthMm: 8660, widthMm: 2500,
+      layout: { boundary: [[0, 0], [12800, 50200]], ramps: [{ id: "BOW_RAMP", x_center_mm: 6400, z_mm: 0, width_mm: 5800, length_mm: 4600 }] } },
+    ramp: { userData: { hingeX: 32, lengthMm: 4600, widthMm: 5800, centerZMm: 0, geometrySource: { widthSource: "DB", lengthSource: "DB" }, openRotationZ: -0.18 } },
+    event: { xMm: 6345, yMm: 20635, lengthMm: 8660, widthMm: 2500, gateMinXMm: 600, gateMaxXMm: 12200, gateYmm: 0,
       waypoints: [{ xMm: 6345, yMm: 20635 }, { xMm: 6345, yMm: 4330 }, { xMm: 6345, yMm: -4330 }] },
     vehicleId: 1878, deckId: 1, vehicles: [],
   }
@@ -28,7 +29,7 @@ test('rejects missing points, disconnected gates and blocked occupancy', () => {
   for (const change of [
     f => { f.event.waypoints = [] },
     f => { f.event.waypoints.at(-1).yMm++ },
-    f => { f.ramp.userData.widthMm = 1000 },
+    f => { f.ramp.userData.widthMm = 0 },
     f => { f.ramp.userData.hingeX = 20 },
     f => { f.vehicles = [{ id: 2, status: 'LOADED', onboardPositionVerified: true,
       lengthMm: 4000, widthMm: 1900, onboardPosition: { deckId: 1, xMm: 6345, yMm: 10000 } }] },
@@ -40,7 +41,7 @@ test('rejects missing points, disconnected gates and blocked occupancy', () => {
 
 test('unload checks geometry while allowing changes to unrelated model catalogs', () => {
   const deck = { id: 3, lengthMm: 50200, widthMm: 12800,
-    layoutData: { profile: 'STERN_40', v74: { geometryFingerprint: 'g',
+    layoutData: { ...sternDeckContract(), profile: 'STERN_40', v74: { geometryFingerprint: 'g',
       vehicleTypes: { 5: 'CAR' }, vehicleDimensions: { 5: { lengthMm: 4000 } } } } }
   const current = structuredClone(deck)
   delete current.layoutData.v74.vehicleTypes[5]
