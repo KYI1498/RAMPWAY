@@ -4,7 +4,7 @@ import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
-import { adminRequest, adminError, dateLabel } from '../../services/adminData'
+import { adminRequest, adminList, adminError, dateLabel } from '../../services/adminData'
 import { downloadAdminCsv } from '../../services/adminCsv'
 import { useRoute } from 'vue-router'
 import { VIcon } from 'vuetify/components'
@@ -16,6 +16,7 @@ import ResidentReviewPanel from './ResidentReviewPanel.vue'
 import AdminVessels from './AdminVessels.vue'
 import AdminMembers from './AdminMembers.vue'
 import VoyageCatalogEditor from './VoyageCatalogEditor.vue'
+import FieldStopAssignmentPanel from './FieldStopAssignmentPanel.vue'
 import { useAdminReservations } from './adminReservations'
 import { presentPendingRefunds } from './notificationPresentation.js'
 
@@ -70,7 +71,7 @@ function auditTime(value) {
 }
 function auditDetail(row) {
   const labels = { status: '상태', role: '권한', memberId: '회원 ID', vesselId: '선박 ID' }
-  const values = { ACTIVE: '정상', SUSPENDED: '정지', ADMIN: '사이트 관리자',
+  const values = { ACTIVE: '정상', SUSPENDED: '정지', USER: '일반 회원', ADMIN: '사이트 관리자',
     SUPER_ADMIN: '시스템 관리자', FIELD_MANAGER: '현장 관리자', VESSEL_MANAGER: '선박 관리자' }
   const format = value => {
     if (value == null) return ''
@@ -84,8 +85,8 @@ function auditDetail(row) {
 }
 const loadError = ref('')
 const roles = ['사이트 관리자', '현장 관리자', '선박 관리자', '시스템 관리자']
-const voyageColumns = [['time', '출항'], ['route', '항로'], ['ship', '선박'], ['bookings', '예매'], ['status', '상태']]
-const auditColumns = [['date', '일시'], ['actor', '관리자'], ['type', '작업 유형'], ['detail', '내용']]
+const voyageColumns = [['time', '출항 예정'], ['number', '항차 번호'], ['route', '항로'], ['ship', '선박'], ['bookings', '확정 예약'], ['status', '상태']]
+const auditColumns = [['date', '일시'], ['actor', '관리자'], ['target', '대상 회원'], ['type', '작업 유형'], ['detail', '내용']]
 const pages = computed(() => ({
   voyages: { title: '전체 운항 현황', filter: '운항 상태', field: 'status', columns: voyageColumns, rows: voyages.value },
   payments: {
@@ -109,6 +110,39 @@ const page = computed(() => pages.value[active.value.id])
 const keyword = ref('')
 const appliedKeyword = ref('')
 const filter = ref('')
+const emptyVoyageFilters = () => ({ dateFrom: '', dateTo: '', vesselId: '', status: '', keyword: '' })
+const voyageDraft = ref(emptyVoyageFilters())
+const appliedVoyageFilters = ref(emptyVoyageFilters())
+const voyageFilterError = ref('')
+const vesselOptions = ref([])
+const vesselOptionsError = ref('')
+const voyageStatusLabels = {
+  SCHEDULED: '운항 예정', BOARDING: '승선 중', SAILING: '운항 중',
+  DELAYED: '지연', COMPLETED: '운항 종료', CANCELLED: '취소',
+}
+function voyageTime(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(date)
+}
+function applyVoyageSearch() {
+  const draft = voyageDraft.value
+  if (draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo) {
+    voyageFilterError.value = '시작일은 종료일보다 늦을 수 없습니다.'
+    return
+  }
+  voyageFilterError.value = ''
+  appliedVoyageFilters.value = { ...draft, keyword: draft.keyword.trim() }
+}
+function resetVoyageSearch() {
+  voyageDraft.value = emptyVoyageFilters()
+  voyageFilterError.value = ''
+  appliedVoyageFilters.value = emptyVoyageFilters()
+}
 const selectedId = ref('')
 const feedback = ref('')
 const options = computed(() => page.value
@@ -120,6 +154,7 @@ const options = computed(() => page.value
   : [])
 const rows = computed(() => {
   if (!page.value) return []
+  if (['voyages', 'audit'].includes(active.value.id)) return page.value.rows
   const term = appliedKeyword.value.trim().toLowerCase()
 
   return page.value.rows.filter(row => (
@@ -140,6 +175,12 @@ watch([() => active.value.id, () => route.query.filter, () => route.query.search
   filter.value = options.value.includes(value) ? value : ''
   keyword.value = typeof search === 'string' ? search : ''
   appliedKeyword.value = keyword.value
+  if (active.value.id === 'voyages') {
+    const status = Object.keys(voyageStatusLabels).find(key => key === value || voyageStatusLabels[key] === value) ?? ''
+    voyageDraft.value = { ...emptyVoyageFilters(), status, keyword: keyword.value }
+    appliedVoyageFilters.value = { ...voyageDraft.value }
+    voyageFilterError.value = ''
+  }
   selectedId.value = ''
   feedback.value = ''
 }, { immediate: true })
@@ -164,8 +205,10 @@ async function loadPage(target = 0) {
     let path = ''
     if (section === 'voyages') {
       path = '/voyages'
-      if (filter.value) params.status = filter.value
-      if (appliedKeyword.value.trim()) params.keyword = appliedKeyword.value.trim()
+      const criteria = appliedVoyageFilters.value
+      for (const key of ['status', 'keyword', 'dateFrom', 'dateTo', 'vesselId']) {
+        if (criteria[key]) params[key] = criteria[key]
+      }
     } else if (section === 'accounts') {
       path = '/managers'
       if (filter.value) params.role = managerRoleValues[filter.value] ?? filter.value
@@ -173,6 +216,10 @@ async function loadPage(target = 0) {
     } else if (section === 'audit') {
       path = '/access-audits'
       if (filter.value) params.action = auditActionValues[filter.value] ?? filter.value
+      if (appliedKeyword.value.trim()) {
+        const term = appliedKeyword.value.trim()
+        params.keyword = auditActionValues[term] ?? term
+      }
     } else {
       path = '/refunds'
       if (filter.value) params.status = refundStatusValues[filter.value] ?? filter.value
@@ -183,8 +230,10 @@ async function loadPage(target = 0) {
     if (request !== listRequest) return
     const content = result.content ?? []
     if (section === 'voyages') voyages.value = content.map(row => ({
-      ...row, id: String(row.voyageId), time: row.scheduledDepartureAt ?? '—',
-      route: row.voyageNumber ?? '—', ship: row.vesselName ?? '—', bookings: '—', status: row.status,
+      ...row, id: String(row.voyageId), time: voyageTime(row.scheduledDepartureAt),
+      number: row.voyageNumber ?? '—',
+      route: row.departurePortName && row.arrivalPortName ? row.departurePortName + ' → ' + row.arrivalPortName : '—',
+      ship: row.vesselName ?? '—', bookings: row.confirmedBookingCount ?? 0, status: row.status,
     }))
     if (section === 'accounts') accounts.value = content.map(row => ({
       ...row, id: String(row.id), assignment: '—', date: '—',
@@ -193,30 +242,39 @@ async function loadPage(target = 0) {
     }))
     if (section === 'audit') logs.value = content.map(row => ({
       ...row, id: String(row.id), account: String(row.targetMemberId), date: auditTime(row.createdAt),
-      actor: `관리자 #${row.actorId}`, type: auditAction(row.action), detail: auditDetail(row),
+      actor: `관리자 #${row.actorId}`, target: `회원 #${row.targetMemberId}`, type: auditAction(row.action), detail: auditDetail(row),
     }))
     // 환불 조회는 공용 예약 저장소가 현재 서버 페이지와 집계를 보관한다.
     listPage.value = result.page ?? target
     listTotalPages.value = result.totalPages ?? 0
     listTotal.value = result.totalElements ?? 0
   } catch (failure) {
-    if (request === listRequest) loadError.value = adminError(failure)
+    if (request === listRequest) {
+      loadError.value = adminError(failure)
+      if (section === 'voyages') voyages.value = []
+      if (section === 'audit') logs.value = []
+      listTotal.value = 0
+      listTotalPages.value = 0
+    }
   } finally {
     if (request === listRequest) listLoading.value = false
   }
 }
 
-watch([() => active.value.id, filter, appliedKeyword], () => {
+watch([() => active.value.id, filter, appliedKeyword, appliedVoyageFilters], () => {
   if (['voyages', 'accounts', 'audit', 'payments'].includes(active.value.id)) void loadPage(0)
-})
+}, { immediate: true })
 onMounted(() => {
   void reservations.load()
+  void adminList('/vessels').then(items => {
+    vesselOptions.value = items.map(item => ({ id: item.id, name: item.name }))
+  }).catch(() => { vesselOptionsError.value = '선박 목록을 불러오지 못했습니다. 새로고침해 주세요.' })
   void adminRequest('get', '/access-audits', { params: { page: 0, size: 5 } })
-    .then(result => { logs.value = (result.content ?? []).map(row => ({
+    .then(result => { if (active.value.id === 'dashboard') logs.value = (result.content ?? []).map(row => ({
       ...row, id: String(row.id), account: String(row.targetMemberId), date: auditTime(row.createdAt),
-      actor: `관리자 #${row.actorId}`, type: auditAction(row.action), detail: auditDetail(row),
+      actor: `관리자 #${row.actorId}`, target: `회원 #${row.targetMemberId}`, type: auditAction(row.action), detail: auditDetail(row),
     })) })
-    .catch(() => { logs.value = [] })
+    .catch(() => { if (active.value.id === 'dashboard') logs.value = [] })
 })
 
 function destination(section, value, search) {
@@ -227,8 +285,8 @@ function destination(section, value, search) {
 }
 
 function tone(status) {
-  if (['정상', '운항 완료', '결제 완료', '환불 완료'].includes(status)) return 'green'
-  if (['처리 대기', '지연', '미배정'].includes(status)) return 'amber'
+  if (['정상', '운항 완료', 'COMPLETED', '결제 완료', '환불 완료'].includes(status)) return 'green'
+  if (['처리 대기', '지연', 'DELAYED', '미배정'].includes(status)) return 'amber'
   return 'blue'
 }
 
@@ -326,8 +384,26 @@ function exportCsv() {
     <AdminSectionView v-else-if="active.id === 'reservations'" section="reservations" />
 
     <template v-else-if="page">
-      <div class="admin-panel admin-filters">
-        <UiSearchBar v-model="keyword" class="admin-search" :placeholder="isAccounts ? '관리자명 또는 계정' : '목록에서 검색'"
+      <form v-if="active.id === 'voyages'" class="admin-panel voyage-search-panel" @submit.prevent="applyVoyageSearch">
+        <div class="super-search-heading"><VIcon icon="mdi-magnify" size="20" /><h2>운항 검색</h2></div>
+        <p class="super-search-description">운항일, 선박, 상태 또는 항차·항구 이름으로 조회하세요.</p>
+        <div class="voyage-search-grid">
+          <label>운항 시작일<input v-model="voyageDraft.dateFrom" type="date" /></label>
+          <label>운항 종료일<input v-model="voyageDraft.dateTo" type="date" :min="voyageDraft.dateFrom || undefined" /></label>
+          <label>선박<select v-model="voyageDraft.vesselId"><option value="">전체 선박</option>
+            <option v-for="ship in vesselOptions" :key="ship.id" :value="String(ship.id)">{{ ship.name }}</option></select></label>
+          <label>운항 상태<select v-model="voyageDraft.status"><option value="">전체 상태</option>
+            <option v-for="(label, value) in voyageStatusLabels" :key="value" :value="value">{{ label }}</option></select></label>
+          <label class="voyage-keyword">검색어<input v-model="voyageDraft.keyword" type="search" maxlength="100" placeholder="항차 번호, 선박명, 항구명" /></label>
+          <div class="voyage-search-actions"><button class="admin-outline" type="button" @click="resetVoyageSearch">초기화</button>
+            <button class="admin-action" type="submit">검색하기</button></div>
+        </div>
+        <p v-if="voyageFilterError || vesselOptionsError" class="super-search-error" role="alert">{{ voyageFilterError || vesselOptionsError }}</p>
+      </form>
+      <section v-else class="admin-panel admin-query-panel">
+        <div class="admin-query-heading"><VIcon icon="mdi-magnify" size="20" /><h2>{{ active.label }} 검색</h2></div>
+        <div class="admin-filters">
+        <UiSearchBar v-model="keyword" class="admin-search" button-label="검색하기" :placeholder="isAccounts ? '관리자명 또는 계정' : active.id === 'audit' ? '관리자 ID, 대상 회원 ID 또는 작업 유형' : '목록에서 검색'"
           @search="appliedKeyword = keyword" />
         <label>
           {{ page.filter }}
@@ -335,7 +411,8 @@ function exportCsv() {
             :options="[{ label: '전체', value: '' }, ...options.map(value => ({ label: value, value }))]" />
         </label>
         <button v-if="isAccounts" class="admin-action" type="button" @click="pending('관리자 등록')">관리자 등록</button>
-      </div>
+        </div>
+      </section>
 
       <p v-if="loadError || (isPayments && reservations.refundError)" class="admin-panel" role="alert">{{ loadError || reservations.refundError }}</p>
       <p v-if="feedback" class="admin-panel admin-feedback" role="status">{{ feedback }}</p>
@@ -344,22 +421,23 @@ function exportCsv() {
         <section class="admin-panel">
           <div class="admin-panel-heading">
           <h2>{{ page.title }} <small>{{ listTotal.toLocaleString('ko-KR') }}건</small></h2>
-            <button class="admin-outline" :disabled="!rows.length" @click="exportCsv">CSV 다운로드</button>
+            <button class="admin-outline" :disabled="!rows.length" @click="exportCsv">{{ active.id === 'voyages' ? '현재 페이지 CSV' : 'CSV 다운로드' }}</button>
           </div>
-          <div class="admin-table-scroll">
+          <div class="admin-table-scroll" :class="{ 'super-audit-table': active.id === 'audit', 'super-voyage-table': active.id === 'voyages' }">
             <table>
               <thead><tr><th v-for="[key, label] in page.columns" :key="key" :data-column="key" scope="col">{{ label }}</th></tr></thead>
               <tbody>
                 <tr v-for="row in rows" :key="row.id" :class="{ 'admin-selected': hasDetail && selected?.id === row.id }">
-                  <td v-for="[key] in page.columns" :key="key">
+                  <td v-for="[key] in page.columns" :key="key" :data-column="key">
                     <button v-if="hasDetail && key === 'id'" class="admin-row-button" type="button" :aria-pressed="selected?.id === row.id" @click="selectedId = row.id">
                       {{ row[key] }}
                     </button>
-                    <span v-else-if="['status', 'payment', 'refund', 'role'].includes(key)" class="admin-pill" :class="tone(row[key])">{{ row[key] }}</span>
+                    <time v-else-if="active.id === 'audit' && key === 'date'" :datetime="row.createdAt">{{ row[key] }}</time>
+                    <span v-else-if="['status', 'payment', 'refund', 'role'].includes(key)" class="admin-pill" :class="tone(row[key])">{{ active.id === 'voyages' ? voyageStatusLabels[row[key]] ?? row[key] : row[key] }}</span>
                     <template v-else>{{ row[key] }}</template>
                   </td>
                 </tr>
-                <tr v-if="!rows.length"><td :colspan="page.columns.length">조건에 맞는 예시 내역이 없어요.</td></tr>
+                <tr v-if="!rows.length"><td :colspan="page.columns.length">{{ listLoading ? '운항 목록을 불러오는 중입니다.' : '조건에 맞는 내역이 없어요.' }}</td></tr>
               </tbody>
             </table>
           </div>
@@ -387,12 +465,13 @@ function exportCsv() {
             </div>
           </dl>
           <div v-if="isAccounts" class="admin-row-actions super-admin-actions">
-            <button class="admin-outline" type="button" @click="pending('담당 배정')">담당 배정</button>
+            <button v-if="selected.role !== '현장 관리자'" class="admin-outline" type="button" @click="pending('담당 배정')">담당 배정</button>
             <button class="admin-action" type="button" @click="pending('권한 변경')">권한 변경</button>
           </div>
           <button v-else-if="selected.refund === '처리 대기'" class="admin-action" type="button" @click="completeRefund(selected)">
             환불 처리
           </button>
+          <FieldStopAssignmentPanel v-if="isAccounts && selected.role === '현장 관리자'" :key="selected.id" :member-id="selected.id" />
           <template v-if="isAccounts">
             <div class="admin-panel-heading super-admin-actions">
               <h2>변경 이력</h2>

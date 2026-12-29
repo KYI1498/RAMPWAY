@@ -54,13 +54,30 @@ public class ReservationGuidanceService {
     public record Point(BigDecimal x, BigDecimal y) {}
     public record DeckMap(List<Point> boundary, Integer vehicleLengthMm, Integer vehicleWidthMm, boolean longitudinalY) {}
     public record PreviousDeck(long placementPlanId, String deckName, Integer loadingOrder, Position position) {}
+    public record RouteStop(Integer order, String portName) {}
     public record Deck(long reservationVehicleId, Long placementPlanId, String status, String deckName,
                        Integer loadingOrder, Integer unloadingOrder, Position position, Instant updatedAt,
-                       DeckMap map, PreviousDeck previous) {}
+                       DeckMap map, PreviousDeck previous, List<RouteStop> route) {
+        public Deck(long vehicle, Long plan, String status, String deck, Integer loading, Integer unloading,
+                    Position position, Instant updated, DeckMap map, PreviousDeck previous) {
+            this(vehicle, plan, status, deck, loading, unloading, position, updated, map, previous, List.of());
+        }
+    }
     public record CallStatus(long reservationVehicleId, String phase, Instant calledAt, Instant nextAt) {}
 
     public Deck deck(SessionPrincipal actor, long reservationId, long vehicleId) {
-        return deckForBooking(find(actor, reservationId, vehicleId));
+        var booking = find(actor, reservationId, vehicleId);
+        var deck = deckForBooking(booking);
+        // 인증된 예약의 승선지부터 하선지까지의 실제 기항지 순서만 제공한다.
+        var reservation = booking.reservation();
+        var route = stops.findByVoyageId(reservation.getVoyageId()).stream()
+                .filter(s -> s.getStopOrder() >= reservation.getBoardingStopOrder()
+                        && s.getStopOrder() <= reservation.getAlightingStopOrder())
+                .sorted(Comparator.comparingInt(s -> s.getStopOrder()))
+                .map(s -> new RouteStop(s.getStopOrder(), s.getPortIdReference() == null ? null : s.getPortIdReference().getName()))
+                .toList();
+        return new Deck(deck.reservationVehicleId(), deck.placementPlanId(), deck.status(), deck.deckName(),
+                deck.loadingOrder(), deck.unloadingOrder(), deck.position(), deck.updatedAt(), deck.map(), deck.previous(), route);
     }
 
     // 공개 조회에도 동일한 확정 배치 기준을 적용한다.
@@ -99,8 +116,32 @@ public class ReservationGuidanceService {
                 previousDeck(booking.reservation().getVoyageId(), plan.get(), vehicleId));
     }
 
+    public record PublicDeckVehicle(String maskedPlate, Integer loadingOrder, Integer unloadingOrder,
+            Position position, Integer lengthMm, Integer widthMm, boolean selected) {}
     public record PublicDeck(java.time.LocalDate operationDate, String vesselName, String status,
-            String deckName, Integer loadingOrder, Integer unloadingOrder, Position position, DeckMap map) {}
+            String deckName, Integer loadingOrder, Integer unloadingOrder, Position position, DeckMap map,
+            List<PublicDeckVehicle> vehicles, String boardingPortName, String alightingPortName) {}
+
+    static String maskPlate(String plate) {
+        if (plate == null || plate.length() <= 4) return "****";
+        return "*".repeat(plate.length() - 4) + plate.substring(plate.length() - 4);
+    }
+
+    // 공개 지도에는 같은 확정 계획·갑판의 좌표와 마스킹된 번호만 전달한다.
+    private List<PublicDeckVehicle> publicMapVehicles(Deck deck) {
+        if (!"APPROVED".equals(deck.status()) || deck.placementPlanId() == null) return List.of();
+        var selected = placements.findByPlacementPlanIdAndReservationVehicleId(
+                deck.placementPlanId(), deck.reservationVehicleId());
+        if (selected.isEmpty()) return List.of();
+        var deckId = selected.get().getVesselDeckId();
+        return placements.findByPlacementPlanId(deck.placementPlanId()).stream()
+                .filter(p -> deckId.equals(p.getVesselDeckId()) && p.getXMm() != null && p.getYMm() != null)
+                .filter(p -> p.getReservationVehicleIdReference() != null)
+                .map(p -> new PublicDeckVehicle(maskPlate(p.getReservationVehicleIdReference().getPlateNumber()),
+                        p.getLoadingOrder(), p.getUnloadingOrder(), new Position(p.getXMm(), p.getYMm(), p.getRotationDeg()),
+                        p.getLengthMm(), p.getWidthMm(), p.getReservationVehicleId().equals(deck.reservationVehicleId())))
+                .toList();
+    }
 
     // 번호판 완전 일치 결과에서 고객 및 예약 식별자는 반환하지 않는다.
     public List<PublicDeck> publicDeck(String plate) {
@@ -116,10 +157,14 @@ public class ReservationGuidanceService {
                     var reservation = v.getReservationIdReference();
                     var voyage = reservation.getVoyageIdReference();
                     var deck = deckForBooking(new BookingVehicle(reservation, v));
+                    String boardingPort = stops.findById(reservation.getBoardingStopId())
+                            .map(s -> s.getPortIdReference() == null ? null : s.getPortIdReference().getName()).orElse(null);
+                    String alightingPort = stops.findById(reservation.getAlightingStopId())
+                            .map(s -> s.getPortIdReference() == null ? null : s.getPortIdReference().getName()).orElse(null);
                     return new PublicDeck(voyage.getOperationDate(),
                             voyage.getVesselIdReference() == null ? null : voyage.getVesselIdReference().getName(),
                             deck.status(), deck.deckName(), deck.loadingOrder(), deck.unloadingOrder(),
-                            deck.position(), deck.map());
+                            deck.position(), deck.map(), publicMapVehicles(deck), boardingPort, alightingPort);
                 }).toList();
     }
 
@@ -140,7 +185,7 @@ public class ReservationGuidanceService {
                 .findFirst().orElse(null);
     }
 
-    private DeckMap map(com.project.rampway.vessels.entity.VesselDeck deck, Integer length, Integer width) {
+    DeckMap map(com.project.rampway.vessels.entity.VesselDeck deck, Integer length, Integer width) {
         var layout = deck.getLayoutData();
         if (layout == null || !layout.path("boundary").isArray()) return null;
         var points = new ArrayList<Point>();

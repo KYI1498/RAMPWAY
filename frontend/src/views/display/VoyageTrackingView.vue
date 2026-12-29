@@ -82,6 +82,9 @@ const boardDate = computed(() => {
           v-if="callStop?.id"
           :to="{ name: 'display-boarding', params: { stopId: callStop.id } }"
         >{{ t('portDisplay.calls') }}</RouterLink>
+        <RouterLink
+          :to="{ name: 'booking-lookup', query: { guide: 'deck', voyageId: String(voyageId) } }"
+        >{{ t('personalBoarding.deckTitle') }}</RouterLink>
       </nav>
 
       <section class="tracking-summary">

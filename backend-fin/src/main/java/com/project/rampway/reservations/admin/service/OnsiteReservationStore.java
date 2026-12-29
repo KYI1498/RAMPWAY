@@ -27,6 +27,8 @@ import java.util.*;
 // 현장 예약·승객·차량을 저장하고 기존 예약과 요청 원본을 대조해 중복 접수를 구분한다.
 @Service
 public class OnsiteReservationStore {
+    @org.springframework.beans.factory.annotation.Value("${rampway.demo.vehicle-weight-enabled:false}")
+    private boolean demoVehicleWeightEnabled;
     private final ReservationRepository reservations;
     private final PassengerRepository passengers;
     private final ReservationVehicleRepository vehicles;
@@ -253,6 +255,7 @@ public class OnsiteReservationStore {
             v.setVoyageId(input.voyageId());
             v.setBookerType("GUEST");
             v.setSpecSource("API");
+            com.project.rampway.reservations.service.DemoVehicleWeight.apply(demoVehicleWeightEnabled, v);
             vehicles.saveAndFlush(v);
         }
         return new Reservation(r.getId(), number, priced.quote().totalAmount(), r.getStatus());

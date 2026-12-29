@@ -10,7 +10,7 @@ public final class BoardingCallDto {
                        BoardingCallPhase phase, Instant nextAt) {}
     public record State(Call current) {}
     public record RampChanged(long stop, long actor, boolean open) {}
-    public record Alert(long stopId, Call current) {}
+    public record Alert(long stopId, Call current, java.time.LocalDate operationDate) {}
     public record Decision(Call call, long planId, long operator) {}
     public record Result(String status, Long placementJobId) {}
     public record Update(long stopId, long vehicleId, String plateNumber, String status,

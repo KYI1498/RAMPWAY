@@ -7,19 +7,42 @@ export function isOperationalRampOpen(progress, selectedStopId) {
     && !['SAILING', 'COMPLETED', 'CANCELLED'].includes(progress.status)
 }
 
-// Never start playback before the server confirms the operation.
-export async function runConfirmedVehicleOperation({ request, held, onConfirmed, onPlaybackError, refresh }) {
-  try { await request() }
-  catch (error) { held?.cancel(); throw error }
-  onConfirmed()
+// 하선은 서버의 최신 경로 검증 결과를 받은 뒤 그 경로만 재생한다.
+export async function runConfirmedVehicleOperation({ request, held, onConfirmed, onPlaybackError, refresh, requestFirst = false }) {
+  if (requestFirst) {
+    try {
+      const result = await request()
+      onConfirmed(result)
+      try {
+        if (typeof held?.complete === 'function' && await held.complete(result) === false)
+          throw new Error('PLAYBACK_UNAVAILABLE')
+      } catch (error) {
+        held?.cancel?.()
+        onPlaybackError(error)
+      }
+      return result
+    } catch (error) {
+      held?.cancel?.()
+      throw error
+    } finally {
+      await refresh()
+    }
+  }
   try {
     const played = typeof held?.complete === 'function' ? await held.complete() : false
-    if (played === false) onPlaybackError(new Error('PLAYBACK_UNAVAILABLE'))
+    if (played === false) throw new Error('PLAYBACK_UNAVAILABLE')
   } catch (error) {
-    held?.cancel()
+    held?.cancel?.()
     onPlaybackError(error)
+    throw error
+  }
+  try {
+    await request()
+    onConfirmed()
+  } catch (error) {
+    held?.cancel?.()
+    throw error
   } finally {
-    // Server operation already succeeded. Refresh authoritative state even when animation fails.
     await refresh()
   }
 }

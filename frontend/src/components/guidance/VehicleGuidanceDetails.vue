@@ -3,7 +3,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getVehicleCallStatus, getVehicleDeckPosition } from '../../services/reservations'
-import CustomerDeckMap from './CustomerDeckMap.vue'
+import VehiclePlacementSummary from './VehiclePlacementSummary.vue'
 
 const props = defineProps({
   token: { type: String, default: '' },
@@ -73,15 +73,7 @@ function label(value) {
   <div class="vehicle-guidance" aria-live="polite">
     <p v-if="unavailable">{{ t('personalBoarding.error') }}</p>
     <template v-else>
-      <p v-if="plateNumber">차량번호 · {{ plateNumber }}</p>
-      <p v-if="deck?.route?.length">운항 구간 · {{ deck.route.map(stop => stop.portName ?? '—').join(' → ') }}</p>
-      <p v-if="deck">
-        {{ t('personalBoarding.deck') }} · {{ label(deck.status) }}
-        <template v-if="deck.deckName"> · {{ deck.deckName }}</template>
-        <template v-if="deck.loadingOrder != null"> · {{ t('personalBoarding.loadingOrder') }} {{ deck.loadingOrder }}</template>
-      </p>
-      <p v-if="deck?.status === 'APPROVED' && deck.deckName">배정 갑판 · {{ deck.deckName }} · 차선 정보는 현장 안내를 확인해 주세요.</p>
-      <CustomerDeckMap v-if="deck?.position" :deck="deck" />
+      <VehiclePlacementSummary :deck="deck" :plate-number="plateNumber" />
       <p v-if="change" role="status">
         {{ t('personalBoarding.placementChanged') }}<br>
         {{ t('personalBoarding.before') }} · {{ change.before.deckName }} ({{ change.before.x }}, {{ change.before.y }}) · {{ change.before.loadingOrder }}<br>
@@ -89,7 +81,7 @@ function label(value) {
       </p>
       <p v-if="call">{{ t('personalBoarding.callStatus') }} · {{ label(call.phase) }}</p>
       <p v-if="plateNumber && ['CALLED', 'REMINDER_1', 'REMINDER_2', 'REMINDER_3'].includes(call?.phase)" role="status">
-        {{ plateNumber }} 님, 입장해 주세요.
+        {{ plateNumber }}, 입장해 주세요.
       </p>
     </template>
   </div>

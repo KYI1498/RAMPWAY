@@ -5,8 +5,41 @@
 .field-boarding-filters label { min-width: 150px; }
 .field-boarding-table-scroll { max-height: none; overflow-x: auto; overflow-y: hidden; }
 .field-boarding-count { color: var(--text-secondary, #53657c); }
+.field-vehicle-model { display: block; margin-top: 3px; color: var(--text-secondary, #53657c); }
 .field-boarding-message { padding: 10px 12px; border-radius: 8px; background: #e8f5ee; color: #17623d; }
 .field-boarding-message.is-error { background: #fff0ef; color: #a52a20; }
 .field-boarding-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .field-boarding-actions :is(.admin-action, .admin-outline) { min-height: 40px; padding: 6px 10px; }
+.field-boarding-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.field-decision-target td {
+  background: #eaf2ff;
+  box-shadow: inset 0 2px #2563eb, inset 0 -2px #2563eb;
+}
+.field-decision-target td:first-child { border-left: 3px solid #2563eb; }
+.field-decision-target td:last-child { border-right: 3px solid #2563eb; }
+.field-decision-badge {
+  display: block;
+  width: fit-content;
+  margin: 6px auto 0;
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: #dbeafe;
+  color: #1746a2;
+  font-size: 12px;
+}
+.field-call-alerts { display: grid; gap: 10px; }
+.field-call-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 2px solid #2563eb;
+  border-radius: 10px;
+  background: #eaf2ff;
+  color: #173b75;
+}
+.field-call-alert strong { font-size: 16px; }
+.field-call-alert p { font-size: 14px; }
 @media (max-width: 760px) { .field-boarding-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }

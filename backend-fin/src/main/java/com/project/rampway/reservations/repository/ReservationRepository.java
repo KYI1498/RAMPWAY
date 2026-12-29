@@ -16,6 +16,14 @@ import java.util.Optional;
 
 // reservations 영속 데이터에 접근한다.
 public interface ReservationRepository extends JpaRepository<Reservation, Long>, JpaSpecificationExecutor<Reservation> {
+    // 목록에 표시할 유효 예약 건수를 현재 항차 페이지에 대해 집계한다.
+    @Query("""
+            select r.voyageId, count(r) from Reservation r
+            where r.voyageId in :voyageIds and r.status in ('CONFIRMED', 'PARTIALLY_CANCELLED')
+            group by r.voyageId
+            """)
+    List<Object[]> countConfirmedByVoyageIds(@Param("voyageIds") java.util.Collection<Long> voyageIds);
+
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query(value = "set constraints all deferred", nativeQuery = true)
     void deferRouteConstraints();

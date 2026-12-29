@@ -58,6 +58,9 @@ spring:
       mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:true}
       mail.smtp.starttls.required: ${MAIL_SMTP_STARTTLS:true}
 rampway:
+  demo:
+    # 로컬 시연용 합성 계근값. 운영에서는 비활성화한다.
+    vehicle-weight-enabled: ${RAMPWAY_DEMO_VEHICLE_WEIGHT_ENABLED:false}
   booking:
     vehicle-lookup:
       approved-vehicles:
@@ -92,6 +95,8 @@ rampway:
       # 기타 적재 예산은 기존 운영 가정값이며 실제 운항 시 승인된 값으로 조정한다.
       other-load-kg: ${RAMPWAY_OTHER_LOAD_KG:2000}
   placement:
+    # 로컬 시연에서는 모든 항차의 램프를 가상 제원으로 검증할 수 있다.
+    demo-ramp-enabled: ${RAMPWAY_DEMO_RAMP_ENABLED:false}
     queue-enabled: ${RAMPWAY_PLACEMENT_QUEUE_ENABLED:true}
     engine-mode: ${RAMPWAY_PLACEMENT_ENGINE_MODE:v74}
     engine-url: ${RAMPWAY_PLACEMENT_ENGINE_URL:}

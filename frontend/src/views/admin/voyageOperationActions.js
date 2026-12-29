@@ -23,10 +23,17 @@ export function vehicleActions(progress, selectedStopId, stops, vehicles, plan) 
   if (!stop) return []
   const approved = plan?.status === 'APPROVED' && String(plan.voyageStopId) === String(current.id)
   const placed = new Set((plan?.placements ?? []).map(row => String(row.reservationVehicleId)))
+  const unloadOrders = vehicles
+    .filter(v => v.status === 'LOADED' && Number(v.alightingStopOrder) === Number(stop.stopOrder))
+    .map(v => v.liveUnloadingOrder)
+    .filter(order => Number.isInteger(order) && order > 0)
+  const nextUnloadOrder = unloadOrders.length ? Math.min(...unloadOrders) : null
   return vehicles.flatMap(vehicle => {
     if (vehicle.status === 'LOADED' && Number(vehicle.alightingStopOrder) === Number(stop.stopOrder)
       && ['ARRIVED', 'BOARDING'].includes(current.status))
-      return [{ id: vehicle.id, action: 'unload', enabled: current.alightingAllowed !== false }]
+      return [{ id: vehicle.id, action: 'unload', unloadingOrder: vehicle.liveUnloadingOrder ?? null,
+        enabled: current.alightingAllowed !== false && nextUnloadOrder != null
+          && vehicle.liveUnloadingOrder === nextUnloadOrder }]
     if (vehicle.status === 'CHECKED_IN' && Number(vehicle.boardingStopOrder) === Number(stop.stopOrder)
       && current.status === 'BOARDING' && current.boardingAllowed)
       return [{ id: vehicle.id, action: 'load', enabled: approved && placed.has(String(vehicle.id))

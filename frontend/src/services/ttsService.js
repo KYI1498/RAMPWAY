@@ -12,7 +12,7 @@ export function spokenVehiclePlate(plate) {
 }
 
 export function boardingAnnouncementText(plate, reminder = false) {
-  return `차량번호 ${spokenVehiclePlate(plate)}님, ${reminder ? '다시 안내드립니다. ' : ''}지금 승선해 주세요.`
+  return `차량번호 ${spokenVehiclePlate(plate)}, ${reminder ? '다시 안내드립니다. ' : ''}지금 승선해 주세요.`
 }
 
 export function boardingNoticeText(name) {
@@ -58,11 +58,21 @@ export class TtsService {
     this.queue.push(text)
     void this.drain()
   }
-  enqueuePlate(plate, reminder = false, entry = false) {
+  enqueuePlate(plate, reminder = false, entry = false, callKey = null) {
     if (this.muted || !plate) return
     const text = boardingAnnouncementText(plate, reminder)
-    this.queue.push({ plate, reminder, entry, text })
+    this.queue.push({ plate, reminder, entry, text, callKey })
     void this.drain()
+  }
+
+  // 완료되거나 교체된 호출의 대기 음성과 재생 중 음성을 취소한다.
+  cancelCall(callKey) {
+    if (!callKey) return
+    this.queue = this.queue.filter(item => item?.callKey !== callKey)
+    if (this.activeCallKey !== callKey) return
+    const remaining = this.queue
+    this.stop()
+    this.queue = remaining
   }
   enqueueNotice(vesselName) {
     if (this.muted || !vesselName) return
@@ -152,6 +162,7 @@ export class TtsService {
     try {
       while (this.queue.length && !this.muted && generation === this.generation) {
         const item = this.queue.shift()
+        this.activeCallKey = item?.callKey ?? null
         const text = typeof item === 'string' ? item : item.text
         let played = false
         if (typeof item === 'object' && ttsApiBase() && (import.meta.env ?? {}).VITE_TTS_BROWSER_ONLY !== 'true') {
@@ -175,6 +186,7 @@ export class TtsService {
         }
       }
     } finally {
+      this.activeCallKey = null
       this.running = false
       if (this.queue.length && !this.muted) void this.drain()
     }

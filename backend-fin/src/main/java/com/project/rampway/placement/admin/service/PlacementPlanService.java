@@ -142,6 +142,67 @@ public class PlacementPlanService {
         return result;
     }
 
+    public record UnloadSource(VehiclePlacement position, JsonNode validation, JsonNode event) {}
+
+    public Optional<UnloadSource> approvedUnloadSource(long voyage, List<Long> visitedStops,
+            long stop, long vehicle, com.fasterxml.jackson.databind.JsonNode actual) {
+        return approvedUnloadSource(voyage, visitedStops, stop, vehicle, actual == null ? null : json.view(actual));
+    }
+
+    // 하선 proof는 선택된 새 배치안이 아니라 실제 좌표를 승인한 계획에 연결한다.
+    public Optional<UnloadSource> approvedUnloadSource(long voyage, List<Long> visitedStops,
+            long stop, long vehicle, JsonNode actual) {
+        if (actual == null) return Optional.empty();
+        return Optional.ofNullable(approvedUnloadSources(voyage, visitedStops, stop,
+                Map.of(vehicle, actual)).get(vehicle));
+    }
+
+    // 한 장면의 차량을 함께 조회해 화면과 하선 검증이 같은 승인 proof를 사용하게 한다.
+    public Map<Long, UnloadSource> approvedUnloadSources(long voyage, List<Long> visitedStops,
+            long stop, Map<Long, JsonNode> actualPositions) {
+        var result = new HashMap<Long, UnloadSource>();
+        if (actualPositions.isEmpty()) return result;
+        var ordered = plans.findByVoyageId(voyage).stream()
+                .filter(p -> p.getApprovedAt() != null && Set.of("APPROVED", "SUPERSEDED").contains(p.getStatus())
+                        && visitedStops.contains(p.getVoyageStopId()))
+                .sorted(Comparator.comparingInt((PlacementPlan p) -> visitedStops.indexOf(p.getVoyageStopId()))
+                        .thenComparing(PlacementPlan::getApprovedAt).thenComparingInt(PlacementPlan::getVersion).reversed())
+                .toList();
+        for (var plan : ordered) {
+            var matching = new HashMap<Long, VehiclePlacement>();
+            for (var p : placements.findByPlacementPlanId(plan.getId())) {
+                long vehicle = p.getReservationVehicleId();
+                var actual = actualPositions.get(vehicle);
+                if (result.containsKey(vehicle) || actual == null || !actual.path("deckId").isIntegralNumber()
+                        || !actual.path("xMm").isNumber() || !actual.path("yMm").isNumber()
+                        || !actual.path("rotationDeg").isIntegralNumber() || actual.path("rotationDeg").asInt() != 0
+                        || p.getVesselDeckId() != actual.path("deckId").asLong()
+                        || p.getXMm() == null || p.getYMm() == null
+                        || p.getXMm().compareTo(actual.path("xMm").decimalValue()) != 0
+                        || p.getYMm().compareTo(actual.path("yMm").decimalValue()) != 0) continue;
+                matching.put(vehicle, p);
+            }
+            if (matching.isEmpty()) continue;
+            var validation = findDetailRow(plan.getId()).path("validationResult");
+            var proof = validation.path("routeProof");
+            if (!validation.path("valid").asBoolean(false) || proof.path("planId").asLong(-1) != plan.getId()
+                    || proof.path("planRevision").asInt(-1) != plan.getRevision()) continue;
+            for (var event : proof.path("events")) {
+                long vehicle = event.path("reservationVehicleId").asLong(-1);
+                var position = matching.get(vehicle);
+                if (position != null && event.path("stopId").asLong(-1) == stop
+                        && "UNLOAD".equals(event.path("action").asString())
+                        && event.path("verified").asBoolean(false)
+                        && event.path("xMm").isNumber() && event.path("yMm").isNumber()
+                        && event.path("xMm").decimalValue().compareTo(position.getXMm()) == 0
+                        && event.path("yMm").decimalValue().compareTo(position.getYMm()) == 0
+                        && event.path("rotationDeg").asInt(-1) == 0)
+                    result.putIfAbsent(vehicle, new UnloadSource(position, validation, event));
+            }
+        }
+        return result;
+    }
+
     public void updateInputSnapshot(long id, JsonNode snapshot) {
         var plan = require(id);
         if (!"DRAFT".equals(plan.getStatus())) throw new IllegalStateException("Only draft snapshots may be updated.");

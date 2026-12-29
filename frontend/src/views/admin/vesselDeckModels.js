@@ -1510,12 +1510,12 @@ function createRealScaleFerry(
   // 선미 끝의 갑판 경계를 표시해 3D 화면에서 열린 단면처럼 보이지 않게 한다.
   const sternEdge = box(
     ferry,
-    0.08,
-    0.07,
+    0.16,
+    0.14,
     sternHalfWidth * 2,
-    0xef4444,
-    sternX,
-    0.025,
+    0xf97316,
+    sternX - 0.04,
+    0.06,
     0,
   );
   sternEdge.name = 'FERRY_STERN_EDGE';

@@ -125,11 +125,14 @@ public class AdminAssignmentController {
     public ResponseEntity<AdminPage<AccessAuditResponse>> audits(
             @RequestParam(required = false) @Positive Long targetMemberId,
             @RequestParam(required = false) @Size(max = 30) String action,
+            @RequestParam(required = false) @Size(max = 100) String keyword,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok(
                 AdminPage.from(
-                        assignments.audits(targetMemberId, action, PageRequest.of(page, size))));
+                        assignments.audits(targetMemberId, action, keyword, PageRequest.of(page, size,
+                                org.springframework.data.domain.Sort.by(
+                                        org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id")))));
     }
 
     public record VesselRequest(

@@ -63,6 +63,14 @@ class BoardingDecisionListenerTest {
     }
 
     @Test
+    void thirdAnnouncementAllowsFieldConfirmation() {
+        var call = new Call(41, 1, "12가-3456", calledAt, BoardingCallPhase.REMINDER_2, null);
+        when(calls.claimDecision(8, 10, 41)).thenReturn(new Decision(call, 99, 7));
+        assertEquals("BOARDED", decisions.decide(8, 10, 41, false).status());
+        verify(operations).complete(VehicleOperation.LOAD, 8, 41, 10, "field-boarding-10-41");
+    }
+
+    @Test
     void noShowRecordsTheFieldDecisionAndWaitsForApprovalOfARearrangement() {
         var result = new ObjectMapper().createObjectNode();
         result.putObject("job").put("id", 100L);

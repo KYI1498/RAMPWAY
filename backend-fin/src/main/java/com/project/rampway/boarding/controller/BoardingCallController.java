@@ -40,9 +40,10 @@ public class BoardingCallController {
     }
 
     @GetMapping("/boarding-alerts")
-    public ResponseEntity<java.util.List<Alert>> alerts(Principal actor) {
+    public ResponseEntity<java.util.List<Alert>> alerts(
+            @RequestParam(defaultValue = "false") boolean includeActive, Principal actor) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(calls.alerts(Long.parseLong(actor.getName())));
+                .body(calls.alerts(Long.parseLong(actor.getName()), includeActive));
     }
 
     @GetMapping("/voyage-stops/{stop}/boarding-updates")

@@ -38,6 +38,14 @@ public class AdminCustomerCareService {
         return search(actor,resident,status,null,null,null,page,size);
     }
 
+    public AdminPage<JsonNode> residentApplications(long actor,String status,String keyword,int page,int size) {
+        return search(actor,true,status,null,keyword,null,page,size);
+    }
+
+    private static final String RESIDENT_PORT = """
+            (select p.name from ports p where p.id=(m.island_resident_application->>'portId')::bigint)
+            """;
+
     // 문의 검색은 전체 데이터에서 적용하고 페이지를 나눈다.
     public AdminPage<JsonNode> inquiries(long actor,String status,String category,String keyword,Long memberId,int page,int size) {
         return search(actor,false,status,category,keyword,memberId,page,size);
@@ -64,8 +72,14 @@ public class AdminCustomerCareService {
         }
         if(keyword!=null && !keyword.isBlank()) {
             // 부분 문자열을 검색하며 입력값의 LIKE 특수문자는 그대로 취급한다.
-            from+=" and strpos(lower(i.payload->>'title'),lower(?))>0";
-            args.add(keyword.strip());
+            if(resident) {
+                from+=" and (strpos(lower(m.name),lower(?))>0 or strpos(lower(m.login_id),lower(?))>0"
+                        +" or strpos(lower(coalesce("+RESIDENT_PORT+",'')),lower(?))>0)";
+                for(int i=0;i<3;i++) args.add(keyword.strip());
+            } else {
+                from+=" and strpos(lower(i.payload->>'title'),lower(?))>0";
+                args.add(keyword.strip());
+            }
         }
         if(memberId!=null) {
             from+=" and m.id=?";
@@ -73,13 +87,14 @@ public class AdminCustomerCareService {
         }
         long count=jdbc.queryForObject("select count(*)"+from,Long.class,args.toArray());
         args.add(size); args.add((long)page*size);
-        var rows=jdbc.query("select cast("+MEMBER+" || "+payload+" as text)"+from+" order by "+payload+"->>'"+(resident ? "submittedAt" : "createdAt")+"' desc,m.id desc"+(resident ? "" : ",i.position desc")+" limit ? offset ?",(rs,n)->json.readTree(rs.getString(1)),args.toArray());
+        String extra=resident ? " || jsonb_build_object('portName',"+RESIDENT_PORT+")" : "";
+        var rows=jdbc.query("select cast("+MEMBER+" || "+payload+extra+" as text)"+from+" order by "+payload+"->>'"+(resident ? "submittedAt" : "createdAt")+"' desc,m.id desc"+(resident ? "" : ",i.position desc")+" limit ? offset ?",(rs,n)->json.readTree(rs.getString(1)),args.toArray());
         return new AdminPage<>(rows,page,size,count,(int)((count+size-1)/size));
     }
     public JsonNode detail(long actor,boolean resident,UUID id) { authorize(actor,false,!resident); return find(resident,id,false); }
     private JsonNode find(boolean resident,UUID id,boolean lock) {
         String payload=resident ? "m.island_resident_application" : "i.payload";
-        String extra=resident ? " || jsonb_build_object('eligibility',m.island_resident_verification,'evidenceAvailable',m.island_resident_evidence is not null)" : "";
+        String extra=resident ? " || jsonb_build_object('eligibility',m.island_resident_verification,'evidenceAvailable',m.island_resident_evidence is not null,'portName',"+RESIDENT_PORT+")" : "";
         var rows=jdbc.query("select cast("+MEMBER+" || "+payload+extra+" as text)"+(resident ? APPLICATIONS : INQUIRIES)+" and "+payload+"->>'"+(resident ? "applicationId" : "id")+"'=?"+(lock ? " for update of m" : ""),(rs,n)->json.readTree(rs.getString(1)),id.toString());
         if(rows.isEmpty()) throw error(HttpStatus.NOT_FOUND,resident ? "RESIDENT_APPLICATION_NOT_FOUND" : "INQUIRY_NOT_FOUND","대상을 찾을 수 없습니다.");
         return rows.getFirst();

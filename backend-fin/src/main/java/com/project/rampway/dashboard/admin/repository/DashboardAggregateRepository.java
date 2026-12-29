@@ -56,18 +56,19 @@ public class DashboardAggregateRepository {
         return result;
     }
 
-    public record FieldRow(long voyageId, long stopId, String portName, String voyageNumber, String status,
-                           Instant departure, Instant actualDeparture, long reserved, long checkedIn,
+    public record FieldRow(long voyageId, long stopId, String portName, String voyageNumber, String vesselName, String status,
+                           Instant departure, Instant voyageDeparture, Instant actualDeparture, long reserved, long checkedIn,
                            long loaded, long unloaded, long verification, long awaiting, long noShow, long boarded) {}
     public record FieldTotals(long stops, long reserved, long verification, long awaiting, long noShow, long boarded) {}
 
     // 담당 기항지와 한국 날짜 범위를 먼저 제한한 후 예약별 상태를 DB에서 집계한다.
     private static final String FIELD_SQL = """
         with scoped as (
-          select s.id, s.voyage_id, p.name port_name, v.voyage_number, s.status,
-                 s.scheduled_departure_at, s.actual_departure_at
+          select s.id, s.voyage_id, p.name port_name, v.voyage_number, ship.name vessel_name, s.status,
+                 s.scheduled_departure_at, v.scheduled_departure_at as voyage_departure_at, s.actual_departure_at
           from voyage_stops s join voyages v on v.id=s.voyage_id join ports p on p.id=s.port_id
-          where s.boarding_allowed and s.scheduled_departure_at >= :start and s.scheduled_departure_at < :end
+          join vessels ship on ship.id=v.vessel_id
+          where s.boarding_allowed and v.operation_date = :day
             and s.status <> 'CANCELLED' and v.status <> 'CANCELLED'
             and exists (select 1 from stop_assignments a where a.member_id=:actor
                         and a.voyage_stop_id=s.id and a.ended_at is null)
@@ -97,9 +98,7 @@ public class DashboardAggregateRepository {
         """;
 
     private Map<String, Object> fieldParams(long actor, LocalDate day) {
-        var zone = ZoneId.of("Asia/Seoul");
-        return Map.of("actor", actor, "start", java.sql.Timestamp.from(day.atStartOfDay(zone).toInstant()),
-                "end", java.sql.Timestamp.from(day.plusDays(1).atStartOfDay(zone).toInstant()));
+        return Map.of("actor", actor, "day", java.sql.Date.valueOf(day));
     }
 
     public List<FieldRow> fieldRows(long actor, LocalDate day, int page, int size) {
@@ -110,7 +109,8 @@ public class DashboardAggregateRepository {
                 "order by s.scheduled_departure_at,s.id limit :limit offset :offset\n), metrics as (");
         return db.query(pageSql + "select * from metrics order by scheduled_departure_at,id",
                 params, (rs, n) -> new FieldRow(rs.getLong("voyage_id"), rs.getLong("id"), rs.getString("port_name"),
-                    rs.getString("voyage_number"), rs.getString("status"), rs.getTimestamp("scheduled_departure_at").toInstant(),
+                    rs.getString("voyage_number"), rs.getString("vessel_name"), rs.getString("status"), rs.getTimestamp("scheduled_departure_at").toInstant(),
+                    rs.getTimestamp("voyage_departure_at") == null ? null : rs.getTimestamp("voyage_departure_at").toInstant(),
                     rs.getTimestamp("actual_departure_at") == null ? null : rs.getTimestamp("actual_departure_at").toInstant(),
                     rs.getLong("reserved"), rs.getLong("checked"), rs.getLong("loaded"), rs.getLong("unloaded"),
                     rs.getLong("verify"), rs.getLong("awaiting"), rs.getLong("no_show"), rs.getLong("boarded")));
@@ -197,13 +197,13 @@ public class DashboardAggregateRepository {
     // 현장 담당자의 배정 중 조회 날짜와 가장 가까운 운항일을 찾는다.
     public Optional<LocalDate> nearestFieldDate(long actor, LocalDate day) {
         return db.query("""
-            select (s.scheduled_departure_at at time zone 'Asia/Seoul')::date as operation_date
+            select v.operation_date
             from stop_assignments a join voyage_stops s on s.id=a.voyage_stop_id
             join voyages v on v.id=s.voyage_id
             where a.member_id=:actor and a.ended_at is null and s.boarding_allowed
               and s.status <> 'CANCELLED' and v.status <> 'CANCELLED'
               and s.scheduled_departure_at is not null
-            order by abs((s.scheduled_departure_at at time zone 'Asia/Seoul')::date - cast(:day as date)), s.scheduled_departure_at desc
+            order by abs(v.operation_date - cast(:day as date)), v.scheduled_departure_at desc
             limit 1
             """, Map.of("actor", actor, "day", java.sql.Date.valueOf(day)),
             (rs, n) -> rs.getObject("operation_date", LocalDate.class)).stream().findFirst();

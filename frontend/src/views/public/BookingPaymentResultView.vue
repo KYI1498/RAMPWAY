@@ -52,6 +52,11 @@ async function complete(payment) {
     }
   }
   saveCheckoutReceipt(context, payment, reservations.value)
+  // PC 토스 오버레이 안에서 승인된 경우 원래 화면이 결과 페이지로 이동하도록 알린다.
+  if (window.top !== window) {
+    window.top.postMessage({ type: 'rampway-checkout-complete', checkoutId }, window.location.origin)
+    return
+  }
   // URL에는 탭의 영수증 요약 ID만 유지하고, 토스 응답 파라미터는 지운다.
   void router.replace({ name: 'booking-payment-result', params: { outcome: 'success' }, query: { checkout: checkoutId } })
 }

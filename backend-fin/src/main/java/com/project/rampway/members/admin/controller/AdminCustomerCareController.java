@@ -47,7 +47,11 @@ public class AdminCustomerCareController {
         return response(service.editAnswer(actor(p),id,body.content()));
     }
     @GetMapping("/resident-applications")
-    public ResponseEntity<AdminPage<JsonNode>> applications(Principal p,@RequestParam(required=false) String status,@RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="10") @Min(1) @Max(100) int size) { return response(service.list(actor(p),true,status,page,size)); }
+    public ResponseEntity<AdminPage<JsonNode>> applications(Principal p,@RequestParam(required=false) String status,
+            @RequestParam(required=false) @Size(max=200) String keyword,
+            @RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="10") @Min(1) @Max(100) int size) {
+        return response(service.residentApplications(actor(p),status,keyword,page,size));
+    }
     @GetMapping("/resident-applications/{id}")
     public ResponseEntity<JsonNode> application(Principal p,@PathVariable UUID id) { return response(service.detail(actor(p),true,id)); }
     // 증빙은 브라우저와 프록시에 저장되지 않도록 응답한다.

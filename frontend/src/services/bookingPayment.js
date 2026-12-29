@@ -1,5 +1,5 @@
 // 1. 서버 요청 및 응답 · bookingPayment
-// 흐름: 서버 결제 주문 생성 → 같은 탭의 토스 테스트/실결제 인증 → 성공 복귀 → 서버 승인.
+// 흐름: 서버 주문 생성 → PC 결제 오버레이 또는 모바일 이동 → 서버 승인.
 // 회원 세션 갱신은 refreshCheckoutToken에서 처리하며 비회원 MANAGE 토큰과 혼용하지 않는다.
 // 토스 인증 성공과 결제 승인은 다르다. 최종 PAID 판단·금액 검증은 기존 백엔드가 담당한다.
 import { http } from './http'
@@ -152,9 +152,9 @@ export async function openTossCheckout(context, returnUrl) {
   if ((context.reservationExpiresAt || context.purpose !== 'ADDITIONAL')
       && !(Date.parse(context.reservationExpiresAt) > Date.now())) throw new CheckoutError('paymentExpired')
   const TossPayments = await loadTossPayments()
-  // PC도 현재 탭으로 복귀시켜 iframe과 부모 창 사이의 메시지 전달 단계를 없앤다.
-  // 성공 URL의 결과 화면이 인증을 정리한 뒤 기존 백엔드 승인 API를 호출한다.
-  const windowTarget = 'self'
+  // PC는 토스 결제 오버레이를 사용한다. 모바일과 이미 열린 프레임에서는 현재 화면으로 이동한다.
+  const windowTarget = window.top === window && window.matchMedia('(min-width: 768px)').matches ? 'iframe' : 'self'
+  if (windowTarget === 'iframe') listenForCheckoutResult(context.id, returnUrl)
   if (/^(test|live)_gck_/.test(clientKey)) {
     const widgets = TossPayments(clientKey).widgets({ customerKey: context.id })
     await widgets.setAmount({ currency: 'KRW', value: context.amount })
@@ -171,6 +171,19 @@ export async function openTossCheckout(context, returnUrl) {
     failUrl: returnUrl('fail', context.id),
     windowTarget,
   })
+}
+
+let checkoutListener
+function listenForCheckoutResult(id, returnUrl) {
+  if (checkoutListener) window.removeEventListener('message', checkoutListener)
+  checkoutListener = event => {
+    if (event.origin !== window.location.origin || event.data?.type !== 'rampway-checkout-complete'
+        || event.data.checkoutId !== id || !readCheckout(id)?.receipt) return
+    window.removeEventListener('message', checkoutListener)
+    checkoutListener = null
+    window.location.assign(returnUrl('success', id))
+  }
+  window.addEventListener('message', checkoutListener)
 }
 
 // 위젯 키는 결제 수단과 약관을 렌더링한 뒤 사용자가 결제를 요청합니다.

@@ -25,8 +25,8 @@ const date = computed(() => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(route.query.date ?? ''))) return route.query.date
   return now.value.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
 })
-const { voiceEnabled, voiceError, voiceState, updateCall, replaceNotices, toggleVoice } =
-  useBoardingVoice(() => [route.params.vesselId, date.value])
+const { voiceEnabled, voiceError, voiceState, updateCall, replaceNotices, replacePlacementNotices, replaceOperationNotices, toggleVoice } =
+  useBoardingVoice(() => [route.params.vesselId, date.value], { autoEnabled: true })
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
 const clock = computed(() => format(now.value, true))
 // 바로가기의 기항지는 해당 선박의 당일 항차에 속할 때만 표시한다.
@@ -107,6 +107,20 @@ watch(() => [route.params.vesselId, date.value], ([id, day], _, cleanup) => {
       }))
       if (stopped) return
       replaceNotices(notices)
+      // 선박 전광판에서도 배치 생성·확정·운항 시작 안내를 수신한다.
+      const boardingStops = result.flatMap(row => row.progress.route).filter(stop => stop.boardingAllowed)
+      const events = await Promise.all(boardingStops.map(async stop => {
+        try {
+          const [placement, operations] = await Promise.all([
+            http.get(`/guidance/voyage-stops/${stop.id}/placement-notice`, { signal }),
+            http.get(`/guidance/voyage-stops/${stop.id}/operation-notices`, { signal }),
+          ])
+          return { placement: placement.data, operations: operations.data ?? [] }
+        } catch { return { placement: null, operations: [] } }
+      }))
+      if (stopped) return
+      replacePlacementNotices(events.map(event => event.placement))
+      replaceOperationNotices(events.flatMap(event => event.operations))
       connected.value = true
       error.value = false
       updated.value = new Date()

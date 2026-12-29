@@ -13,6 +13,7 @@ export function useBoardingVoice(context, { autoEnabled = false } = {}) {
   voice.setMuted(!autoEnabled)
   const currentCalls = new Map()
   const spoken = new Map()
+  const callKeys = new Map()
   const spokenNotices = new Set()
   const pendingNotices = new Map()
   const spokenPlacements = new Set()
@@ -24,14 +25,22 @@ export function useBoardingVoice(context, { autoEnabled = false } = {}) {
   // 1. 호출 단계와 시각을 비교해 같은 차량 안내의 중복 재생을 막는다.
   function announceCall(call) {
     if (!voiceEnabled.value || !call?.plateNumber || !phases.has(call.phase)) return
-    const key = [call.plateNumber, call.calledAt, call.phase].join('|')
+    const key = [call.stop, call.plateNumber, call.calledAt, call.phase].join('|')
     if (spoken.get(call.stop) === key) return
     spoken.set(call.stop, key)
-    voice.enqueuePlate(call.plateNumber, call.phase.startsWith('REMINDER'), true)
+    callKeys.set(call.stop, key)
+    voice.enqueuePlate(call.plateNumber, call.phase.startsWith('REMINDER'), true, key)
   }
 
   // 2. 서버에서 받은 현재 호출을 기항지별로 갱신한다.
   function updateCall(call) {
+    const previousKey = callKeys.get(call.stop)
+    const nextKey = [call.stop, call.plateNumber, call.calledAt, call.phase].join('|')
+    if (previousKey && previousKey !== nextKey) {
+      voice.cancelCall(previousKey)
+      callKeys.delete(call.stop)
+      spoken.delete(call.stop)
+    }
     if (!call.plateNumber) {
       currentCalls.delete(call.stop)
       spoken.delete(call.stop)
@@ -102,6 +111,7 @@ export function useBoardingVoice(context, { autoEnabled = false } = {}) {
     pendingOperations.clear()
     currentCalls.clear()
     spoken.clear()
+    callKeys.clear()
     voice.stop()
   }
   watch(context, reset)

@@ -41,14 +41,25 @@ public class AdminDashboardController {
     private final SuperAdminOverview superAdmin;
     private final OperationsDashboardService operations;
     private final VoyageService voyages;
+    private final com.project.rampway.dashboard.admin.service.VesselScheduleService vesselSchedule;
 
     public AdminDashboardController(
             AdminDashboardService dashboards, SuperAdminOverview superAdmin, OperationsDashboardService operations,
-            VoyageService voyages) {
+            VoyageService voyages, com.project.rampway.dashboard.admin.service.VesselScheduleService vesselSchedule) {
         this.dashboards = dashboards;
         this.superAdmin = superAdmin;
         this.operations = operations;
         this.voyages = voyages;
+        this.vesselSchedule = vesselSchedule;
+    }
+
+    @GetMapping("/dashboard/vessel-schedule")
+    public ResponseEntity<?> vesselSchedule(Principal actor,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) @Positive Long portId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return noStore(vesselSchedule.schedule(Long.parseLong(actor.getName()), date, portId, page, size));
     }
 
     @GetMapping("/dashboard/assigned-voyages/{id}")

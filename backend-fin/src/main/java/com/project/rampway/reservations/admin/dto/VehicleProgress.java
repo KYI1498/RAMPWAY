@@ -12,6 +12,8 @@ public record VehicleProgress(
         long alightingStopId,
         String plateNumber,
         String vehicleType,
+        String vehicleModelName,
+        String vehicleTrimName,
         String status,
         String yardState,
         String scaleCode,

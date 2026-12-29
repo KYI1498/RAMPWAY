@@ -106,7 +106,7 @@ public class AdminDashboardService {
         LocalDate day = date == null ? LocalDate.now(KOREA) : date;
         var totals = aggregates.fieldTotals(actor, day);
         var rows = aggregates.fieldRows(actor, day, page, size).stream().map(r -> new FieldStop(
-                r.voyageId(), r.stopId(), r.portName(), r.voyageNumber(), r.status(), time(r.departure()),
+                r.voyageId(), r.stopId(), r.portName(), r.voyageNumber(), r.vesselName(), r.status(), time(r.departure()), time(r.voyageDeparture()),
                 time(r.actualDeparture()), r.reserved(), r.checkedIn(), r.loaded(), r.unloaded(), r.verification(),
                 r.awaiting(), r.noShow(), r.boarded())).toList();
         return new FieldSummary(AdminRole.FIELD_MANAGER, day, KOREA.getId(),
@@ -268,8 +268,10 @@ public class AdminDashboardService {
             long voyageStopId,
             String portName,
             String voyageNumber,
+            String vesselName,
             String stopStatus,
             OffsetDateTime scheduledDepartureAt,
+            OffsetDateTime voyageDepartureAt,
             OffsetDateTime actualDepartureAt,
             long reserved,
             long checkedIn,

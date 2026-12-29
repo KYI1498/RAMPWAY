@@ -1,6 +1,7 @@
 <script setup>
 // 1. 화면 · AdminMembers
 import { computed, onMounted, ref, watch } from 'vue'
+import { VIcon } from 'vuetify/components'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 import MemberHistoryPanel from './MemberHistoryPanel.vue'
@@ -107,8 +108,10 @@ async function changeStatus(member) {
 
 <template>
   <section class="admin-members-page">
-    <div class="admin-panel admin-filters admin-members-filters">
-      <UiSearchBar v-model="keyword" class="admin-search" placeholder="이름, 아이디 또는 이메일" @search="search" />
+    <section class="admin-panel admin-query-panel">
+      <div class="admin-query-heading"><VIcon icon="mdi-magnify" size="20" /><h2>회원 검색</h2></div>
+      <div class="admin-filters admin-members-filters">
+      <UiSearchBar v-model="keyword" class="admin-search" button-label="검색하기" placeholder="이름, 아이디 또는 이메일" @search="search" />
       <label>
         회원 역할
         <select v-model="role">
@@ -122,7 +125,8 @@ async function changeStatus(member) {
         </select>
       </label>
       <button class="admin-outline" type="button" :disabled="loading" @click="loadPage(page)">새로고침</button>
-    </div>
+      </div>
+    </section>
 
     <p v-if="error" class="admin-panel admin-members-message is-error" role="alert">{{ error }}</p>
     <p v-else-if="notice" class="admin-panel admin-members-message" role="status">{{ notice }}</p>
@@ -134,7 +138,7 @@ async function changeStatus(member) {
           <span v-if="loading" class="admin-members-loading" role="status">불러오는 중…</span>
         </div>
         <div class="admin-table-scroll">
-          <table>
+          <table class="member-list-table">
             <thead>
               <tr>
                 <th scope="col">회원</th>
@@ -149,7 +153,7 @@ async function changeStatus(member) {
               <tr v-for="member in rows" :key="member.id" :class="{ 'admin-selected': selected?.id === member.id }">
                 <td><button class="admin-row-button" type="button" @click="selectedId = String(member.id)">{{ member.name }}</button></td>
                 <td>{{ member.loginId }}</td>
-                <td>{{ member.email }}</td>
+                <td><span class="member-email-cell" :title="member.email || '이메일 미등록'">{{ member.email || '—' }}</span></td>
                 <td><span class="admin-pill">{{ roleLabels[member.role] ?? member.role }}</span></td>
                 <td><span class="admin-pill" :class="member.status === 'ACTIVE' ? 'green' : member.status === 'SUSPENDED' ? 'amber' : 'blue'">{{ statusLabels[member.status] ?? member.status }}</span></td>
                 <td>{{ dateLabel(member.createdAt) }}</td>
@@ -169,12 +173,15 @@ async function changeStatus(member) {
         />
       </section>
 
-      <section v-if="selected" class="admin-panel admin-detail">
+      <section v-if="selected" class="admin-panel admin-detail member-detail-panel">
         <h2>회원 상세</h2>
-        <p class="admin-detail-highlight">{{ selected.name }} · 회원 번호 {{ selected.id }}</p>
+        <div class="member-detail-identity">
+          <div><strong>{{ selected.name }}</strong><small>회원 번호 {{ selected.id }}</small></div>
+          <span class="admin-pill" :class="selected.status === 'ACTIVE' ? 'green' : 'blue'">{{ statusLabels[selected.status] ?? selected.status }}</span>
+        </div>
         <dl class="admin-detail-fields">
           <div><dt>아이디</dt><dd>{{ selected.loginId }}</dd></div>
-          <div><dt>이메일</dt><dd>{{ selected.email }}</dd></div>
+          <div><dt>이메일</dt><dd class="member-detail-email">{{ selected.email || '—' }}</dd></div>
           <div><dt>전화번호</dt><dd>{{ selected.phoneNumber || '—' }}</dd></div>
           <div><dt>역할</dt><dd>{{ roleLabels[selected.role] ?? selected.role }}</dd></div>
           <div><dt>상태</dt><dd>{{ statusLabels[selected.status] ?? selected.status }}</dd></div>

@@ -65,25 +65,36 @@ async function submit() {
 
 <template>
   <section class="admin-panel catalog-editor">
-    <h2>노선·운항 일정 등록</h2>
-    <p>항차의 기항지 순서와 시각으로 노선 및 인접 운항 구간을 구성합니다. 시각은 한국 시간입니다.</p>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
+    <header class="catalog-heading">
+      <h2>운항 일정 입력</h2>
+      <p>선박과 항차를 선택하고 기항지별 도착·출항 시각을 입력해 주세요. 모든 시각은 한국 시간입니다.</p>
+    </header>
+    <p v-if="error" class="catalog-error" role="alert">{{ error }}</p>
+    <p v-if="message" class="catalog-success" role="status">{{ message }}</p>
     <form @submit.prevent="submit">
       <fieldset :disabled="busy || !!savedId" class="catalog-fields">
+        <legend>기본 정보</legend>
         <label>선박 <select v-model="form.vesselId" class="rw-select" required><option disabled value="">선택</option>
           <option v-for="v in ships" :key="v.id" :value="v.id">{{ v.name }}</option></select></label>
         <label>항차명 <input v-model.trim="form.voyageNumber" class="rw-select" required maxlength="50"></label>
         <label>운항 날짜 <input v-model="form.operationDate" class="rw-select" type="date" required></label>
       </fieldset>
       <div v-for="(s, i) in stops" :key="i" class="catalog-stop">
-        <strong>{{ i + 1 }}번째 기항지</strong>
+        <div class="stop-heading">
+          <span class="stop-number">{{ i + 1 }}</span>
+          <strong>{{ i === 0 ? '출발 기항지' : i === stops.length - 1 ? '마지막 기항지' : '경유 기항지' }}</strong>
+        </div>
+        <div class="stop-fields">
         <label>항구 <select v-model="s.portId" class="rw-select" required><option disabled value="">선택</option>
           <option v-for="p in ports" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
         <label>도착 <input v-model="s.arrival" type="datetime-local" class="rw-select" :required="i === stops.length - 1"></label>
         <label>출항 <input v-model="s.departure" type="datetime-local" class="rw-select" :required="i === 0"></label>
-        <label><input v-model="s.boardingAllowed" type="checkbox"> 승선 허용</label>
-        <label><input v-model="s.alightingAllowed" type="checkbox"> 하선 허용</label>
+        <div class="stop-options">
+          <label><input v-model="s.boardingAllowed" type="checkbox"> 승선 허용</label>
+          <label><input v-model="s.alightingAllowed" type="checkbox"> 하선 허용</label>
+        </div>
         <button v-if="stops.length > 2 && !savedId" type="button" class="admin-outline" @click="stops.splice(i, 1)">삭제</button>
+        </div>
       </div>
       <div class="catalog-actions">
         <button v-if="!savedId" type="button" class="admin-outline" @click="stops.push(makeStop())">기항지 추가</button>
@@ -95,10 +106,38 @@ async function submit() {
 </template>
 
 <style scoped>
+/* 1. 관리자 공통 색상과 간격을 사용해 입력 영역을 구분한다. */
 .catalog-editor { display: grid; gap: 1rem; }
-.catalog-fields, .catalog-stop, .catalog-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
-.catalog-fields { border: 0; padding: 0; }
-.catalog-stop { border: 1px solid var(--border-color, #d4dfeb); border-radius: .7rem; padding: 1rem; margin: .8rem 0; }
-.catalog-stop strong { flex-basis: 100%; }
-label { display: grid; gap: .3rem; }
+.catalog-heading h2 { margin: 0 0 .4rem; }
+.catalog-heading p { margin: 0; color: rgb(var(--v-theme-on-surface)); opacity: .72; line-height: 1.6; }
+.catalog-editor form { display: grid; gap: 1rem; min-width: 0; }
+.catalog-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.catalog-fields legend { font-weight: 700; margin-bottom: .65rem; }
+.catalog-editor label { display: grid; gap: .4rem; min-width: 0; font-size: .9rem; font-weight: 600; }
+.catalog-editor :is(input:not([type="checkbox"]), select) {
+  width: 100%; min-width: 0; min-height: 44px; padding: .5rem .7rem;
+  border: 1px solid rgb(var(--v-theme-border, 205 216 230)); border-radius: 8px;
+  background: rgb(var(--v-theme-surface)); color: rgb(var(--v-theme-on-surface));
+  font: inherit; font-weight: 400; box-sizing: border-box;
+}
+.catalog-editor :is(input, select):focus-visible { outline: 2px solid #2878ed; outline-offset: 2px; }
+.catalog-stop { border: 1px solid rgb(var(--v-theme-border, 205 216 230)); border-radius: 12px; padding: 1rem; }
+.stop-heading { display: flex; align-items: center; gap: .6rem; margin-bottom: .9rem; }
+.stop-number { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #1465dd; color: white; font-weight: 700; }
+.stop-fields { display: grid; grid-template-columns: minmax(120px, 1fr) repeat(2, minmax(165px, 1.3fr)) auto; gap: .8rem; align-items: end; }
+.stop-options { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; min-height: 44px; }
+.stop-options label { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+.stop-options input { width: 17px; height: 17px; accent-color: #1465dd; }
+.catalog-actions { display: flex; flex-wrap: wrap; gap: .6rem; padding-top: .25rem; }
+.catalog-error, .catalog-success { padding: .7rem; border-radius: 8px; }
+.catalog-error { color: #b42318; background: #fff1f0; }
+.catalog-success { color: #17613d; background: #e7f6ed; }
+/* 2. 좁은 화면에서도 날짜 입력과 허용 옵션이 겹치지 않게 줄을 바꾼다. */
+@media (max-width: 1100px) {
+  .stop-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .catalog-fields, .stop-fields { grid-template-columns: minmax(0, 1fr); }
+  .catalog-actions > button { flex: 1; }
+}
 </style>

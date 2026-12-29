@@ -48,7 +48,7 @@ const { data, failed, entryPhase } = usePublicVehicleGuidance(
     <p v-if="failed">{{ t('guidance.unavailable') }}</p>
     <template v-else-if="data && kind === 'alighting'">
       <ol v-if="data.length">
-        <li v-for="(item, index) in data" :key="index">{{ item.unloadingOrder }} · {{ item.plateNumber }} 님, 하선해 주세요.</li>
+        <li v-for="(item, index) in data" :key="index">{{ item.unloadingOrder }} · {{ item.plateNumber }}, 하선해 주세요.</li>
       </ol>
       <p v-else>{{ t('guidance.empty') }}</p>
     </template>

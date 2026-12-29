@@ -29,12 +29,14 @@ public class RampOperationController {
     private final ApplicationEventPublisher events;
     private final com.project.rampway.placement.admin.service.PlacementService placementService;
     private final com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard;
+    private final boolean demoRampEnabled;
 
     public RampOperationController(VoyageStopRepository stops, PlacementPlanRepository plans,
                                    AdminScopeService scope, ReservationRepository reservations,
                                    ReservationVehicleRepository vehicles, ApplicationEventPublisher events,
                                    com.project.rampway.voyages.service.OperationalVoyageGuard modeGuard,
-                                   com.project.rampway.placement.admin.service.PlacementService placementService) {
+                                   com.project.rampway.placement.admin.service.PlacementService placementService,
+                                   @org.springframework.beans.factory.annotation.Value("${rampway.placement.demo-ramp-enabled:false}") boolean demoRampEnabled) {
         this.stops = stops;
         this.plans = plans;
         this.scope = scope;
@@ -43,6 +45,7 @@ public class RampOperationController {
         this.events = events;
         this.modeGuard = modeGuard;
         this.placementService = placementService;
+        this.demoRampEnabled = demoRampEnabled;
     }
 
     @PostMapping("/{action}")
@@ -57,7 +60,7 @@ public class RampOperationController {
         var target = stops.findByIdForUpdate(stop).orElseThrow();
         // DB에 명시된 시연 항차만 가상 램프 진행을 허용한다.
         var voyage = target.getVoyageIdReference();
-        boolean demo = voyage != null && isDemoVoyage(voyage.getStatusReason(), voyage.getVoyageNumber());
+        boolean demo = demoRampEnabled || (voyage != null && isDemoVoyage(voyage.getStatusReason(), voyage.getVoyageNumber()));
         if (target.getRampClosedAt() != null) {
             if (action.equals("close")) return Map.of("rampState", "CLOSED", "rampFinalized", true);
             // 출항 전 실제 체류 중인 기항지만 폐쇄를 취소할 수 있다.

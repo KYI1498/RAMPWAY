@@ -13,7 +13,7 @@ RATE_PLATE = '-10%'   # 번호판(숫자) 읽기 속도 (더 느리게: '-45%', 
 KOREAN_DIGITS = '영일이삼사오육칠팔구'
 PLATE_TAIL_SILENCE_RATIO = 0.5  # 번호판 끝 무음 유지 비율 (0.5 = 기존 텀의 절반)
 MP3_FRAME_SIZE = 144  # Edge TTS 24kHz 48kbps CBR mono = 144 bytes / 24ms
-# 고정 안내 문구("차량번호 ", "님, 지금 승선해 주세요.")를 메모리에 캐싱해 응답 지연 단축
+# 고정 안내 문구("차량번호 ", ", 지금 승선해 주세요.")를 메모리에 캐싱해 응답 지연 단축
 _FIXED_CACHE: dict[tuple[str, str], bytes] = {}
 
 
@@ -96,7 +96,7 @@ async def announce(body: Announcement):
     if not re.fullmatch(r'[0-9가-힣A-Za-z]+', plate):
         raise HTTPException(400, '차량 번호 형식을 확인해 주세요.')
     prefix = '차량번호 '
-    suffix = '님, '
+    suffix = ''
     if body.reminder:
         suffix += '다시 안내드립니다. '
     suffix += '지금 승선해 주세요.'
@@ -124,6 +124,49 @@ async def boarding_notice(body: BoardingNotice):
                '카페리를 하시는 분들은 승선 순서를 확인해 주세요.')
     try:
         audio = await _fetch_segment(message, '-15%')
+    except Exception as exc:
+        raise HTTPException(503, 'Edge TTS 음성 생성에 실패했습니다.') from exc
+    return Response(audio, media_type='audio/mpeg', headers={'Cache-Control': 'no-store'})
+
+
+class PlacementNotice(BaseModel):
+    vessel_name: str = Field(min_length=1, max_length=100)
+    departure_within_thirty_minutes: bool = False
+
+
+@router.post('/placement-notice')
+async def placement_notice(body: PlacementNotice):
+    # 출항까지 30분 이내인 경우에만 시간 안내를 포함한다.
+    name = ' '.join(body.vessel_name.split())
+    if not name:
+        raise HTTPException(400, '선박명을 확인해 주세요.')
+    message = (f'{name} 출항까지 30분 이내입니다. 승선 안내를 확인해 주세요.'
+               if body.departure_within_thirty_minutes
+               else f'{name} 차량 배치안이 생성되었습니다. 승선 안내를 확인해 주세요.')
+    try:
+        audio = await _fetch_segment(message, '-15%')
+    except Exception as exc:
+        raise HTTPException(503, 'Edge TTS 음성 생성에 실패했습니다.') from exc
+    return Response(audio, media_type='audio/mpeg', headers={'Cache-Control': 'no-store'})
+
+
+class OperationNotice(BaseModel):
+    vessel_name: str = Field(min_length=1, max_length=100)
+    type: str
+
+
+@router.post('/operation-notice')
+async def operation_notice(body: OperationNotice):
+    # 안내 종류를 제한해 임의 문구가 방송되지 않도록 한다.
+    name = ' '.join(body.vessel_name.split())
+    messages = {
+        'APPROVED': f'{name} 여객 여러분께서는 승선 안내에 따라 탑승해 주세요.',
+        'START': f'{name} 차량 운전자께서는 승선 순서 안내에 맞춰 준비해 주세요.',
+    }
+    if not name or body.type not in messages:
+        raise HTTPException(400, '안내 정보를 확인해 주세요.')
+    try:
+        audio = await _fetch_segment(messages[body.type], '-15%')
     except Exception as exc:
         raise HTTPException(503, 'Edge TTS 음성 생성에 실패했습니다.') from exc
     return Response(audio, media_type='audio/mpeg', headers={'Cache-Control': 'no-store'})

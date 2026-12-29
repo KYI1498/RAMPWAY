@@ -8,6 +8,10 @@ function headers(extra = {}) {
   return { Authorization: `Bearer ${token}`, ...extra }
 }
 
+export const getFieldOperationContext = () => http.get('/admin/field-operation-context', {
+  headers: headers(),
+}).then(response => response.data || null)
+
 export const getFieldBoardingStops = (date, signal) => http.get('/admin/dashboard/summary', {
   params: { date, page: 0, size: 100 }, signal, headers: headers(),
 }).then(response => response.data)

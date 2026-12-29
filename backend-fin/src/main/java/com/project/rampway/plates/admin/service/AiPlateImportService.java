@@ -92,11 +92,23 @@ public class AiPlateImportService {
         }
     }
 
+    private static final Map<String, String> CAMERA_BY_TYPE = Map.of(
+            "ENTRY", "0",
+            "LOADING", "1",
+            "UNLOADING", "2"
+    );
+
+    private String resolveCameraId(String recognitionType) {
+        if (recognitionType == null) return cameraId;
+        return CAMERA_BY_TYPE.getOrDefault(recognitionType, cameraId);
+    }
+
     @Transactional
     public Map<String, Object> importResult(long actor, AiPlateImport input) {
         scopes.requireStop(actor, input.voyageStopId(), true);
 
-        var existing = logs.existingSession(actor, input.voyageStopId(), input.sessionId(), cameraId);
+        String targetCameraId = resolveCameraId(input.recognitionType());
+        var existing = logs.existingSession(actor, input.voyageStopId(), input.sessionId(), targetCameraId);
         if (existing.isPresent()) {
             var result = existing.get();
             Object type = result.get("recognitionType");
@@ -111,8 +123,8 @@ public class AiPlateImportService {
             return result;
         }
 
-        JsonNode snapshot = fetchCameraSnapshot();
-        validateSnapshot(snapshot);
+        JsonNode snapshot = fetchCameraSnapshot(targetCameraId);
+        validateSnapshot(snapshot, targetCameraId);
 
         for (JsonNode result : snapshot.path("results")) {
             String session = result.path("session_id").asText(result.path("sessionId").asText(""));
@@ -151,7 +163,7 @@ public class AiPlateImportService {
 
             byte[] crop = decodeJpegCrop(result);
             logs.receive(actor, recognition);
-            return logs.attachCrop(actor, input.voyageStopId(), input.sessionId(), cameraId, crop);
+            return logs.attachCrop(actor, input.voyageStopId(), input.sessionId(), targetCameraId, crop);
         }
 
         throw new AdminRequestException(HttpStatus.NOT_FOUND, "AI_RESULT_EXPIRED", "AI 결과가 만료되었습니다. 다시 인식해 주세요.");
@@ -178,10 +190,10 @@ public class AiPlateImportService {
         }
     }
 
-    private JsonNode fetchCameraSnapshot() {
+    private JsonNode fetchCameraSnapshot(String targetCameraId) {
         try {
             return client.get()
-                    .uri(baseUrl + "/api/cameras/{cameraId}/results", cameraId)
+                    .uri(baseUrl + "/api/cameras/{cameraId}/results", targetCameraId)
                     .retrieve()
                     .body(JsonNode.class);
         } catch (RestClientException failure) {
@@ -193,7 +205,7 @@ public class AiPlateImportService {
         }
     }
 
-    private void validateSnapshot(JsonNode snapshot) {
+    private void validateSnapshot(JsonNode snapshot, String expectedCameraId) {
         if (snapshot == null || !snapshot.path("results").isArray()) {
             throw new AdminRequestException(
                     HttpStatus.BAD_GATEWAY,
@@ -201,7 +213,7 @@ public class AiPlateImportService {
                     "AI 카메라 응답 형식이 올바르지 않습니다."
             );
         }
-        if (!cameraId.equals(snapshot.path("cameraId").asText(""))) {
+        if (!expectedCameraId.equals(snapshot.path("cameraId").asText(""))) {
             throw new AdminRequestException(
                     HttpStatus.BAD_GATEWAY,
                     "INVALID_AI_CAMERA_RESPONSE",

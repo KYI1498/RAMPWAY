@@ -1,3 +1,53 @@
 /* 1. super 스타일 · 크기와 여백 */
 .super-admin-actions { margin-top: 16px; }
 .super-list-pagination { margin-top: 18px; }
+
+.voyage-search-panel .super-search-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: rgb(var(--v-theme-ink));
+}
+.super-search-heading h2 { margin: 0; font-size: 19px; }
+.super-search-heading .v-icon { color: var(--admin-link); }
+.super-search-description { margin: 5px 0 14px; color: rgb(var(--v-theme-muted)); font-size: 14px; }
+.voyage-search-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.voyage-search-grid label { display: grid; gap: 5px; min-width: 0; font-size: 14px; font-weight: 700; }
+.voyage-search-grid :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid var(--admin-control-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-ink));
+  font: inherit;
+  font-weight: 400;
+}
+.voyage-keyword { grid-column: span 3; }
+.voyage-search-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.super-search-error { margin-top: 8px; color: var(--admin-danger); }
+.admin-table-scroll.super-audit-table table { table-layout: fixed; min-width: 780px; width: 100%; }
+.super-audit-table th[data-column='date'] { width: 185px; }
+.super-audit-table th[data-column='actor'] { width: 125px; }
+.super-audit-table th[data-column='target'] { width: 125px; }
+.super-audit-table th[data-column='type'] { width: 135px; }
+.super-audit-table time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.admin-table-scroll.super-audit-table td[data-column='detail'] { text-align: left; overflow-wrap: anywhere; padding-inline: 18px; }
+.super-voyage-table td { vertical-align: middle; }
+
+@media (max-width: 900px) {
+  .voyage-search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .voyage-keyword { grid-column: span 2; }
+  .voyage-search-actions { grid-column: span 2; }
+}
+@media (max-width: 520px) {
+  .voyage-search-grid { grid-template-columns: minmax(0, 1fr); }
+  .voyage-keyword, .voyage-search-actions { grid-column: auto; }
+}

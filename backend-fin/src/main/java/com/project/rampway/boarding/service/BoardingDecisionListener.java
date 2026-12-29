@@ -37,6 +37,11 @@ public class BoardingDecisionListener {
         Long pendingPlan = null;
         try {
             String key = "field-boarding-" + stop + "-" + vehicle;
+            var phase = context.call().phase();
+            boolean thirdCall = phase == BoardingCallPhase.REMINDER_2
+                    || phase == BoardingCallPhase.NO_SHOW_ALERTED;
+            if (noShow && !thirdCall) throw new AdminRequestException(HttpStatus.CONFLICT,
+                    "BOARDING_CALL_CHANGED", "3회 안내 후 미탑승 여부를 확인해 주세요.");
             if (!noShow) {
                 var expected = normalize(context.call().plateNumber());
                 boolean recognized = !expected.isBlank()
@@ -50,7 +55,7 @@ public class BoardingDecisionListener {
                                 && expected.equals(normalize(log.getCorrectedPlateNumber() == null
                                         ? log.getPlateNumber() : log.getCorrectedPlateNumber())));
                 // 재안내 종료 후 현장 관리자의 탑승 확인은 수동 판정으로 처리한다.
-                if (!recognized && context.call().phase() != BoardingCallPhase.NO_SHOW_ALERTED) throw new AdminRequestException(HttpStatus.CONFLICT,
+                if (!recognized && !thirdCall) throw new AdminRequestException(HttpStatus.CONFLICT,
                         "BOARDING_PLATE_REQUIRED", "현재 호출 이후 이 차량과 연결된 승선 번호판 인식 기록을 확인해 주세요.");
                 operations.complete(VehicleOperation.LOAD, actor, vehicle, stop, key);
                 calls.recordUpdate(stop, context.call(), "BOARDED", null, null);

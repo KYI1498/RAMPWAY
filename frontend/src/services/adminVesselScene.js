@@ -14,6 +14,7 @@ async function get(path, signal) {
 async function mutate(path, method, data) {
   return (await http.request({ url: path, method, data, headers: headers() })).data
 }
+export const shareFieldOperationContext = stop => mutate(`/admin/field-operation-context/${stop}`, 'POST')
 // 서버에서 관리자의 담당 항차 범위를 확인한다.
 export const getVesselAdminSummary = (date, page, signal) =>
   get('/admin/dashboard/summary?' + new URLSearchParams({ date, page, size: 100 }), signal)
@@ -26,6 +27,8 @@ export const getVesselVoyageDetail = (id, signal) => get(`/admin/dashboard/assig
 export const getVesselPlacementPlans = (id, signal) => get(`/voyage-stops/${id}/placement-plans?page=0&size=100`, signal)
 export const getVesselPlacementScene = (id, signal, planId = null) => get(
   `/voyage-stops/${id}/placement-scene` + (planId == null ? '' : `?planId=${encodeURIComponent(planId)}`), signal)
+export const getVesselVehicleProgress = (voyageId, stopId, page, signal) => get(
+  `/admin/voyages/${voyageId}/reservations?` + new URLSearchParams({ voyageStopId: stopId, page, size: 100 }), signal)
 export const getVesselPlacementPlanDetail = (id, signal) => get(`/placement-plans/${id}`, signal)
 export const getPlacementPlan = getVesselPlacementPlanDetail
 export const getVesselPlacementInput = (id, signal) => get(`/voyage-stops/${id}/placement-input`, signal)

@@ -70,6 +70,9 @@
 .result-stats strong { font-size: 19px; }
 .map-heading { margin: 24px 0 0; font-size: 18px; }
 .map-help { margin-top: 12px; font-size: 14px; line-height: 1.6; }
+.back-link { display: inline-block; margin-bottom: 14px; color: rgb(var(--v-theme-secondary)); font-weight: 600; }
+.deck-choice { display: grid; gap: 8px; margin-top: 16px; font-weight: 600; }
+.deck-choice select { min-height: 44px; padding: 8px; border: 1px solid rgb(var(--v-theme-border)); border-radius: 6px; color: inherit; }
 @media (max-width: 600px) {
   .vehicle-deck-lookup { padding: 24px 16px 48px; }
   .lookup-card { padding: 18px; }

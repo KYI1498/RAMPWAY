@@ -33,6 +33,58 @@ public class PublicVehicleGuidanceService {
                            String nextPlateNumber, Integer nextLoadingOrder) {}
     public record BoardingNotice(Long stopId, String vesselName) {}
 
+    public record PlacementNotice(Long planId, Long stopId, String vesselName, boolean departureWithinThirtyMinutes) {}
+    public record OperationNotice(String key, Long stopId, String vesselName, String type) {}
+
+    // 승인과 첫 기항지 운항 시작 시각을 기준으로 터미널 안내를 구성한다.
+    public List<OperationNotice> operationNotices(long stop) {
+        var target = stops.findById(stop).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var voyage = target.getVoyageIdReference();
+        var vessel = voyage == null ? null : voyage.getVesselIdReference();
+        if (vessel == null || vessel.getName() == null || !Boolean.TRUE.equals(target.getBoardingAllowed())
+                || "CANCELLED".equals(voyage.getStatus()) || "COMPLETED".equals(voyage.getStatus())) return List.of();
+        var now = Instant.now();
+        var cutoff = now.minusSeconds(120);
+        var notices = new java.util.ArrayList<OperationNotice>();
+        plans.findByVoyageStopId(stop).stream()
+                .filter(p -> "APPROVED".equals(p.getStatus())
+                        && ("FINAL".equals(p.getExecutionMode()) || "REARRANGEMENT".equals(p.getExecutionMode()))
+                        && p.getApprovedAt() != null && !p.getApprovedAt().isBefore(cutoff)
+                        && !p.getApprovedAt().isAfter(now))
+                .max(Comparator.comparing(com.project.rampway.placement.entity.PlacementPlan::getApprovedAt))
+                .ifPresent(p -> notices.add(new OperationNotice("APPROVED:" + p.getId(), stop, vessel.getName(), "APPROVED")));
+        var started = target.getActualArrivalAt();
+        if (target.getStopOrder() == 1 && started != null && !started.isBefore(cutoff) && !started.isAfter(now)
+                && target.getActualDepartureAt() == null) {
+            notices.add(new OperationNotice("START:" + stop, stop, vessel.getName(), "START"));
+        }
+        return notices;
+    }
+
+    // 최근 운영 배치 생성만 방송 대상으로 반환해 오래된 배치의 재방송을 줄인다.
+    public PlacementNotice placementNotice(long stop) {
+        var target = stops.findById(stop).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var voyage = target.getVoyageIdReference();
+        var now = Instant.now();
+        var departure = target.getScheduledDepartureAt();
+        if (!Boolean.TRUE.equals(target.getBoardingAllowed()) || voyage == null
+                || target.getActualDepartureAt() != null || departure == null || !now.isBefore(departure)
+                || departure == null
+                || "CANCELLED".equals(voyage.getStatus()) || "COMPLETED".equals(voyage.getStatus())) return null;
+        var vessel = voyage.getVesselIdReference();
+        if (vessel == null || vessel.getName() == null) return null;
+        return plans.findByVoyageStopId(stop).stream()
+                .filter(p -> ("FINAL".equals(p.getExecutionMode()) || "REARRANGEMENT".equals(p.getExecutionMode()))
+                        && ("DRAFT".equals(p.getStatus()) || "APPROVED".equals(p.getStatus()))
+                        && p.getCreatedAt() != null && !p.getCreatedAt().isBefore(now.minusSeconds(120))
+                        && !p.getCreatedAt().isAfter(now))
+                .max(Comparator.comparing(com.project.rampway.placement.entity.PlacementPlan::getCreatedAt)
+                        .thenComparing(com.project.rampway.placement.entity.PlacementPlan::getId))
+                .map(p -> new PlacementNotice(p.getId(), stop, vessel.getName(),
+                        !departure.isBefore(p.getCreatedAt()) && !departure.isAfter(p.getCreatedAt().plusSeconds(1800))))
+                .orElse(null);
+    }
+
     // 생성된 실제 배치안과 해당 기항지의 예정 출항 시각을 기준으로 안내한다.
     public BoardingNotice boardingNotice(long stop) {
         var target = stops.findById(stop).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

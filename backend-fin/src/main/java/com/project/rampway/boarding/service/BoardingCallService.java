@@ -240,18 +240,23 @@ public class BoardingCallService {
                 .stream().anyMatch(log -> Long.valueOf(call.vehicleId()).equals(log.getReservationVehicleId()));
     }
 
-    public List<Alert> alerts(long actor) {
+    public List<Alert> alerts(long actor) { return alerts(actor, false); }
+
+    public List<Alert> alerts(long actor, boolean includeActive) {
         if (scope.role(actor) != AdminRole.FIELD_MANAGER) throw AdminScopeService.forbidden();
         return assignments.findByMemberIdAndEndedAtIsNull(actor).stream()
                 .map(a -> a.getVoyageStopId()).distinct()
                 .filter(operators::containsKey)
                 .map(stop -> {
                     Queue queue = queues.get(stop);
-                    return new Alert(stop, queue == null ? null : queue.current());
+                    var target = stops.findById(stop).filter(BoardingCallService::isOpen).orElse(null);
+                    var date = target == null || target.getScheduledDepartureAt() == null ? null
+                            : target.getScheduledDepartureAt().atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate();
+                    return new Alert(stop, target == null || queue == null ? null : queue.current(), date);
                 })
-                .filter(alert -> alert.current() != null && (alert.current().phase() == BoardingCallPhase.NO_SHOW_ALERTED
+                .filter(alert -> alert.current() != null && (includeActive || alert.current().phase() == BoardingCallPhase.REMINDER_2
+                        || alert.current().phase() == BoardingCallPhase.NO_SHOW_ALERTED
                         || alert.current().phase() == BoardingCallPhase.ENTERED))
-                .filter(alert -> stops.findById(alert.stopId()).filter(BoardingCallService::isOpen).isPresent())
                 .toList();
     }
 
@@ -265,7 +270,8 @@ public class BoardingCallService {
             var target = stops.findById(stop).orElseThrow(AdminScopeService::forbidden);
             var plan = approvedPlan(stop);
             if (operator == null || active == null || active.current() == null
-                    || active.current().vehicleId() != vehicle || (active.current().phase() != BoardingCallPhase.NO_SHOW_ALERTED
+                    || active.current().vehicleId() != vehicle || (active.current().phase() != BoardingCallPhase.REMINDER_2
+                        && active.current().phase() != BoardingCallPhase.NO_SHOW_ALERTED
                         && active.current().phase() != BoardingCallPhase.ENTERED)
                     || !isOpen(target) || plan == null || !plan.getId().equals(active.planId())) {
                 throw conflict("BOARDING_CALL_CHANGED", "현장 확인을 기다리는 현재 차량을 다시 확인해 주세요.");

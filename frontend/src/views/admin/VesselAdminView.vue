@@ -24,6 +24,7 @@ import {
   getVesselWhitelistSpace,
   getVoyageOperations,
   operateVesselRamp,
+  shareFieldOperationContext,
   validatePlacementPlan,
 } from '../../services/adminVesselScene'
 import { resolveSceneVisualModel } from './sceneVisualModel.js'
@@ -45,6 +46,7 @@ import PassengerOperationsPanel from './PassengerOperationsPanel.vue'
 import PlacementAreaSummary from './PlacementAreaSummary.vue'
 import VesselCapacity from './VesselCapacity.vue'
 import VesselManifestPanel from './VesselManifestPanel.vue'
+import VesselUnloadingManifest from './VesselUnloadingManifest.vue'
 import UiDropdown from '../../components/ui/UiDropdown.vue'
 import UiSearchBar from '../../components/ui/UiSearchBar.vue'
 
@@ -104,6 +106,25 @@ const liveStops = ref([])
 const departure = ref('')
 const voyageId = ref(null)
 const stopId = ref(null)
+const fieldSyncError = ref('')
+async function publishFieldSelection(stop) {
+  try {
+    const result = await shareFieldOperationContext(stop)
+    fieldSyncError.value = ''
+    return result
+  } catch {
+    fieldSyncError.value = '현장 화면에 조회 조건을 전달하지 못했습니다. 백엔드 연결과 관리자 권한을 확인해 주세요.'
+    return null
+  }
+}
+// 선박 배치 관제에서 선택한 기항지를 담당 현장 화면과 공유한다.
+watch(() => [active.value.id, stopId.value], ([section, stop], _, cleanup) => {
+  if (section !== 'loading' || !stop) return
+  const timer = window.setTimeout(() => {
+    void publishFieldSelection(stop)
+  }, 250)
+  cleanup(() => window.clearTimeout(timer))
+}, { immediate: true })
 const loadingVoyages = ref(false)
 const loadingStops = ref(false)
 const scheduleError = ref('')
@@ -847,6 +868,8 @@ function searchPlacement() {
     const requestedStop = stopId.value
     placementRunError.value = ''
     try {
+      // 검색을 다시 눌러도 현장 화면이 이 기항지를 따라갈 수 있게 한다.
+      await publishFieldSelection(requestedStop)
       const response = await getVesselPlacementPlans(requestedStop)
       if (stopId.value !== requestedStop) return
       // 사용자가 다시 검색하면 외부 변경도 반영하도록 장면 캐시를 폐기한다.
@@ -1050,7 +1073,7 @@ function prepareUnload(id, forceAnimation = false) {
   const preview = deckPreview.value
   if (!preview?.holdForUnloading(id, forceAnimation)) return null
   return {
-    complete: () => preview.playConfirmedUnloading(id),
+    complete: result => preview.playConfirmedUnloading(id, result?.transitEvent),
     cancel: () => preview.cancelHeldUnloading(id),
   }
 }
@@ -1146,6 +1169,7 @@ function selectDeckVehicle(id) {
     :destination="destination"
   >
     <template v-if="isLoadingPage">
+      <p v-if="fieldSyncError" class="admin-panel" role="alert">{{ fieldSyncError }}</p>
       <p v-if="liveError" class="admin-panel" role="alert">{{ liveError }}</p>
       <p v-if="placementNotice" class="admin-panel" role="status">{{ placementNotice }}</p>
 
@@ -1343,6 +1367,7 @@ function selectDeckVehicle(id) {
           </ol>
         </section>
         <VesselDeckPreview
+          :port-name="currentSceneStop?.portName ?? ''"
           v-if="dimensions && coordinateContractVerified"
           ref="deckPreview"
           v-model:roof-visible="roofVisible"
@@ -1358,6 +1383,7 @@ function selectDeckVehicle(id) {
           :plan="showingOnboard ? null : liveScene?.plan"
           :route-proof="showingOnboard ? null : liveScene?.plan?.routeProof"
           :read-only="showingOnboard"
+          :boarding-stop-order="showingOnboard ? null : (Number(currentSceneStop?.stopOrder) || null)"
           :unloading-stop-order="['ARRIVED', 'BOARDING'].includes(currentSceneStop?.status) ? Number(currentSceneStop.stopOrder) : null"
           :busy="placementBusy || creatingPlacement"
           :generation="placementGeneration"
@@ -1376,10 +1402,9 @@ function selectDeckVehicle(id) {
           @approve-placement="approvePlacement"
         >
           <template v-if="timelineActive" #operations-timeline>
-            <SceneOperationTimeline :controls="operationsPanel?.sceneControls" v-model:speed="scenePlaybackSpeed"
+            <SceneOperationTimeline :controls="operationsPanel?.sceneControls" :stop-id="stopId" v-model:speed="scenePlaybackSpeed"
               @execute="executeTimelineAction" @call="operationsPanel?.requestSceneCall()"
               @recall="operationsPanel?.recallSceneCall()" @skip="operationsPanel?.skipSceneCall()"
-              @board="operationsPanel?.openSceneBoard()"
               @process-call="operationsPanel?.processSceneCall()" />
           </template>
           <template v-if="operationsSidebarActive" #operations-sidebar>
@@ -1598,6 +1623,8 @@ function selectDeckVehicle(id) {
           <p v-if="scheduleError" role="alert">{{ scheduleError }}</p>
         </div>
         <VesselManifestPanel v-if="isBoarding && stopId" :stop-id="stopId" />
+        <VesselUnloadingManifest v-if="isCamera && voyageId && stopId"
+          :voyage-id="Number(voyageId)" :stop-id="Number(stopId)" />
         <LivePlatePanel
           :key="isBoarding ? 'boarding' : 'unloading'"
           :mode="isBoarding ? 'boarding' : 'unloading'"

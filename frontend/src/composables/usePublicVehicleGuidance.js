@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { http } from '../services/http'
 
 const BOARDING_CALL_PHASES = new Set(['CALLED', 'REMINDER_1', 'REMINDER_2', 'REMINDER_3'])
-const REFRESH_INTERVAL_MS = 5000
+const REFRESH_INTERVAL_MS = 2000
 
 // 기항지나 안내 종류가 바뀌면 이전 요청과 갱신 예약을 취소한다.
 export function usePublicVehicleGuidance(getStopId, getKind, onBoardingUpdate) {

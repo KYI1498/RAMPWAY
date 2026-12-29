@@ -453,7 +453,7 @@ onUnmounted(() => {
             </section>
           </section>
           <nav class="voyage-board-links" :aria-label="t('guidance.boardLinks')">
-            <RouterLink :to="{ name: 'booking-lookup', query: { guide: 'deck' } }">
+            <RouterLink :to="{ name: 'booking-lookup', query: { guide: 'deck', voyageId: voyage.voyageId } }">
               {{ t('personalBoarding.locationLink') }}
             </RouterLink>
             <RouterLink

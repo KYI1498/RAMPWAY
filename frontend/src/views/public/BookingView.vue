@@ -14,6 +14,7 @@ import {
   submitBookingReservation, submitRoundTripReservation, verifyBookingEmailCode,
 } from '../../services/booking'
 import { getVoyageAvailability } from '../../services/catalogs'
+import { getMyProfile } from '../../services/member'
 import { bookingLookupRoute } from '../../constants/booking'
 import {
   CheckoutError, checkoutReturnUrl, openTossCheckout, saveCheckout, startBookingPayment,
@@ -103,6 +104,39 @@ const trips = computed(() => results.value.map((leg, index) =>
   leg.find(trip => trip.id === selections.value[index]),
 ))
 const canContinue = computed(() => trips.value.length > 0 && trips.value.every(trip => trip && isTripAvailable(trip)))
+
+// 회원 상세 입력 시 마이페이지 프로필에서 예약자와 첫 여객의 빈 칸을 채운다.
+// 추가 여객과 차량 정보, 사용자가 직접 입력한 값은 변경하지 않는다.
+let profileDefaults = null
+watch([step, () => auth.loginId], async ([currentStep, loginId], [, oldLoginId], onCleanup) => {
+  if (oldLoginId && oldLoginId !== loginId && profileDefaults) {
+    if (booker.name === profileDefaults.name) booker.name = ''
+    if (booker.phone === profileDefaults.phone) booker.phone = ''
+    if (passengers.value[0]?.name === profileDefaults.name) passengers.value[0].name = ''
+    if (passengers.value[0]?.birthDate === profileDefaults.birthDate) passengers.value[0].birthDate = ''
+    profileDefaults = null
+  }
+  if (currentStep !== 1 || !loginId) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  try {
+    const token = await auth.ensureMemberAccessToken()
+    if (controller.signal.aborted) return
+    const profile = await getMyProfile(token, controller.signal)
+    if (controller.signal.aborted || auth.loginId !== loginId) return
+    profileDefaults = { name: profile.name ?? '', phone: formatPhoneNumber(profile.phone ?? ''), birthDate: profile.birthDate ?? '' }
+    const isUnfilledName = value => !value?.trim() || value === '일반 회원'
+    if (isUnfilledName(booker.name)) booker.name = profile.name ?? ''
+    if (!booker.phone.trim()) booker.phone = profileDefaults.phone
+    const first = passengers.value[0]
+    if (first) {
+      if (isUnfilledName(first.name)) first.name = profile.name ?? ''
+      if (!first.birthDate) first.birthDate = profile.birthDate ?? ''
+    }
+  } catch {
+    // 프로필 조회가 실패하면 기존 수동 입력 흐름을 유지한다.
+  }
+})
 
 function portName(port) {
   const value = String(port ?? '').trim().toLowerCase()
@@ -265,7 +299,7 @@ function openDetails() {
   }
 
   passengers.value = Array.from({ length: filters.passengerCount }, (_, index) =>
-    passengers.value[index] ?? { name: index === 0 && auth.loginId ? auth.memberName ?? '' : '', birthDate: '', type: 0 },
+    passengers.value[index] ?? { name: '', birthDate: '', type: 0 },
   )
   vehicles.value = Array.from({ length: filters.vehicleCount }, (_, index) =>
     vehicles.value[index] ?? { plate: '', driver: 0, rate: 0, match: null, fare: null, status: '' },
@@ -333,17 +367,6 @@ function clearVehicle(vehicle) {
 }
 
 // 이메일이나 로그인 상태가 바뀌면 이전 인증과 차량 조회 결과를 폐기한다.
-// 로그인 응답의 회원 이름을 예약자와 첫 승객에 채우고 직접 입력한 이름은 유지한다.
-watch([() => auth.loginId, () => auth.memberName], ([loginId, name], [oldLoginId, oldName] = []) => {
-  if (oldLoginId && oldName && (loginId !== oldLoginId || name !== oldName)) {
-    if (booker.name === oldName) booker.name = ''
-    if (passengers.value[0]?.name === oldName) passengers.value[0].name = ''
-  }
-  if (!loginId || !name) return
-  if (!booker.name.trim()) booker.name = name
-  if (passengers.value[0] && !passengers.value[0].name.trim()) passengers.value[0].name = name
-}, { immediate: true })
-
 watch([() => booker.email, () => auth.loginId], () => {
   Object.assign(guestEmail, { challenge: null, code: '', token: null, status: '', error: null })
   for (const vehicle of vehicles.value) clearVehicle(vehicle)

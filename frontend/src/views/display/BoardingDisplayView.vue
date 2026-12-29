@@ -11,7 +11,7 @@ const { t } = useI18n()
 const stopId = computed(() => route.params.stopId)
 const root = ref(null)
 const fullscreenError = ref(false)
-const { voiceEnabled, voiceError, voiceState, updateCall, toggleVoice } = useBoardingVoice(() => stopId.value)
+const { voiceEnabled, voiceError, voiceState, updateCall, toggleVoice } = useBoardingVoice(() => stopId.value, { autoEnabled: true })
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
 
 async function fullscreen() {

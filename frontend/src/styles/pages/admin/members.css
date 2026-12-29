@@ -11,6 +11,36 @@
 .admin-members-grid .admin-detail > button { justify-self: start; }
 .admin-members-protected { margin: 12px 0 0; color: rgb(var(--v-theme-muted)); font-size: 14px; }
 
+.admin-table-scroll .member-list-table { table-layout: fixed; min-width: 700px; width: 100%; }
+.member-list-table th:nth-child(1) { width: 18%; }
+.member-list-table th:nth-child(2) { width: 17%; }
+.member-list-table th:nth-child(3) { width: 24%; }
+.member-list-table th:nth-child(4) { width: 15%; }
+.member-list-table th:nth-child(5) { width: 10%; }
+.member-list-table th:nth-child(6) { width: 16%; }
+.member-email-cell {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.member-detail-identity {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px;
+  margin: 12px 0 4px;
+  border-radius: 10px;
+  background: var(--admin-tint);
+}
+.member-detail-identity strong, .member-detail-identity small { display: block; }
+.member-detail-identity strong { font-size: 19px; overflow-wrap: anywhere; }
+.member-detail-identity small { color: rgb(var(--v-theme-muted)); }
+.member-detail-panel .member-detail-email { overflow-wrap: anywhere; word-break: normal; }
+
 @media (max-width: 900px) {
   .admin-members-grid { grid-template-columns: minmax(0, 1fr); }
 }

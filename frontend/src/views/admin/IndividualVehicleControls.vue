@@ -8,7 +8,9 @@ const emit = defineEmits(['process'])
     <summary>차량별 승하선 · {{ vehicles.length }}대</summary>
     <ul>
       <li v-for="vehicle in vehicles" :key="vehicle.id">
-        <span>{{ vehicle.plate }}</span>
+        <span>{{ vehicle.plate }}<template v-if="vehicle.action === 'unload'">
+          · {{ vehicle.unloadingOrder == null ? '하선 순서 확인 필요' : `하선 ${vehicle.unloadingOrder}번` }}
+        </template></span>
         <button type="button" :disabled="!vehicle.enabled" @click="emit('process', vehicle.id)">
           {{ vehicle.action === 'load' ? '승선 처리' : '하선 처리' }}
         </button>

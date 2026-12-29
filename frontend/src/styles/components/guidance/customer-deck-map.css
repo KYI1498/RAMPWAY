@@ -25,3 +25,10 @@
 .deck-map-legend i { width: 14px; height: 14px; border-radius: 4px; }
 .legend-vehicle { background: #2563eb; }
 .legend-deck { background: #eaf2fa; border: 1px solid #6987a8; }
+.map-vehicle { cursor: pointer; outline: none; }
+.vehicle-body { fill: #647fa5; stroke: #29476d; stroke-width: 1.5; }
+.map-vehicle.active .vehicle-body, .map-vehicle:hover .vehicle-body,
+.map-vehicle:focus-visible .vehicle-body { fill: #2563eb; stroke: #102f83; stroke-width: 3; }
+.map-instruction { font-size: 14px; margin: 8px 0; }
+.map-selection { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 12px;
+  border: 1px solid #9bb8e2; border-radius: 8px; background: #e2edff; margin-bottom: 12px; }

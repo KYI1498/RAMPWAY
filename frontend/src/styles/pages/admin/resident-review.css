@@ -1,0 +1,13 @@
+.resident-review-table table { min-width: 620px; }
+.resident-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.resident-detail .admin-detail-fields { margin: 12px 0; }
+.resident-detail .admin-answer { display: grid; gap: 10px; margin-top: 16px; }
+.resident-evidence-actions { align-items: center; margin-top: 12px; }
+.resident-no-evidence { color: rgb(var(--v-theme-muted)); font-size: 14px; }
+.resident-detail-button { white-space: nowrap; }
+.resident-detail-button[aria-expanded='true'] {
+  border-color: var(--admin-link);
+  background: var(--admin-tint);
+  color: var(--admin-link);
+}
+.resident-detail { scroll-margin-top: 80px; }

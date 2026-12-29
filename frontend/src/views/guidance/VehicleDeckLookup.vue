@@ -71,7 +71,7 @@ async function search() {
           {{ t('personalBoarding.deckVoyage') }}
           <select v-model="selected">
             <option v-for="(item, index) in results" :key="index" :value="index">
-              {{ item.operationDate }} · {{ item.vesselName }} · {{ index + 1 }}
+              {{ item.operationDate }} · {{ item.vesselName }} · {{ [item.boardingPortName, item.alightingPortName].filter(Boolean).join(' → ') || index + 1 }}
             </option>
           </select>
         </label>
@@ -92,6 +92,10 @@ async function search() {
           </p>
           <template v-else>
             <div class="result-stats">
+              <div>
+                <span>{{ t('personalBoarding.voyageSegment') }}</span>
+                <strong>{{ [results[selected].boardingPortName, results[selected].alightingPortName].filter(Boolean).join(' → ') || '—' }}</strong>
+              </div>
               <div>
                 <span>{{ t('personalBoarding.deckLabel') }}</span>
                 <strong>{{ results[selected].deckName ?? '—' }}</strong>

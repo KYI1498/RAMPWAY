@@ -237,12 +237,27 @@ public class PlacementService {
             if (visit.path("stopOrder").asInt() <= stop.order)
                 visitedStops.add(visit.path("id").asLong());
         var approved = placementPlans.approvedPositions(stop.voyage, visitedStops);
+        var actualUnloadingPositions = new java.util.HashMap<Long, JsonNode>();
+        for (var entry : scene.path("vehicles")) {
+            if ("LOADED".equals(entry.path("status").asString())
+                    && entry.path("alightingStopOrder").asInt(-1) == stop.order
+                    && entry.path("actualPosition").isObject())
+                actualUnloadingPositions.put(entry.path("id").asLong(), entry.path("actualPosition"));
+        }
+        var unloadSources = placementPlans.approvedUnloadSources(stop.voyage, visitedStops, stopId, actualUnloadingPositions);
         var vehicles = json.createArrayNode();
         for (var entry : scene.path("vehicles")) {
             if (entry.path("boardingStopOrder").asInt() > stop.order) continue;
             var vehicle = (ObjectNode) entry;
             var position = positions.get(vehicle.path("id").asLong());
             vehicle.set("plannedPosition", position);
+            var unloadSource = unloadSources.get(vehicle.path("id").asLong());
+            if (unloadSource != null) {
+                int order = unloadSource.event().path("actionOrder").asInt(-1);
+                if (order <= 0 && unloadSource.position().getUnloadingOrder() != null)
+                    order = unloadSource.position().getUnloadingOrder();
+                if (order > 0) vehicle.put("liveUnloadingOrder", order);
+            }
             if ("LOADED".equals(vehicle.path("status").asString())) {
                 var recorded = vehicle.path("actualPosition");
                 var confirmed = approved.get(vehicle.path("id").asLong());
@@ -1003,26 +1018,26 @@ public class PlacementService {
                         && event.path("verified").asBoolean(false)) unloadProof = true;
             }
             if (!unloadProof) throw conflict("RAMP_ROUTE_INVALID", "현재 기항지의 하선 경로 검증이 필요합니다.");
-            if (!checkedPlans.add(position.getPlacementPlanId())) continue;
-            // 다른 기항지의 선적 경로는 현재 하선 램프 검증에서 제외한다.
-            var arrivalValidation = (ObjectNode) validation.deepCopy();
-            var proof = (ObjectNode) arrivalValidation.path("routeProof");
-            var arrivalEvents = json.createArrayNode();
-            for (var event : proof.path("events")) {
+            // 현재 차량의 하선 이벤트만 등록 램프 형상과 대조한다.
+            var arrival = (ObjectNode) validation.deepCopy();
+            var proof = (ObjectNode) arrival.path("routeProof");
+            var originalEvents = proof.path("events");
+            var events = proof.putArray("events");
+            for (var event : originalEvents) {
                 if (event.path("stopId").asLong(-1) == stopId
-                        && "UNLOAD".equals(event.path("action").asString())) arrivalEvents.add(event);
+                        && event.path("reservationVehicleId").asLong(-1) == vehicle.path("id").asLong()
+                        && "UNLOAD".equals(event.path("action").asString())) events.add(event.deepCopy());
             }
-            proof.set("events", arrivalEvents);
-            // 가정 제원은 실제 램프 제원으로 인정하지 않는다.
-            String failure = demo ? RampGeometryValidation.demoFailure(input, arrivalValidation,
-                    inputs.isDecember30Demo(stop.voyage))
-                    : RampGeometryValidation.failure(input, arrivalValidation);
-            if (failure != null)
-                throw conflict(failure, "하선 램프 · " + ("RAMP_GEOMETRY_REQUIRED".equals(failure)
-                        ? RampGeometryValidation.geometryHelp(input)
-                        : "승인된 차량 이동 경로와 램프 제원을 확인해 주세요."));
+            String failure = demo ? RampGeometryValidation.demoFailure(input, arrival)
+                    : RampGeometryValidation.failure(input, arrival);
+            if (failure != null) throw conflict(failure, "현재 기항지 하선 경로와 등록 램프를 확인해 주세요.");
+
         }
         if (!found) throw conflict("NO_READY_VEHICLES", "이 기항지에서 하선할 선적 차량이 없습니다.");
+        if (!demo) {
+            String rampFailure = RampGeometryValidation.openFailure(input);
+            if (rampFailure != null) throw conflict(rampFailure, RampGeometryValidation.geometryHelp(input));
+        }
     }
 
     @Transactional
@@ -1037,17 +1052,15 @@ public class PlacementService {
                     + result.path("reason").asString("검증된 경로가 없습니다."));
         }
         // 시연에서도 가능한 제원 검사를 수행하고 가정 치수는 물리 검증 완료로 저장하지 않는다.
-        String rampFailure = demo ? RampGeometryValidation.demoFailure(input, result,
-                inputs.isDecember30Demo(input.path("voyageId").asLong()))
+        String rampFailure = demo ? RampGeometryValidation.demoFailure(input, result)
                 : RampGeometryValidation.failure(input, result);
-        if (rampFailure != null) {
-            throw conflict(rampFailure, switch (rampFailure) {
-                case "RAMP_GEOMETRY_REQUIRED" ->
-                        RampGeometryValidation.geometryHelp(input);
-                case "RAMP_VEHICLE_LIMIT_EXCEEDED" -> "차량 제원이 램프 허용 범위를 초과합니다.";
-                case "RAMP_GATE_PATH_OUTSIDE" -> "차량 이동 경로가 등록된 램프 폭을 벗어납니다.";
-                default -> "램프와 차량 이동 경로의 제원을 확인해 주세요.";
-            });
+        if (rampFailure != null) throw conflict(rampFailure, RampGeometryValidation.geometryHelp(input));
+        if (!demo) {
+        // The engine's saved virtual gate can differ from the registered ramp.
+        // Replan transit only, in event order, against the same registered geometry.
+        var rampPaths = RampOpeningPathValidation.validate(input, result);
+        if (rampPaths.failure() != null)
+            throw conflict(rampPaths.failure(), "차량 " + rampPaths.vehicleId() + " · 등록 램프 이동 경로를 확인해 주세요.");
         }
         requireSameInput(input, validationInput(actor, id, revision, false, true));
     }

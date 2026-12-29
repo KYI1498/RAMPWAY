@@ -127,6 +127,10 @@ public class SecurityConfig {
                                         .hasRole("VESSEL_MANAGER")
                                         .requestMatchers(HttpMethod.GET, "/api/admin/boarding-alerts")
                                         .hasRole("FIELD_MANAGER")
+                                        .requestMatchers(HttpMethod.GET, "/api/admin/field-operation-context")
+                                        .hasRole("FIELD_MANAGER")
+                                        .requestMatchers(HttpMethod.POST, "/api/admin/field-operation-context/{stop}")
+                                        .hasRole("VESSEL_MANAGER")
                                         .requestMatchers(HttpMethod.GET,
                                                 "/api/admin/boarding-updates",
                                                 "/api/admin/voyage-stops/{stop}/boarding-updates")
@@ -306,8 +310,11 @@ public class SecurityConfig {
                         // 로그인 전에도 고객 화면 버튼 문구를 받아올 수 있다.
                         .requestMatchers(HttpMethod.GET, "/api/public/messages").permitAll()
                         .requestMatchers(HttpMethod.GET,
+                                "/api/guidance/voyages/{id}/vehicle-decks",
                                 "/api/guidance/voyage-stops/{stop}/boarding-call",
                                 "/api/guidance/voyage-stops/{stop}/boarding-notice",
+                                "/api/guidance/voyage-stops/{stop}/placement-notice",
+                                "/api/guidance/voyage-stops/{stop}/operation-notices",
                                 "/api/guidance/voyage-stops/{stop}/alighting-plan",
                                 "/api/guidance/voyage-stops/{stop}/demo-boarding-call").permitAll()
                         // 일반 가입의 코드 발송과 Google 공개 인증 경로다.

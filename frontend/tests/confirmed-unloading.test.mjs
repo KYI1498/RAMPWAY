@@ -2,49 +2,63 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runConfirmedVehicleOperation } from '../src/views/admin/operationalRamp.js'
 
-test('하선 성공 응답 이후에만 이동하고 종료 후 재조회한다', async () => {
+test('승하선 이동을 재생한 뒤 완료를 저장한다', async () => {
   const events = []
-  let confirm
-  const pending = new Promise(resolve => { confirm = resolve })
+  let finish
+  const movement = new Promise(resolve => { finish = resolve })
   const operation = runConfirmedVehicleOperation({
-    request: () => pending,
-    held: { complete: async () => events.push('animate'), cancel: () => events.push('cancel') },
-    onConfirmed: () => events.push('confirmed'), onPlaybackError: () => events.push('error'),
-    refresh: async () => events.push('refresh'),
+    held: { complete: () => { events.push('animate'); return movement }, cancel: () => events.push('cancel') },
+    request: async () => events.push('request'), onConfirmed: () => events.push('confirmed'),
+    onPlaybackError: () => events.push('error'), refresh: async () => events.push('refresh'),
   })
-  assert.deepEqual(events, [])
-  confirm()
+  assert.deepEqual(events, ['animate'])
+  finish(true)
   await operation
-  assert.deepEqual(events, ['confirmed', 'animate', 'refresh'])
-})
-test('하선 실패는 이동과 재조회를 시작하지 않는다', async () => {
-  const events = []
-  await assert.rejects(runConfirmedVehicleOperation({
-    request: async () => { throw Error('failed') },
-    held: { complete: () => events.push('animate'), cancel: () => events.push('cancel') },
-    onConfirmed: () => events.push('confirmed'), onPlaybackError: () => events.push('error'),
-    refresh: () => events.push('refresh'),
-  }), /failed/)
-  assert.deepEqual(events, ['cancel'])
-})
-test('재생 실패에도 성공한 서버 상태를 재조회한다', async () => {
-  const events = []
-  await runConfirmedVehicleOperation({
-    request: async () => {}, held: { complete: async () => { throw Error('render') }, cancel: () => events.push('cancel') },
-    onConfirmed: () => events.push('confirmed'), onPlaybackError: () => events.push('error'),
-    refresh: async () => events.push('refresh'),
-  })
-  assert.deepEqual(events, ['confirmed', 'cancel', 'error', 'refresh'])
+  assert.deepEqual(events, ['animate', 'request', 'confirmed', 'refresh'])
 })
 
-test('경로 proof가 없어 재생을 건너뛰어도 가상 완료 처리 없이 실제 상태를 재조회한다', async () => {
+test('경로가 없으면 완료 API를 호출하지 않는다', async () => {
   const events = []
-  await runConfirmedVehicleOperation({
-    request: async () => events.push('request'),
+  await assert.rejects(runConfirmedVehicleOperation({
     held: { complete: async () => false, cancel: () => events.push('cancel') },
-    onConfirmed: () => events.push('confirmed'),
-    onPlaybackError: error => events.push(`playback:${error.message}`),
-    refresh: async () => events.push('refresh'),
+    request: async () => events.push('request'), onConfirmed: () => events.push('confirmed'),
+    onPlaybackError: error => events.push(error.message), refresh: async () => events.push('refresh'),
+  }), /PLAYBACK_UNAVAILABLE/)
+  assert.deepEqual(events, ['cancel', 'PLAYBACK_UNAVAILABLE'])
+})
+
+test('저장 실패 시 서버 상태를 다시 조회한다', async () => {
+  const events = []
+  await assert.rejects(runConfirmedVehicleOperation({
+    held: { complete: async () => true },
+    request: async () => { throw Error('failed') }, onConfirmed: () => events.push('confirmed'),
+    onPlaybackError: () => events.push('error'), refresh: async () => events.push('refresh'),
+  }), /failed/)
+  assert.deepEqual(events, ['refresh'])
+})
+
+
+test('하선은 서버 검증 후 반환된 경로로 재생한다', async () => {
+  const calls = []
+  const response = { transitEvent: { action: 'UNLOAD' } }
+  await runConfirmedVehicleOperation({
+    requestFirst: true,
+    request: async () => { calls.push('request'); return response },
+    held: { complete: async result => { assert.equal(result, response); calls.push('play'); return true } },
+    onConfirmed: () => calls.push('confirmed'),
+    onPlaybackError: () => calls.push('playback-error'),
+    refresh: async () => calls.push('refresh'),
   })
-  assert.deepEqual(events, ['request', 'confirmed', 'playback:PLAYBACK_UNAVAILABLE', 'refresh'])
+  assert.deepEqual(calls, ['request', 'confirmed', 'play', 'refresh'])
+})
+
+test('하선 검증이 실패하면 애니메이션을 시작하지 않는다', async () => {
+  let played = false
+  await assert.rejects(runConfirmedVehicleOperation({
+    requestFirst: true,
+    request: async () => { throw new Error('blocked') },
+    held: { complete: async () => { played = true }, cancel() {} },
+    onConfirmed() {}, onPlaybackError() {}, refresh: async () => {},
+  }), /blocked/)
+  assert.equal(played, false)
 })

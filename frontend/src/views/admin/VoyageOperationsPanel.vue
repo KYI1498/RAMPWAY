@@ -1,6 +1,6 @@
 <script setup>
 // 1. 운항 단계와 차량 승하선 제어 화면
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { getPlateLogs } from '../../services/adminPlateLogs'
 import {
   completeVehicleOperation,
@@ -142,6 +142,16 @@ async function finishUpdate(id, preferredStop, vehicleOnly = false) {
   }
 }
 
+async function handleRemoteCallChange(vehicleId) {
+  const refreshed = await finishUpdate(props.voyageId, null, true)
+  if (!refreshed) return
+  await nextTick()
+  // 호출 만료와 실제 탑승 완료를 구분한 뒤에만 다음 차량을 호출한다.
+  if (props.vehicles.some(v => String(v.id) === String(vehicleId) && v.status === 'LOADED')) {
+    await boardingCallPanel.value?.afterVehicleCompleted(vehicleId)
+  }
+}
+
 watch(
   () => props.voyageId,
   async id => {
@@ -179,6 +189,7 @@ const vehicleRows = computed(() => (
 const orderedVehicleRows = computed(() => {
   const positions = new Map((props.plan?.placements ?? []).map(p => [String(p.reservationVehicleId), p]))
   const orderOf = row => {
+    if (row.action === 'unload') return row.unloadingOrder ?? Number.MAX_SAFE_INTEGER
     const position = positions.get(String(row.id))
     const value = row.action === 'load' ? position?.loadingOrder : position?.unloadingOrder
     return value == null ? Number.MAX_SAFE_INTEGER : Number(value)
@@ -565,6 +576,7 @@ async function runVehicle(item, playback = null, forceAnimation = false) {
   try {
     let refreshed = false
     await runConfirmedVehicleOperation({
+      requestFirst: item.action === 'unload',
       request: () => completeVehicleOperation(item.id, stop, item.action, keys.get(operationKey)),
       held,
       onConfirmed() {
@@ -572,9 +584,13 @@ async function runVehicle(item, playback = null, forceAnimation = false) {
         notice.value = `차량 ${item.id} · ${item.action === 'load' ? '승선 완료' : '하선 완료'}`
       },
       onPlaybackError(playbackError) {
+        if (item.action === 'unload') {
+          error.value = '하선 상태는 저장됐지만 3D 이동을 재생하지 못했습니다. 상태를 새로고침해 주세요.'
+          return
+        }
         error.value = playbackError?.message === 'PLAYBACK_UNAVAILABLE'
-          ? '서버 차량 처리는 완료됐지만 물리 램프 경로 proof가 없어 애니메이션을 생략했습니다.'
-          : '서버 차량 처리는 완료됐지만 검증 경로 애니메이션 재생 중 오류가 발생했습니다.'
+          ? '현재 배치의 승하선 경로 또는 열린 램프를 확인할 수 없어 차량 상태를 변경하지 않았습니다.'
+          : '승하선 애니메이션을 재생하지 못해 차량 상태를 변경하지 않았습니다.'
       },
       refresh: async () => {
         refreshed = await finishUpdate(id, null, true)
@@ -584,7 +600,7 @@ async function runVehicle(item, playback = null, forceAnimation = false) {
     if (refreshed) await advanceHistory(item.id, nextIds)
     return true
   } catch (failure) {
-    error.value = describe(failure)
+    if (!error.value) error.value = describe(failure)
     return false
   } finally {
     busy.value = false
@@ -600,14 +616,15 @@ async function processCalledVehicle(vehicleId) {
 }
 
 async function runVehicleBatch(action) {
-  const items = orderedVehicleRows.value.filter(row => row.action === action && (row.enabled ?? canProcessVehicle(row)))
+  const items = orderedVehicleRows.value.filter(row => row.action === action)
   if (busy.value || !props.rampOpen || !items.length) return
   if (action === 'load' && unloadingPending.value) return
   if (!window.confirm(`${items.length}대 차량을 ${action === 'load' ? '승선' : '하선'} 처리할까요?`)) return
 
   // 전체 처리도 차량별 서버 확인과 검증 경로 재생을 순서대로 완료한다.
   for (const item of items) {
-    if (!await runVehicle(item, null, true)) break
+    const current = orderedVehicleRows.value.find(row => String(row.id) === String(item.id) && row.action === action)
+    if (!current || !canProcessVehicle(current) || !await runVehicle(current, null, true)) break
   }
 }
 async function resolveNoShow(vehicle) {
@@ -744,6 +761,7 @@ const sceneControls = computed(() => {
     canRecall: Boolean(call?.canRecall && !locked),
     vehicles: orderedVehicleRows.value.map(row => ({
       id: row.id, action: row.action,
+      unloadingOrder: row.unloadingOrder,
       plate: props.vehicles.find(v => String(v.id) === String(row.id))?.plateNumber ?? String(row.id),
       enabled: !locked && action === row.action && canProcessVehicle(row),
     })),
@@ -778,7 +796,6 @@ async function runSceneAction() {
 
 defineExpose({
   sceneControls, runSceneAction, runIndividualVehicle,
-  openSceneBoard: () => boardingCallPanel.value?.openBoard(),
   requestSceneCall: () => { if (sceneControls.value.canCall) return boardingCallPanel.value?.requestNext() },
   processSceneCall: () => { if (sceneControls.value.canProcessCall) return boardingCallPanel.value?.processCurrent() },
   recallSceneCall: () => { if (sceneControls.value.canRecall) return boardingCallPanel.value?.requestRecall() },
@@ -923,6 +940,7 @@ defineExpose({
           :stop-id="stopId"
           :process-vehicle="processCalledVehicle"
           @boarded="refresh"
+          @remote-change="handleRemoteCallChange"
         />
 
         <p v-if="earlierCheckedIn.length" role="status">

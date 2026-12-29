@@ -1,0 +1,6 @@
+.unloading-manifest summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+.unloading-counts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 8px; }
+.unloading-counts p { margin: 0; }
+.unloading-counts strong { margin-left: 4px; }
+.unloading-note { font-size: .9rem; }
+.unloading-manifest .admin-table-scroll { margin-top: 10px; }

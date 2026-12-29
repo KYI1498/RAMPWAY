@@ -1,27 +1,22 @@
 <script setup>
 // 1. 화면 · BoardingCallPanel
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getBoardingCall, callBoarding, listBoardingAlerts, decideBoarding } from '../../services/boardingCalls'
 import { createBoardingPoller } from './boardingPoller.js'
 import { useAdminAuthStore } from '../../stores/adminAuth'
-import { boardingAnnouncementText } from '../../services/ttsService'
 
 const props = defineProps({
   stopId: { type: [Number, String], required: true },
   processVehicle: { type: Function, default: null },
 })
-const emit = defineEmits(['boarded', 'alerts'])
+const emit = defineEmits(['boarded', 'alerts', 'remote-change'])
 const field = useAdminAuthStore().role === 'FIELD_MANAGER'
 const current = ref(null), busy = ref(false), error = ref(''), denied = ref(false)
-const boardOpen = ref(false), processing = ref(false)
-const boardDialog = ref(null)
+const processing = ref(false)
 let previous = '', lastActiveVehicleId = '', generation = 0
 const labels = { CALLED: '최초 호출', REMINDER_1: '재안내 1차', REMINDER_2: '재안내 2차',
   REMINDER_3: '재안내 3차', ENTERED: '번호판 확인', NO_SHOW_ALERTED: '현장 확인 대기' }
-const canDecide = computed(() => ['ENTERED', 'NO_SHOW_ALERTED'].includes(current.value?.phase))
-const announcementText = computed(() => current.value
-  ? boardingAnnouncementText(current.value.plateNumber, current.value.phase !== 'CALLED')
-  : '승선 호출 대기 중입니다.')
+const canDecide = computed(() => ['ENTERED', 'REMINDER_2', 'NO_SHOW_ALERTED'].includes(current.value?.phase))
 function apply(call, initial = false) {
   const key = call ? [call.vehicleId, call.calledAt, call.phase].join(':') : ''
   if (call?.vehicleId != null) lastActiveVehicleId = String(call.vehicleId)
@@ -34,7 +29,13 @@ const poller = createBoardingPoller({
     ? (await listBoardingAlerts()).find(a => String(a.stopId) === String(props.stopId))?.current ?? null
     : (await getBoardingCall(props.stopId))?.current ?? null,
   interval: 2000,
-  onData(data, initial) { denied.value = false; error.value = ''; apply(data, initial) },
+  onData(data, initial) {
+    const before = current.value?.vehicleId
+    denied.value = false; error.value = ''; apply(data, initial)
+    // 현장에서 처리해 호출이 사라지면 선박 화면의 차량 상태도 다시 조회한다.
+    if (!field && !initial && before != null && String(before) !== String(data?.vehicleId)
+      && !busy.value && !processing.value) emit('remote-change', before)
+  },
   onError(e) { error.value = e.response?.data?.detail ?? '승선 호출 상태를 조회하지 못했습니다.' },
   onDenied() { denied.value = true; current.value = null; error.value = '담당 기항지를 확인해 주세요.' },
 })
@@ -55,11 +56,6 @@ async function processCurrent() {
     processing.value = false
   }
 }
-watch(boardOpen, async open => {
-  await nextTick()
-  if (open && !boardDialog.value?.open) boardDialog.value?.showModal()
-  else if (!open && boardDialog.value?.open) boardDialog.value.close()
-})
 // 차량 처리 성공 뒤 현재 호출(또는 직전 폴링으로 비워진 활성 호출)이 해당 차량이면 서버에 다음 순서를 요청한다.
 async function afterVehicleCompleted(vehicleId) {
   const targetId = String(vehicleId)
@@ -72,7 +68,6 @@ async function afterVehicleCompleted(vehicleId) {
 }
 defineExpose({
   afterVehicleCompleted,
-  openBoard: () => { boardOpen.value = true },
   sceneCall: computed(() => ({
     current: current.value, busy: busy.value || processing.value || denied.value,
     canRecall: Boolean(current.value && !canDecide.value && !busy.value && !denied.value),
@@ -109,15 +104,7 @@ onBeforeUnmount(() => { generation++; poller.stop(); emit('alerts', []) })
 <template>
   <section class="admin-panel boarding-call-panel">
     <h2>승선 호출 전광판</h2>
-    <div class="boarding-display" aria-live="polite">
-      <template v-if="current">
-        <strong>승선 순서 {{ current.loadingOrder }}번</strong>
-        <strong>{{ current.plateNumber }}</strong>
-        <span>{{ labels[current.phase] ?? current.phase }}</span>
-        <p class="boarding-announcement">{{ announcementText }}</p>
-      </template>
-      <p v-else class="boarding-announcement">{{ announcementText }}</p>
-    </div>
+    <p v-if="current" role="status">승선 순서 {{ current.loadingOrder }}번 · {{ current.plateNumber }} · {{ labels[current.phase] ?? current.phase }}</p>
     <p v-if="current && !field" class="boarding-hint">
       현재 차량의 승선 완료 또는 현장 확인 후 다음 차량이 자동 호출됩니다.
     </p>
@@ -130,20 +117,12 @@ onBeforeUnmount(() => { generation++; poller.stop(); emit('alerts', []) })
       </template>
       <template v-else>
         <button type="button" class="admin-action" :disabled="busy || !canDecide" @click="action('board')">승선 처리</button>
-        <button type="button" class="admin-outline" :disabled="busy || current?.phase !== 'NO_SHOW_ALERTED'" @click="action('no-show')">미탑승 확정</button>
+        <button type="button" class="admin-outline" :disabled="busy || !['REMINDER_2', 'NO_SHOW_ALERTED'].includes(current?.phase)" @click="action('no-show')">미탑승 확정</button>
       </template>
-      <button type="button" class="admin-outline" @click="boardOpen = true">전광판 보기</button>
       <!-- 고객용 전광판은 같은 기항지의 공개 호출 정보를 조회한다. -->
       <RouterLink class="admin-outline" :to="{ name: 'display-boarding', params: { stopId } }"
         target="_blank" rel="noopener">고객용 승선 안내</RouterLink>
     </div>
-    <Teleport to="body">
-    <dialog ref="boardDialog" class="call-board" aria-label="승선 안내 전광판" @close="boardOpen = false">
-      <div class="board-top"><strong>RAMPWAY · 승선 안내</strong><button type="button" @click="boardOpen = false">닫기</button></div>
-      <div class="board-plate">{{ current?.plateNumber ?? '대기 중' }}</div>
-      <p>{{ announcementText }}</p>
-    </dialog>
-    </Teleport>
     <p v-if="error" role="alert">{{ error }}</p>
   </section>
 </template>

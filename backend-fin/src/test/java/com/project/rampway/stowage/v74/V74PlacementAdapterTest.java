@@ -182,9 +182,16 @@ class V74PlacementAdapterTest {
         layout.set("obstacles",json.readTree("[{\"id\":\"CENTER_CASING\",\"x_min_mm\":-800,\"x_max_mm\":800,\"z_min_mm\":42900,\"z_max_mm\":49900,\"exclusion_zone\":{\"x_min_mm\":-1400,\"x_max_mm\":1400,\"z_min_mm\":41900,\"z_max_mm\":50200}}]"));
         layout.set("lanes",json.createArrayNode());
         layout.set("lane_policy",json.readTree("{\"type\":\"DYNAMIC\",\"require_path_validation\":true,\"require_swept_footprint_validation\":true}"));
-        layout.set("ramps",json.readTree("[{\"id\":\"BOW_RAMP\",\"z_mm\":0,\"x_center_mm\":0}]"));
+        layout.set("ramps",json.readTree("[{\"id\":\"BOW_RAMP\",\"z_mm\":0,\"x_center_mm\":0,\"width_mm\":5800,\"length_mm\":4600}]"));
         layout.set("areas",json.readTree("{\"usable_parking_area_mm2\":477240000,\"bow_parking_area_mm2\":272832000,\"stern_parking_area_mm2\":204408000}"));
         assertDoesNotThrow(() -> adapter.verifyNativeCentered(input));
+        var normalized=(JsonNode)org.springframework.test.util.ReflectionTestUtils.invokeMethod(adapter,"normalizeForEngine",input);
+        var engineLayout=normalized.path("decks").get(0).path("layoutData");
+        assertEquals(6400,engineLayout.path("ramps").get(0).path("x_center_mm").asInt());
+        assertEquals(5800,engineLayout.path("ramps").get(0).path("width_mm").asInt());
+        assertEquals(4600,engineLayout.path("ramps").get(0).path("length_mm").asInt());
+        assertEquals(0,layout.path("ramps").get(0).path("x_center_mm").asInt());
+        assertEquals("GEOMETRY_ONLY_UNVERIFIED",engineLayout.path("ramp_visual_status").asString());
         var vehicles = (tools.jackson.databind.node.ArrayNode) input.path("vehicles");
         vehicles.addObject().put("vehicleModelId", 6).put("vehicleType", "TRUCK").put("lengthMm", 12610).put("widthMm", 2490).put("heightMm", 2870);
         var truck = vehicles.addObject().put("vehicleModelId", 7).put("vehicleType", "TRUCK").put("lengthMm", 12630).put("widthMm", 2495).put("heightMm", 2980);

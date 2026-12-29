@@ -37,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 // 회원과 비회원의 편도 여객·차량 예약을 저장하고 결제 대기 자리를 확보한다.
 @Service
 public class ReservationCreationService {
+    @Value("${rampway.demo.vehicle-weight-enabled:false}")
+    private boolean demoVehicleWeightEnabled;
     private final MemberRepository members;
     private final VoyageStopRepository stops;
     private final VoyageSegmentRepository segments;
@@ -261,6 +263,7 @@ public class ReservationCreationService {
         var row = new ReservationVehicle(reservation, vehicle.savedVehicleId(),
                 people.get(vehicle.input().driverPassengerIndex()).getId(), charge.fareId(), vehicle.plate(), vehicle.specs(), charge.amount());
         row.setVehicleModelId(vehicle.model().getId());
+        DemoVehicleWeight.apply(demoVehicleWeightEnabled, row);
         row.allocateSpace(pool);
         if ("WHITELIST".equals(pool)) row.recordWhitelistVerification(whitelist.vehicleId(), Instant.now());
         return row;

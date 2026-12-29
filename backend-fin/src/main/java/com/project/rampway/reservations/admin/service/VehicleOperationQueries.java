@@ -11,6 +11,8 @@ import com.project.rampway.reservations.admin.dto.*;
 import com.project.rampway.reservations.entity.*;
 import com.project.rampway.reservations.repository.*;
 import com.project.rampway.voyages.repository.*;
+import com.project.rampway.vehicles.repository.VehicleModelRepository;
+import com.project.rampway.vehicles.entity.VehicleModel;
 
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
@@ -33,6 +35,7 @@ public class VehicleOperationQueries {
     private final VehiclePlacementRepository placements;
     private final VehicleEventRepository events;
     private final PlateLogRepository plates;
+    private final VehicleModelRepository models;
 
     public VehicleOperationQueries(
             ReservationVehicleRepository vehicles,
@@ -45,7 +48,8 @@ public class VehicleOperationQueries {
             PlacementPlanRepository plans,
             VehiclePlacementRepository placements,
             VehicleEventRepository events,
-            PlateLogRepository plates) {
+            PlateLogRepository plates,
+            VehicleModelRepository models) {
         this.vehicles = vehicles;
         this.reservations = reservations;
         this.passengers = passengers;
@@ -57,6 +61,7 @@ public class VehicleOperationQueries {
         this.placements = placements;
         this.events = events;
         this.plates = plates;
+        this.models = models;
     }
 
     // 운항 소속과 선박·기항지 활성 배정을 함께 검사한다.
@@ -171,6 +176,10 @@ public class VehicleOperationQueries {
                 page.getPageNumber(), page.getPageSize(), Sort.by("id")));
         var map = reservations.findAllById(all.getContent().stream().map(ReservationVehicle::getReservationId).distinct().toList())
                 .stream().collect(java.util.stream.Collectors.toMap(Reservation::getId, r -> r));
+        var modelIds = all.getContent().stream().map(ReservationVehicle::getVehicleModelId)
+                .filter(Objects::nonNull).distinct().toList();
+        var modelMap = models.findAllById(modelIds).stream()
+                .collect(java.util.stream.Collectors.toMap(VehicleModel::getId, m -> m));
         var approved =
                 plans.findByVoyageStopId(stop).stream()
                         .filter(p -> "APPROVED".equals(p.getStatus()))
@@ -192,6 +201,7 @@ public class VehicleOperationQueries {
                                 v -> {
                                     var r = map.get(v.getReservationId());
                                     var p = positions.get(v.getId());
+                                    var model = modelMap.get(v.getVehicleModelId());
                                     return new VehicleProgress(
                                             v.getId(),
                                             r.getId(),
@@ -200,6 +210,8 @@ public class VehicleOperationQueries {
                                             r.getAlightingStopId(),
                                             v.getPlateNumber(),
                                             v.getVehicleType(),
+                                            model == null ? null : model.getModelName(),
+                                            model == null ? null : model.getTrimName(),
                                             v.getStatus(),
                                             v.getYardState(),
                                             v.getScaleCode(),
@@ -311,7 +323,7 @@ public class VehicleOperationQueries {
                                                         : "UNLOAD".equals(e.getEventType())
                                                                 ? "UNLOADED"
                                                                 : null,
-                                                time(e.getOccurredAt()))));
+                                                time(e.getOccurredAt()), transitEvent(e))));
     }
 
     // 요청 키·이전 상태·완료 상태를 차량 이벤트로 저장한다.
@@ -323,7 +335,8 @@ public class VehicleOperationQueries {
             long stop,
             Long plan,
             String key,
-            String previous) {
+            String previous,
+            tools.jackson.databind.JsonNode transitEvent) {
         if (events.findByIdempotencyKey(key).isPresent()) return Optional.empty();
         var e = VehicleEvent.createForAdmin();
         e.setReservationVehicleId(vehicle);
@@ -341,6 +354,10 @@ public class VehicleOperationQueries {
                         .createObjectNode()
                         .put("previousStatus", previous)
                         .put("status", operation.completedStatus);
+        if (transitEvent != null) {
+            try { details.set("transitEvent", new com.fasterxml.jackson.databind.ObjectMapper().readTree(transitEvent.toString())); }
+            catch (com.fasterxml.jackson.core.JsonProcessingException ex) { throw new IllegalStateException(ex); }
+        }
         e.setDetails(details);
         events.saveAndFlush(e);
         return Optional.of(
@@ -350,7 +367,12 @@ public class VehicleOperationQueries {
                         voyage,
                         stop,
                         operation.completedStatus,
-                        time(e.getOccurredAt())));
+                        time(e.getOccurredAt()), transitEvent));
+    }
+
+    private static tools.jackson.databind.JsonNode transitEvent(VehicleEvent event) {
+        var node = event.getDetails() == null ? null : event.getDetails().get("transitEvent");
+        return node == null || node.isNull() ? null : new tools.jackson.databind.ObjectMapper().readTree(node.toString());
     }
 
     // 선적·하선 상태와 시각을 갱신한다.

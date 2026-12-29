@@ -2,6 +2,7 @@
   "personalBoarding": {
     "sailingInfo": "航行信息",
     "deckLabel": "车辆甲板",
+    "voyageSegment": "航行区间",
     "myVehicle": "查询车辆",
     "deckArea": "甲板区域",
     "deckTitle": "查询车辆位置",

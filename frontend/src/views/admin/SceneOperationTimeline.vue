@@ -3,9 +3,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 const props = defineProps({
   controls: { type: Object, default: null },
+  stopId: { type: [Number, String], default: null },
   speed: { type: Number, default: 1 },
 })
-const emit = defineEmits(['execute', 'call', 'process-call', 'recall', 'skip', 'board', 'update:speed'])
+const emit = defineEmits(['execute', 'call', 'process-call', 'recall', 'skip', 'update:speed'])
 const track = ref(null)
 const labels = {
   generate: '배치 생성', approve: '배치 확정', START: '운항 시작',
@@ -55,8 +56,8 @@ watch(() => props.controls?.index, async () => {
         <button type="button" :disabled="!controls?.canProcessCall" @click="emit('process-call')">호출 차량 승선</button>
         <span v-if="controls?.call">{{ controls.call.plateNumber }}</span>
       </div>
-      <div v-if="controls?.callAvailable" class="timeline-board">
-        <button type="button" @click="emit('board')">전광판 보기</button>
+      <div v-if="controls?.callAvailable && stopId" class="timeline-board">
+        <RouterLink :to="{ name: 'display-boarding', params: { stopId } }" target="_blank" rel="noopener">고객용 승선 안내</RouterLink>
       </div>
       <div class="timeline-tools">
         <span>속도</span>
@@ -84,6 +85,7 @@ header span, .timeline-tools { font-size: 13px; }
 .timeline-tools { margin-left: auto; }
 button { border: 1px solid #aabed5; border-radius: 7px; background: white; color: #17477c; padding: 6px 10px; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
+.timeline-board a { display: inline-block; border: 1px solid #aabed5; border-radius: 7px; padding: 6px 10px; color: #17477c; text-decoration: none; }
 .primary, button[aria-pressed="true"] { background: #1767e8; color: white; border-color: #1767e8; }
 p { margin: 6px 0 0; font-size: 13px; }
 .error { color: #b42318; }

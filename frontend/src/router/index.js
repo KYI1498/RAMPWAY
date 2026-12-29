@@ -25,6 +25,11 @@ export default createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/preview/customer-vehicle',
+      name: 'customer-vehicle-preview',
+      component: () => import('../views/guidance/CustomerVehiclePreview.vue'),
+    },
+    {
       path: '/display',
       name: 'display-select',
       component: () => import('../views/display/DisplaySelectView.vue'),

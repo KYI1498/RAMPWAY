@@ -2,12 +2,13 @@
 // 1. Three.js 갑판 장면과 차량 애니메이션 표시
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, EdgesGeometry, Group,
+  Box3, BoxGeometry, BufferGeometry, CanvasTexture, Color, DirectionalLight, EdgesGeometry, Group,
   HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, Raycaster, Scene, Vector2, Vector3,
-  WebGLRenderer,
+  RepeatWrapping, WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { createHarborScenery } from './vesselHarborScene.js'
 import {
   CASING_CONFIG, createFerry, createVehicle, disposeFerry, disposeVehicle,
   createVehicleWeightSurface, updateVehicleWeightSurface,
@@ -23,6 +24,7 @@ import { sceneGeometryKey } from './sceneGeometryKey.js'
 import { calculateDeckMoments } from './deckMoments.js'
 import { isBoardingPlaybackCandidate, isUnloadingPlaybackCandidate } from './vehiclePlaybackState.js'
 import { verifiedTransitRoute } from './verifiedTransitRoute.js'
+import { visualTransitRoute } from './visualTransitRoute.js'
 import { placementValidationReason } from './placementFeedback.js'
 import { VIcon } from 'vuetify/components'
 import { useUiStore } from '../../stores/ui'
@@ -33,6 +35,7 @@ const props = defineProps({
   vehicles: { type: Array, required: true },
   selectedId: { type: String, default: '' },
   tripId: { type: String, required: true },
+  portName: { type: String, default: '' },
   casing: { type: Object, default: () => CASING_CONFIG },
   loadZones: { type: Array, default: () => [] },
   exclusions: { type: Array, default: () => [] },
@@ -50,6 +53,7 @@ const props = defineProps({
   operationalRampOpen: { type: Boolean, default: false },
   roofVisible: { type: Boolean, default: undefined },
   unloadingStopOrder: { type: Number, default: null },
+  boardingStopOrder: { type: Number, default: null },
   playbackSpeed: { type: Number, default: 1 },
   generationModal: { type: Boolean, default: false },
   sidebarLayout: { type: Boolean, default: false },
@@ -128,7 +132,7 @@ const confirmedUnloadedCount = computed(() => {
 })
 function nextBoardingVehicle() {
   return visiblePlacements.value.filter(item => isBoardingPlaybackCandidate(item, {
-    stopOrder: props.unloadingStopOrder,
+    stopOrder: props.boardingStopOrder ?? props.unloadingStopOrder,
   }) && orderValue(item, 'loadingOrder') != null)
     .sort((a, b) => orderValue(a, 'loadingOrder') - orderValue(b, 'loadingOrder'))[0] ?? null
 }
@@ -226,6 +230,7 @@ let observer
 let scene
 let camera
 let ground
+let harborScenery
 let ferry
 let deckPlane
 let frameHeight = 25
@@ -261,19 +266,49 @@ function render() {
   })
 }
 
+// 1. 선체와 구분되는 바다색을 밝은 화면과 어두운 화면에 각각 적용한다.
+const seaColors = { light: 0x17698f, dark: 0x103e59 }
 function updateSceneTheme() {
   if (!scene || !ground) return
-  scene.background.setHex(ui.isDark ? 0x0f172a : 0xf4f7fb)
-  ground.material.color.setHex(ui.isDark ? 0x0f172a : 0xf4f7fb)
+  const color = ui.isDark ? seaColors.dark : seaColors.light
+  scene.background.setHex(color)
+  ground.material.color.setHex(color)
   render()
+}
+
+// 2. 반복 가능한 옅은 물결 무늬를 한 번 생성해 바다 표면에 사용한다.
+function createSeaTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const context = canvas.getContext('2d')
+  if (!context) return null
+  context.fillStyle = '#e3e8eb'
+  context.fillRect(0, 0, 256, 256)
+  for (let row = 0; row < 32; row++) {
+    context.beginPath()
+    for (let x = 0; x <= 256; x++) {
+      const y = row * 8 + 4 + Math.sin(x * Math.PI / 64 + row * 0.7) * 1.5
+      if (x === 0) context.moveTo(x, y)
+      else context.lineTo(x, y)
+    }
+    context.strokeStyle = row % 3 === 0 ? 'rgba(255,255,255,.23)' : 'rgba(70,100,120,.07)'
+    context.lineWidth = 1
+    context.stroke()
+  }
+  const texture = new CanvasTexture(canvas)
+  texture.wrapS = texture.wrapT = RepeatWrapping
+  texture.repeat.set(12, 12)
+  return texture
 }
 
 function disposeObject(object) {
   object.removeFromParent()
   object.traverse(child => {
     child.geometry?.dispose()
-    child.material?.map?.dispose()
-    child.material?.dispose()
+    for (const material of [].concat(child.material ?? [])) {
+      material.map?.dispose()
+      material.dispose()
+    }
   })
 }
 
@@ -334,25 +369,19 @@ function updateBoardingOpacity(mesh, item) {
 
 function vehicleOpacity(item) {
   if (heldBoardings.has(String(item.id))) return 0.45
-  // 계획 차량도 실선처럼 표시해 겹친 투명 면 때문에 외형이 흐려지지 않게 한다.
-  return 1
+  // 승선 완료 차량만 불투명하게 표시하고 예정 차량은 갑판이 비치도록 한다.
+  if (completedVehicle.value?.id === item.id && completedVehicle.value.color === 0x22c55e) return 1
+  return item.status === 'LOADED' ? 1 : 0.32
 }
 
 // 4. 승선·하선 순서에 맞춰 강조할 차량을 추린다.
 function sequenceTargets() {
   const targets = []
-  if (props.unloadingStopOrder != null) {
-    for (const item of visiblePlacements.value) {
-      if (item.status === 'LOADED' && Number(item.alightingStopOrder) === props.unloadingStopOrder) {
-        targets.push({ item, color: 0xf59e0b })
-      }
-    }
-  }
-
   const boarding = nextBoardingVehicle()
   const unloading = nextUnloadingVehicle()
-  if (boarding) targets.push({ item: boarding, color: 0xf59e0b })
-  if (unloading && unloading.id !== boarding?.id && !targets.some(t => t.item.id === unloading.id)) targets.push({ item: unloading, color: 0xf59e0b })
+  // 하선 대상이 있으면 먼저 하선 순서를, 이후에는 승선 순서를 강조한다.
+  if (unloading) targets.push({ item: unloading, color: 0xfacc15 })
+  else if (boarding) targets.push({ item: boarding, color: 0xfacc15 })
   if (completedVehicle.value && completedVehicle.value.until > Date.now()) {
     const item = visiblePlacements.value.find(vehicle => vehicle.id === completedVehicle.value.id)
     if (item) targets.push({ item, color: completedVehicle.value.color, completed: true })
@@ -418,10 +447,10 @@ function pulseSequenceHighlights(time = performance.now()) {
 function showCompletedVehicle(id, color) {
   if (completedTimer) window.clearTimeout(completedTimer)
   completedVehicle.value = { id, color, until: Date.now() + 1500 }
-  syncSequenceHighlights()
+  updateVehicles()
   completedTimer = window.setTimeout(() => {
     completedVehicle.value = null
-    syncSequenceHighlights()
+    updateVehicles()
   }, 1500)
 }
 
@@ -485,7 +514,7 @@ function highlight() {
   selectionOutline = new Group()
   scene.add(selectionOutline)
 
-  if (!current.value || !isVisibleVehicle(current.value) || !hasDimensions(current.value) || !showVehicles.value) {
+  if (!activeSelectedId.value || !current.value || !isVisibleVehicle(current.value) || !hasDimensions(current.value) || !showVehicles.value) {
     render()
     return
   }
@@ -497,7 +526,7 @@ function highlight() {
   const height = current.value.heightMm / 1000 * VEHICLE_DISPLAY_SCALE + 0.12
   const sequenceTarget = sequenceTargets().some(({ item }) => item.id === current.value.id)
   selectionOutline.add(new LineSegments(new EdgesGeometry(new BoxGeometry(length, height, width)),
-    new LineBasicMaterial({ color: invalidPlacementId.value === current.value.id ? 0xef4444 : sequenceTarget ? 0xf59e0b : 0x1d4ed8 })))
+    new LineBasicMaterial({ color: invalidPlacementId.value === current.value.id ? 0xef4444 : sequenceTarget ? 0xfacc15 : 0x1d4ed8 })))
   selectionOutline.position.set(position.x, FERRY_CONFIG.deckSurfaceY + 0.034 + height / 2, position.z)
   selectionOutline.rotation.y = position.rotationY
   render()
@@ -663,11 +692,17 @@ function resize() {
 function fitView(top = false) {
   if (!controls || !ferry || !host.value) return
   const bounds = new Box3().setFromObject(ferry, true)
+  if (harborScenery) {
+    for (const child of harborScenery.children) {
+      if (!child.userData.backgroundTerrain) bounds.expandByObject(child, true)
+    }
+  }
   const center = bounds.getCenter(new Vector3())
   controls.target.set(center.x, 0, center.z)
 
   if (top) {
-    camera.position.set(center.x, 65, center.z - 0.01)
+    // +Z 쪽에서 수직으로 내려다봐 기본 시점과 갑구·선미의 좌우를 유지한다.
+    camera.position.set(center.x, 65, center.z + 0.01)
   } else {
     camera.position.set(center.x - 9, 27, center.z + 38)
   }
@@ -749,7 +784,21 @@ function buildFerry() {
     zones: [],
   })
   scene.add(ferry)
+  rebuildHarbor()
 }
+
+// 기항지 변경 시 선박과 차량은 유지하고 배경 모형만 교체한다.
+function rebuildHarbor() {
+  if (!scene || !ferry) return
+  if (harborScenery) disposeObject(harborScenery)
+  const ramp = ferry.userData.ramp
+  if (ramp) {
+    harborScenery = createHarborScenery(ramp.userData.hingeX, ramp.userData.lengthMm / 1000, props.portName)
+    scene.add(harborScenery)
+  } else harborScenery = null
+  render()
+}
+watch(() => props.portName, rebuildHarbor)
 
 // 6. 램프 상태 변화에 맞춰 3D 모델의 개폐 동작을 재생한다.
 function animateRamp(open) {
@@ -859,6 +908,8 @@ function buildVerifiedTransitRoute(vehicle, direction) {
     action: direction === 'BOARDING' ? 'BOARD' : 'UNLOAD',
     stopOrder: direction === 'BOARDING' ? vehicle.boardingStopOrder : props.unloadingStopOrder,
     dimensions: props.dimensions,
+    // 백엔드가 현재 계획에 대해 허용한 가상 경로도 재생할 수 있다.
+    virtualPlayback: props.plan?.virtualPlaybackEligible === true,
   })
   if (!result.ok) {
     transitFailure = result.reason === 'PHYSICAL_RAMP_GEOMETRY_UNVERIFIED'
@@ -867,6 +918,18 @@ function buildVerifiedTransitRoute(vehicle, direction) {
     return null
   }
   return result.route
+}
+
+function buildPlaybackRoute(vehicle, direction) {
+  const verified = buildVerifiedTransitRoute(vehicle, direction)
+  if (verified) return verified
+  // 승인 계획과 열린 램프가 있는 경우 화면 이동을 표시한다. 저장은 서버가 별도로 검증한다.
+  if (rampState.value !== 'OPEN') return null
+  // 하선은 다음 기항지 배치 확정 전에도 실제 선내 좌표에서 시작한다.
+  if (direction === 'UNLOADING' ? vehicle.status !== 'LOADED' : props.plan?.status !== 'APPROVED') return null
+  const route = visualTransitRoute({ vehicle, ramp: ferry?.userData?.ramp?.userData, direction })
+  if (route) setFeedback('3D 이동 경로를 표시합니다. 차량 상태는 서버 확인 후 저장됩니다.')
+  return route
 }
 
 // 운영 경로는 저장된 계획의 검증 결과만 확인한다. 차량 상태는 변경하지 않는다.
@@ -885,7 +948,8 @@ function paintAnimatedVehicle(id, item) {
   const mesh = meshes.get(id)
   if (mesh) {
     mesh.userData.boardingOpacity = null
-    mesh.position.set(override.xMm / 1000, FERRY_CONFIG.deckSurfaceY + 0.034, override.zMm / 1000)
+    mesh.position.set(override.xMm / 1000, override.y ?? FERRY_CONFIG.deckSurfaceY + 0.034, override.zMm / 1000)
+    if (override.rotationY != null) mesh.rotation.y = override.rotationY
     mesh.visible = showVehicles.value
     mesh.traverse(child => {
       if (!child.isMesh || !child.material) return
@@ -965,9 +1029,14 @@ function animateVehicleAlongRoute(vehicle, route, flow) {
       const local = Math.max(0, Math.min(1, (traveled - distances[segment]) / span))
       const a = route[segment]
       const b = route[segment + 1]
+      const xMm = a.xMm + (b.xMm - a.xMm) * local
+      const hinge = ferry?.userData?.ramp?.userData?.hingeX
+      const rampDrop = Number.isFinite(hinge) ? Math.max(0, xMm / 1000 - hinge) * Math.tan(0.18) : 0
       animationOverrides.set(vehicle.id, {
-        xMm: a.xMm + (b.xMm - a.xMm) * local,
+        xMm,
         zMm: a.zMm + (b.zMm - a.zMm) * local,
+        y: FERRY_CONFIG.deckSurfaceY + 0.034 - rampDrop,
+        rotationY: Math.atan2(-(b.zMm - a.zMm), b.xMm - a.xMm),
         opacity: 1,
       })
       paintAnimatedVehicle(vehicle.id, item)
@@ -997,15 +1066,15 @@ async function playConfirmedBoarding(vehicleId) {
   if (rampState.value !== 'OPEN') {
     attemptedBoardingIds.add(id)
     heldBoardings.delete(id)
-    setFeedback('백엔드 승선 상태는 반영됐지만 램프가 열려 있지 않아 애니메이션을 생략했어요.')
+    setFeedback('램프가 열려 있지 않아 승선 처리를 시작할 수 없습니다.')
     updateVehicles()
     return false
   }
-  const route = buildVerifiedTransitRoute(vehicle, 'BOARDING')
+  const route = buildPlaybackRoute(vehicle, 'BOARDING')
   if (!route) {
     attemptedBoardingIds.add(id)
     heldBoardings.delete(id)
-    setFeedback(`백엔드 승선 상태는 반영됐지만 안전한 이동 경로가 없어 애니메이션을 생략했어요.${transitFailure ? ` (${transitFailure})` : ''}`)
+    setFeedback(`승선 경로를 확인할 수 없어 차량 상태를 변경하지 않았습니다.${transitFailure ? ` (${transitFailure})` : ''}`)
     updateVehicles()
     return false
   }
@@ -1026,11 +1095,12 @@ function holdForBoarding(vehicleId) {
 
 function cancelHeldBoarding(vehicleId) {
   heldBoardings.delete(String(vehicleId))
+  attemptedBoardingIds.delete(String(vehicleId))
 }
 
 function holdForUnloading(vehicleId) {
   const id = String(vehicleId)
-  const vehicle = placements.value.find(item => item.id === id)
+  const vehicle = placements.value.find(item => String(item.id) === id)
   if (!vehicle || vehicle.status !== 'LOADED' || heldUnloads.has(id) || vehicleAnimationActive.value || !resolvePlacementPosition(vehicle)) return false
   heldUnloads.set(id, { ...vehicle })
   return true
@@ -1040,21 +1110,31 @@ function cancelHeldUnloading(vehicleId) {
   heldUnloads.delete(String(vehicleId))
 }
 
-async function playConfirmedUnloading(vehicleId) {
+async function playConfirmedUnloading(vehicleId, transitEvent) {
   const id = String(vehicleId)
   const vehicle = heldUnloads.get(id)
   if (!vehicle || componentUnmounted) { heldUnloads.delete(id); return false }
-  if (!placements.value.some(item => item.id === id)) placements.value = [...placements.value, vehicle]
+  if (!placements.value.some(item => String(item.id) === id)) placements.value = [...placements.value, vehicle]
   try {
     if (rampState.value !== 'OPEN') {
-      setFeedback('백엔드 하선 완료를 반영했어요. 램프가 닫혀 있어 애니메이션은 생략했어요.')
+      setFeedback('램프가 닫혀 있어 하선 처리를 시작할 수 없습니다.')
       return false
     }
-  const route = buildVerifiedTransitRoute(vehicle, 'UNLOADING')
-    if (!route) {
-      setFeedback('백엔드 하선 완료를 반영했어요. 안전한 이동 경로가 없어 애니메이션은 생략했어요.')
-      return false
-    }
+    // 서버가 현재 차량·장애물을 반영해 검증한 경로만 재생한다.
+    // 화면 모델의 순간적인 겹침은 별도 검증 조건으로 사용하지 않는다.
+    const length = Number(props.dimensions?.deckLengthMm)
+    const width = Number(props.dimensions?.deckWidthMm)
+    const points = transitEvent?.waypoints
+    if (transitEvent?.action !== 'UNLOAD' || Number(transitEvent?.reservationVehicleId) !== Number(vehicleId)
+      || !Number.isFinite(length) || !Number.isFinite(width) || !Array.isArray(points) || points.length < 2) return false
+    const approach = transitEvent.rampApproach
+    const playbackPoints = approach && Number.isFinite(Number(approach.xMm)) && Number.isFinite(Number(approach.yMm))
+      ? [...points, approach] : points
+    const route = playbackPoints.map(point => ({
+      xMm: length / 2 - Number(point.yMm),
+      zMm: Number(point.xMm) - width / 2,
+    })).filter((point, index, all) => !index || point.xMm !== all[index - 1].xMm || point.zMm !== all[index - 1].zMm)
+    if (route.some(point => !Number.isFinite(point.xMm) || !Number.isFinite(point.zMm))) return false
     return await animateVehicleAlongRoute(vehicle, route, 'UNLOADING')
   } finally {
     heldUnloads.delete(id)
@@ -1190,7 +1270,7 @@ onMounted(() => {
   host.value.append(renderer.domElement)
 
   scene = new Scene()
-  scene.background = new Color(0xf4f7fb)
+  scene.background = new Color(seaColors.light)
 
   scene.add(new HemisphereLight(0xffffff, 0x94a3b8, 2.2))
   const light = new DirectionalLight(0xffffff, 1.8)
@@ -1211,7 +1291,9 @@ onMounted(() => {
   controls.maxPolarAngle = Math.PI / 2.1
   controls.addEventListener('change', render)
 
-  ground = new Mesh(new PlaneGeometry(160, 160), new MeshStandardMaterial({ color: 0xf4f7fb, roughness: 1 }))
+  ground = new Mesh(new PlaneGeometry(160, 160), new MeshStandardMaterial({
+    color: seaColors.light, map: createSeaTexture(), roughness: 1,
+  }))
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -2.1
   ground.receiveShadow = true
@@ -1238,10 +1320,7 @@ onMounted(() => {
 
 watch(normalizedVehicles, list => {
   syncVehicleList(list)
-  if (!props.selectedId && !internalSelectedId.value && list.length) {
-    const defaultTarget = list.find(v => (v.actualWeightKg ?? 0) >= 10000) ?? list[0]
-    internalSelectedId.value = defaultTarget.id
-  }
+  if (!list.some(vehicle => vehicle.id === internalSelectedId.value)) internalSelectedId.value = ''
 }, { immediate: true })
 
 watch([placements, showVehicles], updateVehicles)
@@ -1256,7 +1335,7 @@ watch(() => props.operationalRampOpen, open => {
 watch(vehicleAnimationActive, active => {
   if (!active) void syncOperationalRamp()
 })
-watch(() => props.unloadingStopOrder, () => syncSequenceHighlights())
+watch(() => [props.boardingStopOrder, props.unloadingStopOrder], updateVehicles)
 
 watch(showRoof, visible => {
   setCoveredDeckVisible(ferry, visible)

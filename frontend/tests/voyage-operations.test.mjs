@@ -5,7 +5,7 @@ import { placementWorkflowGuide, placementWorkflowSteps, vehicleActions, voyageA
 const stops = [{ id: 6218, stopOrder: 1 }, { id: 6219, stopOrder: 2 }, { id: 6220, stopOrder: 3 }]
 const vehicles = [
   { id: 11801, status: 'LOADED', boardingStopOrder: 1, alightingStopOrder: 3 },
-  { id: 11802, status: 'LOADED', boardingStopOrder: 1, alightingStopOrder: 2 },
+  { id: 11802, status: 'LOADED', boardingStopOrder: 1, alightingStopOrder: 2, liveUnloadingOrder: 1 },
   { id: 11803, status: 'CHECKED_IN', boardingStopOrder: 2, alightingStopOrder: 3, actualWeightKg: 1900 },
 ]
 const approved = { status: 'APPROVED', voyageStopId: 6219, placements: [{ reservationVehicleId: 11803 }] }
@@ -13,13 +13,13 @@ const jauol = { status: 'BOARDING', currentStop: { id: 6219, status: 'BOARDING',
 
 test('승인 전에는 선적 완료를 허용하지 않고 하선 대상만 구분한다', () => {
   assert.deepEqual(vehicleActions(jauol, 6219, stops, vehicles, { status: 'DRAFT' }), [
-    { id: 11802, action: 'unload', enabled: true },
+    { id: 11802, action: 'unload', unloadingOrder: 1, enabled: true },
     { id: 11803, action: 'load', enabled: false },
   ])
 })
 test('잔류 LOADED는 재선적 대상이 아니고 승인된 신규 차량만 선적 가능하다', () => {
   assert.deepEqual(vehicleActions(jauol, 6219, stops, vehicles, approved), [
-    { id: 11802, action: 'unload', enabled: true },
+    { id: 11802, action: 'unload', unloadingOrder: 1, enabled: true },
     { id: 11803, action: 'load', enabled: true },
   ])
 })

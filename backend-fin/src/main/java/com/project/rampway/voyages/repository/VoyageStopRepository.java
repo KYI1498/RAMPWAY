@@ -18,6 +18,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 // voyage_stops 영속 데이터에 접근한다.
 public interface VoyageStopRepository extends JpaRepository<VoyageStop, Long>, JpaSpecificationExecutor<VoyageStop> {
     // 검색 결과의 기항지를 항차별로 한 번에 읽는다.
+    @EntityGraph(attributePaths = "portIdReference")
     List<VoyageStop> findByVoyageIdInOrderByVoyageIdAscStopOrderAsc(Collection<Long> voyageIds);
 
     // 목록 화면에서는 정렬을 고정하고 요청한 페이지의 행만 조회한다.

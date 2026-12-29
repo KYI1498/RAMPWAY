@@ -66,14 +66,6 @@ public class PlacementInputService {
         this.segments = segments;
     }
 
-    // 지정된 12월 30일 시연 항차만 가정 램프 제원 대상을 판별한다.
-    public boolean isDecember30Demo(long voyageId) {
-        return voyages.findById(voyageId)
-                .filter(v -> "RW-DEMO24-20261230-0750".equals(v.getVoyageNumber())
-                        && java.time.LocalDate.of(2026, 12, 30).equals(v.getOperationDate()))
-                .isPresent();
-    }
-
     // 배치 입력 계약은 유지하고 장면 응답에만 차량 마스터의 외형 키를 추가한다.
     public void attachVisualModelKeys(JsonNode vehicles) {
         var ids = new java.util.HashSet<Long>();

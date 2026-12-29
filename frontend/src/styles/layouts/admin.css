@@ -241,6 +241,16 @@ a.admin-list-row { color: var(--admin-link); font-size: 16px; }
   gap: 10px;
 }
 
+.admin-query-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: rgb(var(--v-theme-ink));
+}
+.admin-query-heading h2 { margin: 0; font-size: 19px; line-height: 1.4; }
+.admin-query-heading .v-icon { color: var(--admin-link); }
+
 .admin-filters label, .admin-answer label {
   display: grid;
   gap: 4px;

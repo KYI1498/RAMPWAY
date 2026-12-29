@@ -200,7 +200,8 @@ public class AssignmentService {
     }
 
     // 회원·작업 종류별 권한 변경 감사 이력을 페이지 조회한다.
-    public Page<AccessAuditResponse> audits(Long member, String action, Pageable page) {
+    public Page<AccessAuditResponse> audits(Long member, String action, String keyword, Pageable page) {
+        String term = keyword == null ? "" : keyword.strip().toLowerCase(java.util.Locale.ROOT);
         Specification<AccessAudit> filter =
                 (root, query, cb) ->
                         cb.and(
@@ -209,7 +210,11 @@ public class AssignmentService {
                                         : cb.equal(root.get("targetMemberId"), member),
                                 action == null
                                         ? cb.conjunction()
-                                        : cb.equal(root.get("action"), action));
+                                        : cb.equal(root.get("action"), action),
+                                term.isBlank() ? cb.conjunction() : cb.or(
+                                        cb.like(root.get("actorId").as(String.class), "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%", '!'),
+                                        cb.like(root.get("targetMemberId").as(String.class), "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%", '!'),
+                                        cb.like(cb.lower(root.get("action")), "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%", '!')));
         return audits.findAll(filter, page)
                 .map(
                         a ->
