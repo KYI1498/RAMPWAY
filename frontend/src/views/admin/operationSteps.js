@@ -9,6 +9,17 @@ export function operationSteps({ progress, stopId, stop, plan, rows, rampOpen, r
   const result = (index, action, hint) => ({ steps, index, action, hint })
   const current = progress.currentStop
   const next = progress.nextStop
+  // 종료 여부는 예약 범위가 아닌 서버의 실제 다음 기항지로 판단한다.
+  if (current && !next && String(current.id) === String(stopId)
+    && ['ARRIVED', 'BOARDING'].includes(current.status)
+    && !rows.some(row => row.action === 'load')) {
+    const terminalSteps = ['기항지 도착', '램프 개방', '하선 처리', '램프 폐쇄', '운항 종료']
+    const terminal = (index, action, hint) => ({ steps: terminalSteps, index, action, hint })
+    if (!rampOpen && !rampFinalized) return terminal(1, 'ramp-open', '마지막 기항지의 램프를 개방하세요.')
+    if (rows.some(row => row.action === 'unload')) return terminal(2, 'unload', '하선 차량을 먼저 처리하세요.')
+    if (!rampFinalized) return terminal(3, 'ramp-close', '하선 완료 후 램프를 폐쇄하세요.')
+    return terminal(4, 'FINISH', '마지막 기항지 처리를 확인하고 운항을 종료하세요.')
+  }
   if (current && !next) steps[steps.length - 1] = '운항 종료'
   const samePlan = String(plan?.voyageStopId ?? '') === String(stopId)
   const status = samePlan ? plan?.status : null
@@ -26,6 +37,8 @@ export function operationSteps({ progress, stopId, stop, plan, rows, rampOpen, r
     if (rows.some(r => r.action === 'unload')) return result(first ? 5 : 2, 'unload', '하선 차량을 먼저 처리하세요.')
     if (!next && !rampFinalized) return result(steps.length - 2, 'ramp-close', '마지막 기항지의 램프를 폐쇄하세요.')
     if (next && current.boardingAllowed) return result(first ? 4 : 3, 'OPEN_BOARDING', first ? '승선을 개방하세요.' : '승선을 개방하면 재배치가 실행됩니다.')
+    if (next && !rampFinalized) return result(steps.length - 2, 'ramp-close', '하선 완료 후 램프를 폐쇄하세요.')
+    if (next) return result(steps.length - 1, 'DEPART', '다음 기항지로 출항하세요.')
     return result(steps.length - 1, 'FINISH', '마지막 기항지 처리를 확인하세요.')
   }
   if (current.status !== 'BOARDING') return null

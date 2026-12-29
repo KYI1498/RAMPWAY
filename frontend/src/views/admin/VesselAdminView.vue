@@ -1,6 +1,7 @@
 <script setup>
 import { hasStoredPlacementCoordinates } from './placementReadiness.js'
 import { preferredBoardingStop } from './boardingSelection.js'
+import { bookedRouteStops, bookedStopOrder } from './bookedRouteStops.js'
 import { koreaTime } from './operationDateTime.js'
 import SceneOperationsOverlay from './SceneOperationsOverlay.vue'
 import SceneOperationTimeline from './SceneOperationTimeline.vue'
@@ -264,6 +265,13 @@ const historicalStop = computed(() => {
 })
 
 const currentSceneStop = computed(() => liveStops.value.find(s => Number(s.id) === Number(stopId.value)))
+// 전체 노선과 별도로 DB의 유효 예약 도착 범위까지 모니터링에 표시한다.
+const monitorStops = computed(() => bookedRouteStops(liveStops.value,
+  Number(loadedSceneStopId.value) === Number(stopId.value) ? bookedStopOrder(liveScene.value) : null,
+  stopId.value))
+const routeTerminal = computed(() => liveStops.value.at(-1))
+const bookedTerminal = computed(() => liveStops.value.find(stop =>
+  Number(stop.stopOrder) === Number(bookedStopOrder(liveScene.value))))
 const nextStop = computed(() => {
   const index = liveStops.value.findIndex(stop => Number(stop.id) === Number(stopId.value))
   return index < 0 ? null : (liveStops.value[index + 1] ?? null)
@@ -1140,6 +1148,7 @@ async function refreshVehicleState({ voyageId: id }) {
   }
   Object.assign(liveScene.value, {
     vehicles: scene.vehicles,
+    lastBookedStopOrder: scene.lastBookedStopOrder,
     rampState: scene.rampState,
     rampFinalized: scene.rampFinalized,
   })
@@ -1358,8 +1367,11 @@ function selectDeckVehicle(id) {
 
         <section v-if="liveStops.length" class="admin-panel route-monitor">
           <h3>운항 중 모니터링 · 기항 순서</h3>
+          <p v-if="bookedTerminal && routeTerminal && bookedTerminal.id !== routeTerminal.id" class="vessel-detail-note">
+            예약 도착 범위는 {{ bookedTerminal.portName }}까지이며, 실제 운항 종점은 {{ routeTerminal.portName }}입니다.
+          </p>
           <ol>
-            <li v-for="stop in liveStops" :key="stop.id" :class="{ current: Number(stop.id) === Number(stopId) }">
+            <li v-for="stop in monitorStops" :key="stop.id" :class="{ current: Number(stop.id) === Number(stopId) }">
               {{ stop.stopOrder }}. {{ stop.portName }}
               <small v-if="Number(stop.id) === Number(stopId)">선택 기항지</small>
               <small v-else>{{ ({ SCHEDULED: '예정', ARRIVED: '도착', BOARDING: '승선 중', DEPARTED: '출항', COMPLETED: '완료' })[stop.status] ?? stop.status }}</small>

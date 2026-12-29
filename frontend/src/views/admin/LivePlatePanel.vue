@@ -179,9 +179,11 @@ const cameraConnected = computed(
 )
 
 function directCameraUrl(id) {
+  // AI가 실제로 사용하는 주소를 우선 표시해 원본 영상과 AI 입력을 일치시킨다.
+  const activeSource = cameraStatus.value?.cameraSourceUrl
+  if (typeof activeSource === 'string' && /^https?:\/\//i.test(activeSource)) return activeSource
   const byId = import.meta.env[`VITE_CAMERA_${id}_URL`]
   if (byId) return byId
-  if (import.meta.env.VITE_CAMERA_1_URL) return import.meta.env.VITE_CAMERA_1_URL
   const base = (import.meta.env.VITE_CAMERA_API_BASE_URL || '').replace(/\/+$/, '')
   return base ? `${base}/video` : ''
 }
@@ -358,6 +360,9 @@ onBeforeUnmount(() => {
           {{ streamState === 'error' ? '영상 연결에 실패했습니다.' : '카메라를 연결하면 영상이 표시됩니다.' }}
         </p>
       </div>
+      <p v-if="directCameraUrl(cameraId)" class="camera-connection-label">
+        원본 영상 주소 · {{ directCameraUrl(cameraId) }}
+      </p>
 
       <div
         v-if="streamState === 'error' || (streaming && !cameraConnected && cameraStatus?.camera?.camera_error)"

@@ -7,6 +7,8 @@ export function voyageActions(progress, selectedStopId) {
   if (progress.status === 'SAILING' && next) return [{ action: 'ARRIVE', stopId: next.id, label: '다음 기항지 도착' }]
   if (!current || String(current.id) !== String(selectedStopId)) return []
   if (current.status === 'ARRIVED' && !next) return [{ action: 'FINISH', stopId: current.id, label: '운항 종료' }]
+  if (current.status === 'ARRIVED' && next && !current.boardingAllowed)
+    return [{ action: 'DEPART', stopId: current.id, label: '출항' }]
   if (current.status === 'ARRIVED' && current.boardingAllowed)
     return [{ action: 'OPEN_BOARDING', stopId: current.id, label: '승선 개방' }]
   if (current.status === 'BOARDING' && next)

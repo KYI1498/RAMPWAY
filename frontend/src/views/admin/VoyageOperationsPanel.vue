@@ -215,7 +215,9 @@ const canCloseRamp = computed(() => (
   && props.rampOpen
   && !unloadingPending.value
   && !loadingPending.value
-  && (progress.value?.nextStop == null || props.plan?.status === 'APPROVED')
+  && (progress.value?.nextStop == null
+    || (progress.value?.currentStop?.status === 'ARRIVED' && !progress.value.currentStop.boardingAllowed)
+    || props.plan?.status === 'APPROVED')
 ))
 
 function canProcessVehicle(item) {
