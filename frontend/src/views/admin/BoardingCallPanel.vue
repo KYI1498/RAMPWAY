@@ -72,6 +72,7 @@ async function afterVehicleCompleted(vehicleId) {
 }
 defineExpose({
   afterVehicleCompleted,
+  openBoard: () => { boardOpen.value = true },
   sceneCall: computed(() => ({
     current: current.value, busy: busy.value || processing.value || denied.value,
     canRecall: Boolean(current.value && !canDecide.value && !busy.value && !denied.value),

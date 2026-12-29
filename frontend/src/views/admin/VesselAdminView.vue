@@ -12,7 +12,6 @@ import {
   approvePlacementPlan,
   createPlacementRevision,
   createVesselPlacementJob,
-  diagnoseVesselPlacement,
   getPlacementPlan,
   getVesselAdminSummary,
   getVesselPlacementJobResult,
@@ -111,23 +110,10 @@ const scheduleError = ref('')
 const operationProgress = ref(null)
 const deckPreview = ref(null)
 const operationsPanel = ref(null)
-// 하위 화면은 URL에 보존해 같은 항차와 배치안을 유지한다.
-const placementPanels = [
-  { id: 'original', label: '기존안 · 배치 관제' },
-  { id: 'proposal-1', label: '변경안 1 · 3D 운항 제어' },
-  { id: 'proposal-2', label: '변경안 2 · 사이드바' },
-  { id: 'proposal-3', label: '변경안 3 · 운항 순서표' },
-]
-const placementPanel = computed(() => placementPanels.find(panel => panel.id === route.query.panel)?.id ?? 'original')
+// 차량 배치 관제는 운항 순서표 화면을 기본으로 사용한다.
+const placementPanel = computed(() => 'proposal-3')
 const sceneControlsVisible = computed(() => placementPanel.value === 'proposal-1')
-function selectPlacementPanel(id) {
-  if (id === placementPanel.value || !placementPanels.some(panel => panel.id === id)) return
-  const query = { ...route.query }
-  if (id === 'original') delete query.panel
-  else query.panel = id
-  void router.replace({ query })
-}
-const scenePlaybackSpeed = ref(1)
+const scenePlaybackSpeed = ref(4)
 const sceneControlsActive = computed(() => sceneControlsVisible.value)
 const timelineActive = computed(() => placementPanel.value === 'proposal-3'
   && signedIn.value && Boolean(voyageId.value && stopId.value && dimensions.value) && coordinateContractVerified.value)
@@ -151,8 +137,6 @@ const placementJob = ref(null)
 const placementRunCounts = ref(null)
 const placementRunError = ref('')
 const placementRunNotice = ref('')
-const placementDiagnostic = ref(null)
-const diagnosingPlacement = ref(false)
 const creatingPlacement = ref(false)
 const loadingPlacementResult = ref(false)
 const placementRequestedAt = ref(null)
@@ -386,15 +370,6 @@ function unplacedReasonLabel(code) {
     PATH_REPLAY_FAILED: '이동 경로 재검증 실패',
   })[code] ?? code ?? '사유 확인 불가'
 }
-
-const failureVehicles = computed(() => {
-  const job = placementJob.value
-  if (job?.status !== 'FAILED' || !Array.isArray(job.failureDetails?.vehicleDiagnostics)) return []
-  return job.failureDetails.vehicleDiagnostics.map(item => ({
-    ...item,
-    plate: liveScene.value?.vehicles?.find(v => String(v.id) === String(item.reservationVehicleId))?.plateNumber,
-  }))
-})
 
 const balance = computed(() => {
   const current = dimensions.value
@@ -647,7 +622,6 @@ const sceneLoader = watchPlacementScene({
 })
 
 watch([isLoadingPage, signedIn, stopId], async ([loading, authenticated, id], _, onCleanup) => {
-  placementDiagnostic.value = null
   placementPlans.value = []
   plansLoadedStopId.value = null
   const requested = String(route.query.stopId ?? '') === String(id ?? '') ? validId(route.query.planId) : null
@@ -858,25 +832,6 @@ function resumePlacementGeneration() {
 
 const runPlacement = () => executePlacementJob()
 const runRearrangementPlacement = () => executePlacementJob('REARRANGEMENT')
-
-async function runPlacementDiagnostic() {
-  const stop = stopId.value
-  if (!stop || historicalStop.value || diagnosingPlacement.value || creatingPlacement.value) return
-  diagnosingPlacement.value = true
-  placementDiagnostic.value = null
-  placementRunError.value = ''
-  try {
-    const order = liveStops.value.find(item => String(item.id) === String(stop))?.stopOrder
-    const result = await diagnoseVesselPlacement(stop, Number(order) > 1 ? 'REARRANGEMENT' : 'FINAL')
-    if (String(stopId.value) === String(stop)) placementDiagnostic.value = result
-  } catch (error) {
-    if (String(stopId.value) === String(stop)) {
-      placementRunError.value = error.response?.data?.detail ?? error.message ?? '배치 진단 실패'
-    }
-  } finally {
-    diagnosingPlacement.value = false
-  }
-}
 
 async function replanCurrentStop(id) {
   await nextTick()
@@ -1090,22 +1045,30 @@ async function approvePlacement() {
 // ---------------------------------------------------------------------------
 // 램프와 운항 동기화
 // ---------------------------------------------------------------------------
-function prepareUnload(id) {
+function prepareUnload(id, forceAnimation = false) {
   const preview = deckPreview.value
-  if (!preview?.holdForUnloading(id)) return null
+  if (!preview?.holdForUnloading(id, forceAnimation)) return null
   return {
     complete: () => preview.playConfirmedUnloading(id),
     cancel: () => preview.cancelHeldUnloading(id),
   }
 }
 
-function prepareBoarding(id) {
+function prepareBoarding(id, forceAnimation = false) {
   const preview = deckPreview.value
-  if (!preview?.holdForBoarding(id)) return null
+  if (!preview?.holdForBoarding(id, forceAnimation)) return null
   return {
     complete: () => preview.playConfirmedBoarding(id),
     cancel: () => preview.cancelHeldBoarding(id),
   }
+}
+
+async function executeTimelineAction() {
+  if (['load', 'unload'].includes(operationsPanel.value?.sceneControls?.action)) {
+    scenePlaybackSpeed.value = 4
+    await nextTick()
+  }
+  await operationsPanel.value?.runSceneAction()
 }
 
 async function closeForDeparture() {
@@ -1182,13 +1145,6 @@ function selectDeckVehicle(id) {
     :destination="destination"
   >
     <template v-if="isLoadingPage">
-      <nav v-if="signedIn" class="placement-panel-tabs" aria-label="차량 배치 관제 화면">
-        <button v-for="panel in placementPanels" :key="panel.id" type="button"
-          :aria-current="placementPanel === panel.id ? 'page' : undefined"
-          :class="{ active: placementPanel === panel.id }" @click="selectPlacementPanel(panel.id)">
-          {{ panel.label }}
-        </button>
-      </nav>
       <p v-if="liveError" class="admin-panel" role="alert">{{ liveError }}</p>
       <p v-if="placementNotice" class="admin-panel" role="status">{{ placementNotice }}</p>
 
@@ -1236,29 +1192,31 @@ function selectDeckVehicle(id) {
                 :options="liveStops.map(item => ({ value: item.id, label: `${item.stopOrder} · ${item.portName}` }))"
               />
             </label>
-            <label>
-              배치안
-              <UiDropdown
-                v-model="selectedPlanId"
-                :disabled="!placementPlans.length || creatingPlacement"
-                :label="selectedPlanId ? '#' + selectedPlanId : '저장된 배치안 없음'"
-                :options="placementPlans.map(plan => ({ value: plan.id, label: '#' + plan.id + ' · ' + plan.status }))"
-              />
-            </label>
-            <button
-              type="button"
-              class="admin-action placement-task-button"
-              :disabled="!stopId || searchingPlacement || creatingPlacement || deckEditing"
-              :aria-busy="searchingPlacement"
-              @click="searchPlacement()"
-            >
-              {{ searchingPlacement ? '조회 중' : '검색하기' }}
-            </button>
+            <div class="plan-search-group">
+              <label>
+                배치안
+                <UiDropdown
+                  v-model="selectedPlanId"
+                  :disabled="!placementPlans.length || creatingPlacement"
+                  :label="selectedPlanId ? '#' + selectedPlanId : '저장된 배치안 없음'"
+                  :options="placementPlans.map(plan => ({ value: plan.id, label: '#' + plan.id + ' · ' + plan.status }))"
+                />
+              </label>
+              <button
+                type="button"
+                class="admin-action placement-task-button"
+                :disabled="!stopId || searchingPlacement || creatingPlacement || deckEditing"
+                :aria-busy="searchingPlacement"
+                @click="searchPlacement()"
+              >
+                {{ searchingPlacement ? '조회 중' : '검색하기' }}
+              </button>
+            </div>
             <button
               v-if="stopId && !historicalStop && ((!sceneControlsVisible && !timelineActive) || !dimensions || !coordinateContractVerified)"
               type="button"
               class="admin-action placement-task-button"
-              :disabled="creatingPlacement || diagnosingPlacement || searchingPlacement || deckEditing || liveScene?.rampFinalized"
+              :disabled="creatingPlacement || searchingPlacement || deckEditing || liveScene?.rampFinalized"
               @click="runPlacement()"
             >
               {{ creatingPlacement ? '배치 생성 중' : '배치 알고리즘 실행' }}
@@ -1267,19 +1225,11 @@ function selectDeckVehicle(id) {
               v-if="stopId && !historicalStop && !sceneControlsVisible && !timelineActive && Number(currentSceneStop?.stopOrder) > 1"
               type="button"
               class="admin-action placement-task-button"
-              :disabled="creatingPlacement || diagnosingPlacement || searchingPlacement || deckEditing || liveScene?.rampFinalized"
+              :disabled="creatingPlacement || searchingPlacement || deckEditing || liveScene?.rampFinalized"
               @click="runRearrangementPlacement()"
             >
               {{ creatingPlacement ? '재배치 중' : '잔류 기준 재배치' }}
             </button>
-            <button
-              v-if="stopId && !historicalStop"
-              type="button"
-              class="admin-outline placement-task-button"
-              :disabled="creatingPlacement || diagnosingPlacement || searchingPlacement || deckEditing"
-              :aria-busy="diagnosingPlacement"
-              @click="runPlacementDiagnostic"
-            >{{ diagnosingPlacement ? '배치 진단 중' : '배치 실패 진단' }}</button>
           </div>
         </div>
 
@@ -1312,7 +1262,6 @@ function selectDeckVehicle(id) {
           :on-replan="replanCurrentStop"
           :on-revise="reviseForReview"
           :prepare-boarding="prepareBoarding"
-          :is-animation-skipped="() => deckPreview?.isAnimationSkipped() ?? true"
           :prepare-unload="prepareUnload"
           :close-for-departure="closeForDeparture"
           :resume-after-departure-failure="resumeAfterDepartureFailure"
@@ -1335,21 +1284,6 @@ function selectDeckVehicle(id) {
               : placementRunError
           }}
         </p>
-        <details v-if="placementDiagnostic" class="admin-panel">
-          <summary>배치 진단 결과</summary>
-          <pre style="overflow: auto; max-height: 28rem">{{ JSON.stringify(placementDiagnostic, null, 2) }}</pre>
-        </details>
-        <section v-if="failureVehicles.length" class="admin-panel" role="status">
-          <h3>배치 탐색 진단</h3>
-          <ul>
-            <li v-for="item in failureVehicles" :key="item.reservationVehicleId">
-              {{ item.plate || ('차량 ID ' + item.reservationVehicleId) }} · {{ unplacedReasonLabel(item.reasonCode) }}
-              <span v-if="item.heightMm != null"> · {{ item.heightMm }} / {{ item.limitMm }} mm</span>
-              <span v-if="item.weightKg != null"> · {{ item.weightKg }} / {{ item.limitKg }} kg</span>
-              <span v-if="item.detail"> · {{ item.detail }}</span>
-            </li>
-          </ul>
-        </section>
         <p
           v-if="stopId && plansLoadedStopId === stopId && !selectedPlanId && !creatingPlacement && !placementRunError"
           class="admin-panel"
@@ -1432,8 +1366,9 @@ function selectDeckVehicle(id) {
         >
           <template v-if="timelineActive" #operations-timeline>
             <SceneOperationTimeline :controls="operationsPanel?.sceneControls" v-model:speed="scenePlaybackSpeed"
-              @execute="operationsPanel?.runSceneAction()" @call="operationsPanel?.requestSceneCall()"
-              @vehicle="operationsPanel?.runIndividualVehicle($event)"
+              @execute="executeTimelineAction" @call="operationsPanel?.requestSceneCall()"
+              @recall="operationsPanel?.recallSceneCall()" @skip="operationsPanel?.skipSceneCall()"
+              @board="operationsPanel?.openSceneBoard()"
               @process-call="operationsPanel?.processSceneCall()" />
           </template>
           <template v-if="operationsSidebarActive" #operations-sidebar>
@@ -1449,7 +1384,7 @@ function selectDeckVehicle(id) {
               :ramp-open="liveScene?.rampState === 'OPEN'" :ramp-finalized="liveScene?.rampFinalized === true"
               :on-ramp="operateCurrentRamp" :on-updated="refreshAfterOperation"
               :on-vehicle-updated="refreshVehicleState" :on-replan="replanCurrentStop" :on-revise="reviseForReview"
-              :prepare-boarding="prepareBoarding" :is-animation-skipped="() => deckPreview?.isAnimationSkipped() ?? true"
+              :prepare-boarding="prepareBoarding"
               :prepare-unload="prepareUnload" :close-for-departure="closeForDeparture"
               :resume-after-departure-failure="resumeAfterDepartureFailure"
               @progress="operationProgress = $event" @generate-placement="runPlacement" @approve-plan="approvePlacement"

@@ -89,7 +89,6 @@ watch(editing, value => emit('editing-change', value))
 const moveModeActive = ref(false)
 const panModeActive = ref(false)
 const showVehicles = ref(true)
-const skipVehicleAnimation = ref(false)
 const showWeightSurfaces = ref(true)
 const localRoofVisible = ref(true)
 const showRoof = computed({
@@ -1017,7 +1016,6 @@ async function playConfirmedBoarding(vehicleId) {
 }
 
 function holdForBoarding(vehicleId) {
-  if (skipVehicleAnimation.value) return false
   const id = String(vehicleId)
   const vehicle = placements.value.find(item => String(item.id) === id)
   if (!vehicle || vehicle.status !== 'CHECKED_IN' || heldBoardings.has(id)
@@ -1031,7 +1029,6 @@ function cancelHeldBoarding(vehicleId) {
 }
 
 function holdForUnloading(vehicleId) {
-  if (skipVehicleAnimation.value) return false
   const id = String(vehicleId)
   const vehicle = placements.value.find(item => item.id === id)
   if (!vehicle || vehicle.status !== 'LOADED' || heldUnloads.has(id) || vehicleAnimationActive.value || !resolvePlacementPosition(vehicle)) return false
@@ -1335,7 +1332,7 @@ function saveManualPlacement() {
   if (!props.busy && editing.value && placementDirty.value)
     emit('save-placement', placements.value.map(item => ({ ...item })))
 }
-defineExpose({ startManualEdit, saveManualPlacement, isAnimationSkipped: () => skipVehicleAnimation.value, playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
+defineExpose({ startManualEdit, saveManualPlacement, playConfirmedBoarding, holdForBoarding, cancelHeldBoarding,
   playConfirmedUnloading, holdForUnloading, cancelHeldUnloading,
   closeRampForDeparture, resumeOperationalRamp })
 </script>
@@ -1370,16 +1367,6 @@ defineExpose({ startManualEdit, saveManualPlacement, isAnimationSkipped: () => s
         </div>
 
         <span class="rw-toolbar-divider" aria-hidden="true" />
-
-        <label v-if="!readOnly" class="rw-toggle-label">
-          <span>애니메이션 생략</span>
-          <button type="button" role="switch" aria-label="애니메이션 생략"
-            :aria-checked="skipVehicleAnimation" :disabled="vehicleAnimationActive"
-            :class="['rw-switch', { 'is-on': skipVehicleAnimation }]"
-            @click="skipVehicleAnimation = !skipVehicleAnimation">
-            <span class="rw-switch-thumb" />
-          </button>
-        </label>
 
         <label class="rw-toggle-label">
           <span>차량 표시</span>

@@ -295,8 +295,16 @@
 }
 .site-admin .admin-filters.vessel-query-filters .ui-dropdown__menu button { text-align: left; }
 .vessel-query-filters .placement-task-button { min-height: 40px; white-space: nowrap; }
+.vessel-query-filters .plan-search-group {
+  display: grid;
+  grid-template-columns: minmax(145px, 1fr) max-content;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+}
 @container (max-width: 920px) {
   .admin-filters.vessel-query-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vessel-query-filters .plan-search-group { grid-column: span 2; }
 }
 @container (max-width: 480px) {
   .admin-filters.vessel-query-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

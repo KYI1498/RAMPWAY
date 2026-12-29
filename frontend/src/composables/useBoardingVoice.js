@@ -2,18 +2,21 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { TtsService } from '../services/ttsService'
 
 // 전광판에서 현재 호출이 바뀔 때만 음성을 재생한다.
-export function useBoardingVoice(context) {
-  const voiceEnabled = ref(false)
+export function useBoardingVoice(context, { autoEnabled = false } = {}) {
+  const voiceEnabled = ref(autoEnabled)
   const voiceError = ref('')
   const voiceState = ref('')
   const voice = new TtsService({
     onError: message => { voiceError.value = message },
     onState: state => { voiceState.value = state },
   })
+  voice.setMuted(!autoEnabled)
   const currentCalls = new Map()
   const spoken = new Map()
   const spokenNotices = new Set()
   const pendingNotices = new Map()
+  const spokenPlacements = new Set()
+  const pendingPlacements = new Map()
   const phases = new Set(['CALLED', 'REMINDER_1', 'REMINDER_2', 'REMINDER_3'])
 
   // 1. 호출 단계와 시각을 비교해 같은 차량 안내의 중복 재생을 막는다.
@@ -50,6 +53,18 @@ export function useBoardingVoice(context) {
     notices.filter(Boolean).forEach(updateNotice)
   }
 
+  // 배치안 ID별로 한 번만 안내하고 다음 조회에서는 반복하지 않는다.
+  function replacePlacementNotices(notices) {
+    pendingPlacements.clear()
+    notices.filter(Boolean).forEach(notice => {
+      pendingPlacements.set(notice.planId, notice)
+      if (!voiceEnabled.value || spokenPlacements.has(notice.planId)) return
+      spokenPlacements.add(notice.planId)
+      if (notice.departureWithinThirtyMinutes) spokenNotices.add(notice.stopId)
+      voice.enqueuePlacementNotice(notice)
+    })
+  }
+
   // 4. 음성을 켜면 대기 중인 호출을 안내하고 끄면 재생을 중지한다.
   function toggleVoice() {
     voiceEnabled.value = !voiceEnabled.value
@@ -58,6 +73,7 @@ export function useBoardingVoice(context) {
     if (voiceEnabled.value) {
       currentCalls.forEach(announceCall)
       pendingNotices.forEach(updateNotice)
+      replacePlacementNotices([...pendingPlacements.values()])
     }
     else spoken.clear()
   }
@@ -66,11 +82,13 @@ export function useBoardingVoice(context) {
   function reset() {
     pendingNotices.clear()
     spokenNotices.clear()
+    spokenPlacements.clear()
+    pendingPlacements.clear()
     currentCalls.clear()
     spoken.clear()
     voice.stop()
   }
   watch(context, reset)
   onBeforeUnmount(reset)
-  return { voiceEnabled, voiceError, voiceState, updateCall, updateNotice, replaceNotices, toggleVoice }
+  return { voiceEnabled, voiceError, voiceState, updateCall, updateNotice, replaceNotices, replacePlacementNotices, toggleVoice }
 }

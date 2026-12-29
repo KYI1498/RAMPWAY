@@ -17,6 +17,11 @@ async function mutate(path, method, data) {
 // 서버에서 관리자의 담당 항차 범위를 확인한다.
 export const getVesselAdminSummary = (date, page, signal) =>
   get('/admin/dashboard/summary?' + new URLSearchParams({ date, page, size: 100 }), signal)
+export const getVesselSchedule = (date, port, page, signal) => {
+  const params = new URLSearchParams({ date, page, size: 20 })
+  if (port) params.set('portId', port)
+  return get('/admin/dashboard/vessel-schedule?' + params, signal)
+}
 export const getVesselVoyageDetail = (id, signal) => get(`/admin/dashboard/assigned-voyages/${id}`, signal)
 export const getVesselPlacementPlans = (id, signal) => get(`/voyage-stops/${id}/placement-plans?page=0&size=100`, signal)
 export const getVesselPlacementScene = (id, signal, planId = null) => get(

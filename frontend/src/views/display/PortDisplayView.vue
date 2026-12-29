@@ -8,6 +8,7 @@ import VoyageTimeline from '../../components/guidance/VoyageTimeline.vue'
 import DisplayFooter from '../../components/guidance/DisplayFooter.vue'
 import PublicVehicleGuidance from '../../components/guidance/PublicVehicleGuidance.vue'
 import { useBoardingVoice } from '../../composables/useBoardingVoice'
+import { http } from '../../services/http'
 import { getVoyageProgress, voyageStatusKey } from '../../utils/voyageProgress.js'
 
 const route = useRoute()
@@ -32,8 +33,8 @@ const date = computed(() => {
 })
 const logo = `${import.meta.env.BASE_URL}brand/rampway-logo.png`
 const clock = computed(() => format(now.value, true))
-const { voiceEnabled, voiceError, voiceState, updateCall, toggleVoice } =
-  useBoardingVoice(() => [route.params.portId, date.value])
+const { voiceEnabled, voiceError, voiceState, updateCall, replaceNotices, replacePlacementNotices, toggleVoice } =
+  useBoardingVoice(() => [route.params.portId, date.value], { autoEnabled: true })
 
 function format(value, seconds = false) {
   if (!value || !Number.isFinite(new Date(value).getTime())) return '—'
@@ -84,6 +85,27 @@ watch(() => [route.params.portId, date.value], ([id, day], _, cleanup) => {
       if (stopped) return
       port.value = p
       rows.value = result
+      // 터미널 관할 기항지의 신규 운영 배치안만 조회한다.
+      const notices = await Promise.all(result.map(async row => {
+        try {
+          const response = await http.get(`/guidance/voyage-stops/${row.stop.id}/placement-notice`, { signal })
+          return response.data || null
+        } catch { return null }
+      }))
+      if (stopped) return
+      replacePlacementNotices(notices)
+      // 생성 이후 출항 30분 구간에 진입한 경우에도 한 번 안내한다.
+      const upcoming = result.filter(row => {
+        const remaining = new Date(row.stop.departureAt).getTime() - Date.now()
+        return row.stop.boardingAllowed && remaining > 0 && remaining <= 1800000
+      })
+      const departureNotices = await Promise.all(upcoming.map(async row => {
+        try {
+          return (await http.get(`/guidance/voyage-stops/${row.stop.id}/boarding-notice`, { signal })).data || null
+        } catch { return null }
+      }))
+      if (stopped) return
+      replaceNotices(departureNotices)
       connected.value = true
       error.value = false
       updated.value = new Date()

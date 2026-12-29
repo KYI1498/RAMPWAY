@@ -21,7 +21,6 @@ import { operationSteps } from './operationSteps.js'
 import { stepNavigation } from './operationStepNavigation.js'
 import BoardingCallPanel from './BoardingCallPanel.vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
-import { runOperationBatch } from '../../services/passengerOperations'
 import { hasStoredPlacementCoordinates } from './placementReadiness.js'
 
 // ---------------------------------------------------------------------------
@@ -46,7 +45,6 @@ const props = defineProps({
   onReplan: { type: Function, default: null },
   onRevise: { type: Function, default: null },
   prepareBoarding: { type: Function, default: null },
-  isAnimationSkipped: { type: Function, default: null },
   prepareUnload: { type: Function, default: null },
   closeForDeparture: { type: Function, default: null },
   resumeAfterDepartureFailure: { type: Function, default: null },
@@ -547,7 +545,7 @@ async function advanceHistory(processedId, ids) {
 }
 
 // 3. 차량 실행
-async function runVehicle(item, playback = null) {
+async function runVehicle(item, playback = null, forceAnimation = false) {
   if (busy.value || !canProcessVehicle(item) || !props.sceneReady) return
   const id = props.voyageId
   const stop = props.stopId
@@ -561,8 +559,8 @@ async function runVehicle(item, playback = null) {
   const held = typeof playback === 'function'
     ? { complete: playback, cancel() {} }
     : item.action === 'unload'
-      ? props.prepareUnload?.(item.id)
-      : props.prepareBoarding?.(item.id)
+      ? props.prepareUnload?.(item.id, forceAnimation)
+      : props.prepareBoarding?.(item.id, forceAnimation)
 
   try {
     let refreshed = false
@@ -607,47 +605,11 @@ async function runVehicleBatch(action) {
   if (action === 'load' && unloadingPending.value) return
   if (!window.confirm(`${items.length}대 차량을 ${action === 'load' ? '승선' : '하선'} 처리할까요?`)) return
 
-  // 생략이 꺼져 있으면 서버 확인과 차량별 재생을 순서대로 완료한다.
-  if (props.isAnimationSkipped && !props.isAnimationSkipped()) {
-    for (const item of items) {
-      if (!await runVehicle(item)) break
-    }
-    return
-  }
-
-  busy.value = true
-  error.value = ''
-  notice.value = ''
-  let done = 0
-  try {
-    for (let i = 0; i < items.length; i += 100) {
-      const result = await runOperationBatch(
-        'vehicle',
-        action.toUpperCase(),
-        props.stopId,
-        items.slice(i, i + 100).map(row => row.id),
-        crypto.randomUUID(),
-      )
-      done += result.results.filter(r => r.status === 'DONE').length
-      const failure = result.results.find(r => r.status === 'FAILED')
-      if (failure) {
-        error.value = `차량 ${failure.id} 처리 실패 · ${failure.message}`
-        break
-      }
-    }
-    notice.value = `${done}대 처리 완료`
-  } catch (failure) {
-    error.value = describe(failure)
-  } finally {
-    try {
-      await finishUpdate(props.voyageId, null, true)
-    } catch (failure) {
-      error.value = describe(failure)
-    }
-    busy.value = false
+  // 전체 처리도 차량별 서버 확인과 검증 경로 재생을 순서대로 완료한다.
+  for (const item of items) {
+    if (!await runVehicle(item, null, true)) break
   }
 }
-
 async function resolveNoShow(vehicle) {
   if (busy.value || !canResolveNoShow(vehicle)) return
   if (!window.confirm(`${vehicle.plateNumber || vehicle.id} 차량을 미탑승 처리할까요? 실제 승선하지 않은 차량만 처리하세요.`)) return
@@ -775,7 +737,7 @@ const sceneControls = computed(() => {
     steps: flow?.steps ?? [], index: flow?.index ?? -1, action, enabled: Boolean(enabled),
     hint: flow?.hint ?? '현재 운항 상태를 확인해 주세요.',
     busy: busy.value || props.placementBusy,
-    call: call?.current ?? null,
+    call: call?.current ?? null, callAvailable: Boolean(boardingCallPanel.value),
     canCall: Boolean(currentAtStop.value && props.rampOpen && props.plan?.status === 'APPROVED'
       && boardingCallPanel.value && !call?.busy && !call?.current && !locked),
     canProcessCall: Boolean(call?.current && !call.busy && !locked),
@@ -816,6 +778,7 @@ async function runSceneAction() {
 
 defineExpose({
   sceneControls, runSceneAction, runIndividualVehicle,
+  openSceneBoard: () => boardingCallPanel.value?.openBoard(),
   requestSceneCall: () => { if (sceneControls.value.canCall) return boardingCallPanel.value?.requestNext() },
   processSceneCall: () => { if (sceneControls.value.canProcessCall) return boardingCallPanel.value?.processCurrent() },
   recallSceneCall: () => { if (sceneControls.value.canRecall) return boardingCallPanel.value?.requestRecall() },

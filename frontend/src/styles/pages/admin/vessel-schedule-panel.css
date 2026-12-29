@@ -6,3 +6,21 @@
 .vessel-schedule-panel :deep(.pagination-bar) {
   margin-top: 1rem;
 }
+
+.vessel-schedule-panel {
+  display: grid;
+  gap: 1rem;
+}
+
+.schedule-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.schedule-filters label {
+  display: grid;
+  gap: .35rem;
+  min-width: min(12rem, 100%);
+}

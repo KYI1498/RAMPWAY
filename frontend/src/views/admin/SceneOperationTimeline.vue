@@ -1,12 +1,11 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import IndividualVehicleControls from './IndividualVehicleControls.vue'
 
 const props = defineProps({
   controls: { type: Object, default: null },
   speed: { type: Number, default: 1 },
 })
-const emit = defineEmits(['execute', 'call', 'process-call', 'vehicle', 'update:speed'])
+const emit = defineEmits(['execute', 'call', 'process-call', 'recall', 'skip', 'board', 'update:speed'])
 const track = ref(null)
 const labels = {
   generate: '배치 생성', approve: '배치 확정', START: '운항 시작',
@@ -48,24 +47,31 @@ watch(() => props.controls?.index, async () => {
           {{ controls?.busy ? '처리 중' : actionLabel }}
         </button>
       </div>
+      <div class="timeline-call" v-if="controls?.callAvailable">
+        <strong>승선 호출</strong>
+        <button type="button" :disabled="!controls?.canCall" @click="emit('call')">다음 차량 호출</button>
+        <button type="button" :disabled="!controls?.canRecall" @click="emit('recall')">재안내</button>
+        <button type="button" :disabled="!controls?.canRecall" @click="emit('skip')">건너뛰기</button>
+        <button type="button" :disabled="!controls?.canProcessCall" @click="emit('process-call')">호출 차량 승선</button>
+        <span v-if="controls?.call">{{ controls.call.plateNumber }}</span>
+      </div>
+      <div v-if="controls?.callAvailable" class="timeline-board">
+        <button type="button" @click="emit('board')">전광판 보기</button>
+      </div>
       <div class="timeline-tools">
         <span>속도</span>
         <button v-for="value in [1, 2, 4]" :key="value" type="button" :aria-pressed="speed === value"
           @click="emit('update:speed', value)">{{ value }}배</button>
-        <button type="button" :disabled="!controls?.canCall" @click="emit('call')">다음 차량 호출</button>
-        <button v-if="controls?.call" type="button" :disabled="!controls?.canProcessCall"
-          @click="emit('process-call')">{{ controls.call.plateNumber }} 승선</button>
       </div>
     </div>
     <p v-if="controls?.error" class="error" role="alert">{{ controls.error }}</p>
     <p v-else-if="controls?.notice" role="status">{{ controls.notice }}</p>
-    <IndividualVehicleControls :vehicles="controls?.vehicles ?? []" @process="emit('vehicle', $event)" />
   </section>
 </template>
 
 <style scoped>
 .operation-timeline { padding: 14px 18px; background: #fff; color: #123768; border-bottom: 1px solid #c5d5e5; }
-header, .timeline-actions, .next-action, .timeline-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+header, .timeline-actions, .next-action, .timeline-tools, .timeline-call { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 header { justify-content: space-between; }
 header span, .timeline-tools { font-size: 13px; }
 .timeline-track { position: relative; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; margin: 0; list-style: none; }
@@ -74,7 +80,8 @@ header span, .timeline-tools { font-size: 13px; }
 .timeline-track .current { border-color: #1767e8; background: #eaf2ff; color: #145bc8; font-weight: 700; }
 .timeline-track .current span { color: white; background: #1767e8; }
 .timeline-track .done span { color: #08734d; background: #d1fae5; }
-.timeline-actions { justify-content: space-between; }
+.timeline-actions { justify-content: flex-start; }
+.timeline-tools { margin-left: auto; }
 button { border: 1px solid #aabed5; border-radius: 7px; background: white; color: #17477c; padding: 6px 10px; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .primary, button[aria-pressed="true"] { background: #1767e8; color: white; border-color: #1767e8; }
