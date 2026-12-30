@@ -315,6 +315,16 @@ const historicalStop = computed(() => {
 })
 
 const currentSceneStop = computed(() => liveStops.value.find(s => Number(s.id) === Number(stopId.value)))
+const firstSceneStop = computed(() => liveStops.value.find(s => Number(s.stopOrder) === 1))
+const intermediateWithoutPlan = computed(() =>
+  Number(currentSceneStop.value?.stopOrder) > 1
+  && String(plansLoadedStopId.value) === String(stopId.value)
+  && !selectedPlanId.value && !historicalStop.value)
+const canRequestIntermediateReplan = computed(() =>
+  intermediateWithoutPlan.value && currentSceneStop.value?.status === 'BOARDING'
+  && operationsPanel.value?.sceneControls?.action === 'generate'
+  && operationsPanel.value?.sceneControls?.enabled === true
+  && !creatingPlacement.value && !placementBusy.value && !deckDirty.value)
 // 전체 노선과 별도로 DB의 유효 예약 도착 범위까지 모니터링에 표시한다.
 const monitorStops = computed(() => bookedRouteStops(liveStops.value,
   Number(loadedSceneStopId.value) === Number(stopId.value) ? bookedStopOrder(liveScene.value) : null,
@@ -1329,6 +1339,30 @@ function selectDeckVehicle(id) {
             </button>
           </div>
         </div>
+
+        <section v-if="intermediateWithoutPlan" class="admin-panel" role="status">
+          <template v-if="currentSceneStop?.status === 'SCHEDULED'">
+            <strong>{{ currentSceneStop.portName }} · 저장된 배치안 없음</strong>
+            <p>첫 기항지에서 배치 생성·확정 후 운항을 시작하세요. 중간 기항지는 도착, 하선 처리, 승선 개방 후 재배치할 수 있습니다.</p>
+            <button
+              v-if="firstSceneStop"
+              type="button"
+              class="admin-action placement-task-button"
+              :disabled="creatingPlacement || deckEditing"
+              @click="stopId = firstSceneStop.id"
+            >첫 기항지로 이동</button>
+          </template>
+          <template v-else>
+            <strong>{{ currentSceneStop?.portName }} · 저장된 배치안 없음</strong>
+            <p>현재 기항지의 하선 처리와 승선 개방을 마치면 잔류 차량 기준으로 재배치할 수 있습니다.</p>
+            <button
+              type="button"
+              class="admin-action placement-task-button"
+              :disabled="!canRequestIntermediateReplan"
+              @click="runRearrangementPlacement()"
+            >잔류 기준 재배치</button>
+          </template>
+        </section>
 
         <PlacementAreaSummary
           v-if="signedIn && stopId"

@@ -284,10 +284,10 @@ final class RetainedPlacementPlanner {
     List<Car> solveWithOriginalOrderForComparison() { return solveInternal(null,true); }
     List<Car> solveWithVehicleFirst(long vehicleId) { return solveInternal(vehicleId,false); }
 
-    // 신규 차량이 적을 때는 첫 번째 완전 검증 해를 먼저 시도한다.
+    // 신규 차량이 8대 이하일 때 첫 번째 완전 검증 해를 먼저 시도한다.
     // 실패하면 기존 다중 후보 탐색으로 돌아가며 경로·하중 검증은 그대로 적용한다.
     private List<Car> firstFeasible(List<Vehicle> arrivals, List<Car> initial) {
-        if (arrivals.size() > 4) return null;
+        if (arrivals.size() > 8) return null;
         var live = new ArrayList<>(initial);
         for (var vehicle : arrivals) {
             Car selected = null;

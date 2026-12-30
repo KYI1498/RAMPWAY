@@ -71,7 +71,7 @@ export function useBoardingVoice(context, { autoEnabled = false } = {}) {
       pendingPlacements.set(notice.planId, notice)
       if (!voiceEnabled.value || spokenPlacements.has(notice.planId)) return
       spokenPlacements.add(notice.planId)
-      if (notice.departureWithinThirtyMinutes) spokenNotices.add(notice.stopId)
+      spokenNotices.add(notice.stopId)
       voice.enqueuePlacementNotice(notice)
     })
   }

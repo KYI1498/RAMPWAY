@@ -19,16 +19,16 @@ export function boardingNoticeText(name) {
   return `${name} 승선 30분 전입니다. 탑승객 여러분께서는 준비를 하여 주시고 카페리를 하시는 분들은 승선 순서를 확인해 주세요.`
 }
 
-export function placementNoticeText(name, withinThirtyMinutes) {
-  return withinThirtyMinutes
-    ? `${name} 출항까지 30분 이내입니다. 승선 안내를 확인해 주세요.`
-    : `${name} 승선 순서가 확정되었습니다. 차량 선적하시는 분들은 승선 순서를 확인해 주세요.`
+export function placementNoticeText(name) {
+  return `${name} 승선 30분 전입니다. 탑승객 여러분께서는 준비를 하여 주시고 카페리를 하시는 분들은 승선 준비를 해 주세요.`
 }
 
-export function operationNoticeText(name, type) {
-  return type === 'APPROVED'
-    ? `${name} 여객 여러분께서는 승선 안내에 따라 탑승해 주세요.`
-    : `${name} 차량 운전자께서는 승선 순서 안내에 맞춰 준비해 주세요.`
+export function operationNoticeText(name, type, destinations = []) {
+  if (type === 'APPROVED') return `${name} 카페리를 하시는 분들은 승선 순서를 확인해 주세요.`
+  if (type === 'RAMP_OPEN') return destinations.length
+    ? `${name} 승객 탑승이 시작되었습니다. ${destinations.join(', ')}을 가시는 승객 여러분은 탑승을 시작하여 주세요.`
+    : `${name} 승객 탑승이 시작되었습니다. 승객 여러분은 탑승을 시작하여 주세요.`
+  return `${name} 차량 운전자께서는 승선 순서 안내에 맞춰 준비해 주세요.`
 }
 
 export function ttsApiBase(env = import.meta.env ?? {}) {
@@ -89,7 +89,7 @@ export class TtsService {
 
   enqueueOperationNotice(notice) {
     if (this.muted || !notice?.vesselName) return
-    this.queue.push({ operationNotice: notice, text: operationNoticeText(notice.vesselName, notice.type) })
+    this.queue.push({ operationNotice: notice, text: operationNoticeText(notice.vesselName, notice.type, notice.destinations ?? []) })
     void this.drain()
   }
 
@@ -98,7 +98,7 @@ export class TtsService {
     if (!base) throw new Error('TTS endpoint unavailable')
     const response = await fetch(base + '/tts/operation-notice', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ vessel_name: notice.vesselName, type: notice.type }),
+      body: JSON.stringify({ vessel_name: notice.vesselName, type: notice.type, destinations: notice.destinations ?? [] }),
       signal: AbortSignal.timeout(15000),
     })
     if (!response.ok) throw new Error('TTS request failed')

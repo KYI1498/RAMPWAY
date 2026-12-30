@@ -140,9 +140,7 @@ async def placement_notice(body: PlacementNotice):
     name = ' '.join(body.vessel_name.split())
     if not name:
         raise HTTPException(400, '선박명을 확인해 주세요.')
-    message = (f'{name} 출항까지 30분 이내입니다. 승선 안내를 확인해 주세요.'
-               if body.departure_within_thirty_minutes
-               else f'{name} 승선 순서가 확정되었습니다. 차량 선적하시는 분들은 승선 순서를 확인해 주세요.')
+    message = f'{name} 승선 30분 전입니다. 탑승객 여러분께서는 준비를 하여 주시고 카페리를 하시는 분들은 승선 준비를 해 주세요.'
     try:
         audio = await _fetch_segment(message, '-15%')
     except Exception as exc:
@@ -153,6 +151,7 @@ async def placement_notice(body: PlacementNotice):
 class OperationNotice(BaseModel):
     vessel_name: str = Field(min_length=1, max_length=100)
     type: str
+    destinations: list[str] = Field(default_factory=list, max_length=30)
 
 
 @router.post('/operation-notice')
@@ -160,7 +159,8 @@ async def operation_notice(body: OperationNotice):
     # 안내 종류를 제한해 임의 문구가 방송되지 않도록 한다.
     name = ' '.join(body.vessel_name.split())
     messages = {
-        'APPROVED': f'{name} 여객 여러분께서는 승선 안내에 따라 탑승해 주세요.',
+        'APPROVED': f'{name} 카페리를 하시는 분들은 승선 순서를 확인해 주세요.',
+        'RAMP_OPEN': f'{name} 승객 탑승이 시작되었습니다. {", ".join(body.destinations)}을 가시는 승객 여러분은 탑승을 시작하여 주세요.' if body.destinations else f'{name} 승객 탑승이 시작되었습니다. 승객 여러분은 탑승을 시작하여 주세요.',
         'START': f'{name} 차량 운전자께서는 승선 순서 안내에 맞춰 준비해 주세요.',
     }
     if not name or body.type not in messages:

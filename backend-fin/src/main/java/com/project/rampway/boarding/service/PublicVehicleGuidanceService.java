@@ -34,7 +34,7 @@ public class PublicVehicleGuidanceService {
     public record BoardingNotice(Long stopId, String vesselName) {}
 
     public record PlacementNotice(Long planId, Long stopId, String vesselName, boolean departureWithinThirtyMinutes) {}
-    public record OperationNotice(String key, Long stopId, String vesselName, String type) {}
+    public record OperationNotice(String key, Long stopId, String vesselName, String type, List<String> destinations) {}
 
     // 승인과 첫 기항지 운항 시작 시각을 기준으로 터미널 안내를 구성한다.
     public List<OperationNotice> operationNotices(long stop) {
@@ -52,11 +52,20 @@ public class PublicVehicleGuidanceService {
                         && p.getApprovedAt() != null && !p.getApprovedAt().isBefore(cutoff)
                         && !p.getApprovedAt().isAfter(now))
                 .max(Comparator.comparing(com.project.rampway.placement.entity.PlacementPlan::getApprovedAt))
-                .ifPresent(p -> notices.add(new OperationNotice("APPROVED:" + p.getId(), stop, vessel.getName(), "APPROVED")));
+                .ifPresent(p -> notices.add(new OperationNotice("APPROVED:" + p.getId(), stop, vessel.getName(), "APPROVED", List.of())));
         var started = target.getActualArrivalAt();
         if (target.getStopOrder() == 1 && started != null && !started.isBefore(cutoff) && !started.isAfter(now)
                 && target.getActualDepartureAt() == null) {
-            notices.add(new OperationNotice("START:" + stop, stop, vessel.getName(), "START"));
+            notices.add(new OperationNotice("START:" + stop, stop, vessel.getName(), "START", List.of()));
+        }
+        var changed = target.getUpdatedAt();
+        if ("OPEN".equals(target.getRampState()) && target.getActualDepartureAt() == null
+                && changed != null && !changed.isBefore(cutoff) && !changed.isAfter(now)) {
+            var destinations = stops.findByVoyageIdOrderByStopOrderAsc(voyage.getId()).stream()
+                    .filter(s -> s.getStopOrder() > target.getStopOrder() && Boolean.TRUE.equals(s.getAlightingAllowed()))
+                    .map(s -> s.getPortIdReference())
+                    .filter(java.util.Objects::nonNull).map(p -> p.getName()).distinct().toList();
+            notices.add(new OperationNotice("RAMP_OPEN:" + stop + ":" + changed, stop, vessel.getName(), "RAMP_OPEN", destinations));
         }
         return notices;
     }

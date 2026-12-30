@@ -156,7 +156,7 @@ watch(() => [route.params.portId, date.value], ([id, day], _, cleanup) => {
         </dl>
         <VoyageTimeline :stops="row.ordered" :segments="row.segments" :status="row.voyage.status" />
         <p v-for="notice in operationNotices.filter(n => n.stopId === row.stop.id)" :key="notice.key" role="status">
-          {{ operationNoticeText(notice.vesselName, notice.type) }}
+          {{ operationNoticeText(notice.vesselName, notice.type, notice.destinations ?? []) }}
         </p>
         <PublicVehicleGuidance :id="`boarding-calls-${row.stop.id}`" :stop-id="row.stop.id" kind="boarding" @boarding-update="updateCall" />
       </article>
