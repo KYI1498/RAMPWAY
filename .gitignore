@@ -1,1 +1,3 @@
-/backend-fin/env_backend
+/backend/env_backend
+backend/.env
+backend/.env

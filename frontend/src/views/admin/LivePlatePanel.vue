@@ -4,7 +4,6 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import PaginationBar from '../../components/ui/PaginationBar.vue'
 import LivePlateCrop from '../../components/domain/support/LivePlateCrop.vue'
 import BoardingRecognitionActions from '../../components/domain/support/BoardingRecognitionActions.vue'
-import DemoHistoryReset from './DemoHistoryReset.vue'
 import {
   cameraAction,
   cameraStreamUrl,
@@ -32,15 +31,6 @@ const props = defineProps({
   entryTools: Boolean,
   operationDate: { type: String, default: '' },
 })
-const emit = defineEmits(['demo-reset'])
-
-function afterDemoReset(event) {
-  reservationCache.clear()
-  results.value = []
-  currentResults.value = []
-  emit('demo-reset', event)
-}
-
 const cameraConfig = computed(() => {
   if (props.entryTools) {
     return {
@@ -411,12 +401,6 @@ onBeforeUnmount(() => {
 
     <section class="admin-panel recognition-panel">
       <h2>{{ cameraConfig.resultTitle }}</h2>
-      <DemoHistoryReset v-if="recognitionType && voyageId && stopId"
-        :voyage-id="voyageId" :stop-id="stopId" :kind="recognitionType" @reset="afterDemoReset" />
-      <DemoHistoryReset v-if="mode === 'boarding' && voyageId && stopId"
-        :voyage-id="voyageId" :stop-id="stopId" kind="BOARDING" @reset="afterDemoReset" />
-      <DemoHistoryReset v-if="mode === 'unloading' && voyageId && stopId"
-        :voyage-id="voyageId" :stop-id="stopId" kind="ALIGHTING" @reset="afterDemoReset" />
       <p v-if="!liveItems.length">인식 결과가 없습니다.</p>
 
       <div

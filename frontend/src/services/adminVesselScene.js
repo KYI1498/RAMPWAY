@@ -60,8 +60,6 @@ export const approvePlacementPlan = (id, revision) => mutate(`/placement-plans/$
 
 export const operateVesselRamp = (stop, action) => mutate(`/admin/voyage-stops/${stop}/ramp/${action}`, 'POST')
 export const getVoyageOperations = (id, signal) => get('/admin/voyages/' + id + '/operations', signal)
-export const getDemoResetAvailability = (id, signal) => get('/admin/voyages/' + id + '/demo-reset', signal)
-export const resetDemoVoyage = id => mutate('/admin/voyages/' + id + '/demo-reset', 'POST', { confirmation: 'RESET_DEMO' })
 export const transitionVoyage = (id, voyageStopId, action) =>
   mutate('/admin/voyages/' + id + '/operations', 'PATCH', { voyageStopId, action })
 
